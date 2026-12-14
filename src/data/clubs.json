@@ -8,11 +8,11 @@
    "#B0122C",
    "#1B2A4A"
   ],
-  "adj": 1.47,
+  "adj": 1.05,
   "style": "バランス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 75.2
+  "strength": 74.8
  },
  {
   "id": "mito",
@@ -23,11 +23,11 @@
    "#1C3F94",
    "#FFFFFF"
   ],
-  "adj": -1.76,
+  "adj": -1.55,
   "style": "ハイプレス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 69.8
+  "strength": 69.9
  },
  {
   "id": "urawa",
@@ -38,11 +38,11 @@
    "#E60012",
    "#111111"
   ],
-  "adj": -0.03,
+  "adj": -0.16,
   "style": "バランス",
   "formation": "4-2-3-1",
   "roster": "ok",
-  "strength": 72.9
+  "strength": 72.6
  },
  {
   "id": "chiba",
@@ -53,11 +53,11 @@
    "#FFD400",
    "#00733E"
   ],
-  "adj": -1.68,
+  "adj": -1.35,
   "style": "ハイプレス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 70.8
+  "strength": 71.1
  },
  {
   "id": "kashiwa",
@@ -68,11 +68,11 @@
    "#FFE100",
    "#111111"
   ],
-  "adj": 1.97,
+  "adj": 2.17,
   "style": "ポゼッション",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 75.6
+  "strength": 75.9
  },
  {
   "id": "ftokyo",
@@ -83,11 +83,11 @@
    "#1B3C8D",
    "#D7000F"
   ],
-  "adj": 1.83,
+  "adj": 2.21,
   "style": "バランス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 75.1
+  "strength": 75.3
  },
  {
   "id": "tokyov",
@@ -98,11 +98,11 @@
    "#00874A",
    "#FFFFFF"
   ],
-  "adj": -1.1,
+  "adj": -1.23,
   "style": "ハイプレス",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 70.6
+  "strength": 70.4
  },
  {
   "id": "machida",
@@ -113,11 +113,11 @@
    "#0B3B8C",
    "#C9A227"
   ],
-  "adj": 1.93,
+  "adj": 2.13,
   "style": "ハイプレス",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 75.4
+  "strength": 75.6
  },
  {
   "id": "kawasakif",
@@ -128,11 +128,11 @@
    "#2B8ACD",
    "#111111"
   ],
-  "adj": 0.83,
+  "adj": 0.88,
   "style": "ポゼッション",
   "formation": "4-2-3-1",
   "roster": "ok",
-  "strength": 74.0
+  "strength": 73.8
  },
  {
   "id": "yokohamafm",
@@ -143,11 +143,11 @@
    "#0050A0",
    "#E60012"
   ],
-  "adj": -0.01,
+  "adj": 0.29,
   "style": "ポゼッション",
   "formation": "4-3-3",
   "roster": "ok",
-  "strength": 71.9
+  "strength": 72.1
  },
  {
   "id": "shimizu",
@@ -158,11 +158,11 @@
    "#F39800",
    "#14284B"
   ],
-  "adj": -0.92,
+  "adj": -0.88,
   "style": "バランス",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 71.4
+  "strength": 71.2
  },
  {
   "id": "nagoya",
@@ -173,11 +173,11 @@
    "#D7000F",
    "#F5B800"
   ],
-  "adj": -0.36,
+  "adj": -0.4,
   "style": "カウンター",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 72.4
+  "strength": 72.3
  },
  {
   "id": "kyoto",
@@ -188,11 +188,11 @@
    "#5B2C83",
    "#FFFFFF"
   ],
-  "adj": -0.03,
+  "adj": -0.22,
   "style": "ハイプレス",
   "formation": "4-3-3",
   "roster": "ok",
-  "strength": 72.5
+  "strength": 72.1
  },
  {
   "id": "gosaka",
@@ -203,11 +203,11 @@
    "#0050A0",
    "#111111"
   ],
-  "adj": -0.31,
+  "adj": -0.57,
   "style": "ポゼッション",
   "formation": "4-2-3-1",
   "roster": "ok",
-  "strength": 72.1
+  "strength": 71.9
  },
  {
   "id": "cosaka",
@@ -218,11 +218,11 @@
    "#E4007F",
    "#14284B"
   ],
-  "adj": -0.22,
+  "adj": -0.55,
   "style": "ポゼッション",
   "formation": "4-2-3-1",
   "roster": "ok",
-  "strength": 72.8
+  "strength": 72.1
  },
  {
   "id": "kobe",
@@ -233,11 +233,11 @@
    "#8B0026",
    "#111111"
   ],
-  "adj": 1.92,
+  "adj": 1.88,
   "style": "ハイプレス",
   "formation": "4-3-3",
   "roster": "ok",
-  "strength": 75.1
+  "strength": 74.9
  },
  {
   "id": "okayama",
@@ -248,11 +248,11 @@
    "#A6192E",
    "#14284B"
   ],
-  "adj": -0.3,
+  "adj": -0.2,
   "style": "カウンター",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 72.2
+  "strength": 72.1
  },
  {
   "id": "hiroshima",
@@ -263,7 +263,7 @@
    "#5C2D91",
    "#FFFFFF"
   ],
-  "adj": 1.71,
+  "adj": 1.72,
   "style": "ハイプレス",
   "formation": "3-4-2-1",
   "roster": "ok",
@@ -278,11 +278,11 @@
    "#00205B",
    "#B5B5B5"
   ],
-  "adj": -2.19,
+  "adj": -2.45,
   "style": "カウンター",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 69.6
+  "strength": 69.4
  },
  {
   "id": "nagasaki",
@@ -293,7 +293,7 @@
    "#F08300",
    "#004EA2"
   ],
-  "adj": -2.27,
+  "adj": -2.24,
   "style": "バランス",
   "formation": "4-4-2",
   "roster": "ok",
