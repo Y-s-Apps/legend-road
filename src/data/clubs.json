@@ -12,7 +12,7 @@
   "style": "バランス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 75.9
+  "strength": 75.2
  },
  {
   "id": "mito",
@@ -27,7 +27,7 @@
   "style": "ハイプレス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 72.5
+  "strength": 69.8
  },
  {
   "id": "urawa",
@@ -42,7 +42,7 @@
   "style": "バランス",
   "formation": "4-2-3-1",
   "roster": "ok",
-  "strength": 75.2
+  "strength": 72.9
  },
  {
   "id": "chiba",
@@ -57,7 +57,7 @@
   "style": "ハイプレス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 71.1
+  "strength": 70.8
  },
  {
   "id": "kashiwa",
@@ -72,7 +72,7 @@
   "style": "ポゼッション",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 76.3
+  "strength": 75.6
  },
  {
   "id": "ftokyo",
@@ -87,7 +87,7 @@
   "style": "バランス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 76.9
+  "strength": 75.1
  },
  {
   "id": "tokyov",
@@ -102,7 +102,7 @@
   "style": "ハイプレス",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 72.5
+  "strength": 70.6
  },
  {
   "id": "machida",
@@ -117,7 +117,7 @@
   "style": "ハイプレス",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 76.4
+  "strength": 75.4
  },
  {
   "id": "kawasakif",
@@ -132,7 +132,7 @@
   "style": "ポゼッション",
   "formation": "4-2-3-1",
   "roster": "ok",
-  "strength": 75.0
+  "strength": 74.0
  },
  {
   "id": "yokohamafm",
@@ -147,7 +147,7 @@
   "style": "ポゼッション",
   "formation": "4-3-3",
   "roster": "ok",
-  "strength": 73.9
+  "strength": 71.9
  },
  {
   "id": "shimizu",
@@ -162,7 +162,7 @@
   "style": "バランス",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 72.5
+  "strength": 71.4
  },
  {
   "id": "nagoya",
@@ -177,7 +177,7 @@
   "style": "カウンター",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 72.9
+  "strength": 72.4
  },
  {
   "id": "kyoto",
@@ -192,7 +192,7 @@
   "style": "ハイプレス",
   "formation": "4-3-3",
   "roster": "ok",
-  "strength": 73.4
+  "strength": 72.5
  },
  {
   "id": "gosaka",
@@ -207,7 +207,7 @@
   "style": "ポゼッション",
   "formation": "4-2-3-1",
   "roster": "ok",
-  "strength": 73.1
+  "strength": 72.1
  },
  {
   "id": "cosaka",
@@ -222,7 +222,7 @@
   "style": "ポゼッション",
   "formation": "4-2-3-1",
   "roster": "ok",
-  "strength": 73.8
+  "strength": 72.8
  },
  {
   "id": "kobe",
@@ -237,7 +237,7 @@
   "style": "ハイプレス",
   "formation": "4-3-3",
   "roster": "ok",
-  "strength": 75.5
+  "strength": 75.1
  },
  {
   "id": "okayama",
@@ -252,7 +252,7 @@
   "style": "カウンター",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 73.1
+  "strength": 72.2
  },
  {
   "id": "hiroshima",
@@ -267,7 +267,7 @@
   "style": "ハイプレス",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 76.1
+  "strength": 75.6
  },
  {
   "id": "fukuoka",
@@ -282,7 +282,7 @@
   "style": "カウンター",
   "formation": "3-4-2-1",
   "roster": "ok",
-  "strength": 71.1
+  "strength": 69.6
  },
  {
   "id": "nagasaki",
@@ -297,6 +297,6 @@
   "style": "バランス",
   "formation": "4-4-2",
   "roster": "ok",
-  "strength": 71.1
+  "strength": 69.9
  }
 ]

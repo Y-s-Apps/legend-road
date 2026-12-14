@@ -1,5 +1,5 @@
 // LEGEND ROAD の Service Worker（版とファイル一覧は vite.config.js がビルド時に埋める）
-const VERSION = '1dd7465cfd';
+const VERSION = '456d566c9f';
 const CACHE = 'legend-road-' + VERSION;
 const FILES = [
  "./",
