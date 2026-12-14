@@ -1,0 +1,47 @@
+// ホーム画面に追加して遊ぶための仕組み：Service Worker の登録、新しい版の案内、追加の案内
+import { settings } from './settings.js';
+import { toast } from './ui.js';
+
+export const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+let deferredPrompt = null;
+export const pwa = { version: '開発版', canInstall: () => !!deferredPrompt };
+
+export function initPWA(onUpdateReady) {
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+  if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
+  let askedReload = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (askedReload) location.reload(); });
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'VERSION') pwa.version = e.data.version; });
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    const ask = (w) => onUpdateReady(() => { askedReload = true; w.postMessage('SKIP_WAITING'); });
+    if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); });
+    });
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 30 * 60 * 1000);
+    (reg.active || reg.installing || reg.waiting)?.postMessage('VERSION');
+    navigator.serviceWorker.ready.then((r) => r.active?.postMessage('VERSION'));
+  }).catch(() => {});
+}
+
+// ホーム画面への追加の案内（ホーム画面から開いているときは出さない）
+export function installHint() {
+  if (isStandalone() || settings.get('installHintClosed')) return null;
+  if (deferredPrompt) {
+    return { text: 'ホーム画面に追加すると、全画面で遊べます', action: 'ホーム画面に追加', run: async () => { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; } };
+  }
+  if (isIOS()) {
+    return { text: 'Safariの共有ボタン（□に↑）→「ホーム画面に追加」で、全画面で遊べます', action: null };
+  }
+  if (/Android/.test(navigator.userAgent)) {
+    return { text: 'Chromeの右上「︙」→「ホーム画面に追加」で、全画面で遊べます', action: null };
+  }
+  return null;
+}
+
+export function closeInstallHint() { settings.set('installHintClosed', true); toast('設定からいつでも見られます'); }

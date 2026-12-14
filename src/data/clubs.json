@@ -1,0 +1,302 @@
+[
+ {
+  "id": "kashima",
+  "name": "鹿島アントラーズ",
+  "short": "鹿島",
+  "hometown": "茨城県鹿嶋市など",
+  "colors": [
+   "#B0122C",
+   "#1B2A4A"
+  ],
+  "adj": 1.47,
+  "style": "バランス",
+  "formation": "4-4-2",
+  "roster": "ok",
+  "strength": 75.9
+ },
+ {
+  "id": "mito",
+  "name": "水戸ホーリーホック",
+  "short": "水戸",
+  "hometown": "茨城県水戸市など",
+  "colors": [
+   "#1C3F94",
+   "#FFFFFF"
+  ],
+  "adj": -1.76,
+  "style": "ハイプレス",
+  "formation": "4-4-2",
+  "roster": "ok",
+  "strength": 72.5
+ },
+ {
+  "id": "urawa",
+  "name": "浦和レッズ",
+  "short": "浦和",
+  "hometown": "埼玉県さいたま市",
+  "colors": [
+   "#E60012",
+   "#111111"
+  ],
+  "adj": -0.03,
+  "style": "バランス",
+  "formation": "4-2-3-1",
+  "roster": "ok",
+  "strength": 75.2
+ },
+ {
+  "id": "chiba",
+  "name": "ジェフユナイテッド千葉",
+  "short": "千葉",
+  "hometown": "千葉県千葉市・市原市",
+  "colors": [
+   "#FFD400",
+   "#00733E"
+  ],
+  "adj": -1.68,
+  "style": "ハイプレス",
+  "formation": "4-4-2",
+  "roster": "ok",
+  "strength": 71.1
+ },
+ {
+  "id": "kashiwa",
+  "name": "柏レイソル",
+  "short": "柏",
+  "hometown": "千葉県柏市",
+  "colors": [
+   "#FFE100",
+   "#111111"
+  ],
+  "adj": 1.97,
+  "style": "ポゼッション",
+  "formation": "3-4-2-1",
+  "roster": "ok",
+  "strength": 76.3
+ },
+ {
+  "id": "ftokyo",
+  "name": "FC東京",
+  "short": "FC東京",
+  "hometown": "東京都",
+  "colors": [
+   "#1B3C8D",
+   "#D7000F"
+  ],
+  "adj": 1.83,
+  "style": "バランス",
+  "formation": "4-4-2",
+  "roster": "ok",
+  "strength": 76.9
+ },
+ {
+  "id": "tokyov",
+  "name": "東京ヴェルディ",
+  "short": "東京V",
+  "hometown": "東京都",
+  "colors": [
+   "#00874A",
+   "#FFFFFF"
+  ],
+  "adj": -1.1,
+  "style": "ハイプレス",
+  "formation": "3-4-2-1",
+  "roster": "ok",
+  "strength": 72.5
+ },
+ {
+  "id": "machida",
+  "name": "FC町田ゼルビア",
+  "short": "町田",
+  "hometown": "東京都町田市",
+  "colors": [
+   "#0B3B8C",
+   "#C9A227"
+  ],
+  "adj": 1.93,
+  "style": "ハイプレス",
+  "formation": "3-4-2-1",
+  "roster": "ok",
+  "strength": 76.4
+ },
+ {
+  "id": "kawasakif",
+  "name": "川崎フロンターレ",
+  "short": "川崎F",
+  "hometown": "神奈川県川崎市",
+  "colors": [
+   "#2B8ACD",
+   "#111111"
+  ],
+  "adj": 0.83,
+  "style": "ポゼッション",
+  "formation": "4-2-3-1",
+  "roster": "ok",
+  "strength": 75.0
+ },
+ {
+  "id": "yokohamafm",
+  "name": "横浜F・マリノス",
+  "short": "横浜FM",
+  "hometown": "神奈川県横浜市など",
+  "colors": [
+   "#0050A0",
+   "#E60012"
+  ],
+  "adj": -0.01,
+  "style": "ポゼッション",
+  "formation": "4-3-3",
+  "roster": "ok",
+  "strength": 73.9
+ },
+ {
+  "id": "shimizu",
+  "name": "清水エスパルス",
+  "short": "清水",
+  "hometown": "静岡県静岡市",
+  "colors": [
+   "#F39800",
+   "#14284B"
+  ],
+  "adj": -0.92,
+  "style": "バランス",
+  "formation": "3-4-2-1",
+  "roster": "ok",
+  "strength": 72.5
+ },
+ {
+  "id": "nagoya",
+  "name": "名古屋グランパス",
+  "short": "名古屋",
+  "hometown": "愛知県名古屋市など",
+  "colors": [
+   "#D7000F",
+   "#F5B800"
+  ],
+  "adj": -0.36,
+  "style": "カウンター",
+  "formation": "3-4-2-1",
+  "roster": "ok",
+  "strength": 72.9
+ },
+ {
+  "id": "kyoto",
+  "name": "京都サンガF.C.",
+  "short": "京都",
+  "hometown": "京都府京都市など",
+  "colors": [
+   "#5B2C83",
+   "#FFFFFF"
+  ],
+  "adj": -0.03,
+  "style": "ハイプレス",
+  "formation": "4-3-3",
+  "roster": "ok",
+  "strength": 73.4
+ },
+ {
+  "id": "gosaka",
+  "name": "ガンバ大阪",
+  "short": "G大阪",
+  "hometown": "大阪府吹田市など",
+  "colors": [
+   "#0050A0",
+   "#111111"
+  ],
+  "adj": -0.31,
+  "style": "ポゼッション",
+  "formation": "4-2-3-1",
+  "roster": "ok",
+  "strength": 73.1
+ },
+ {
+  "id": "cosaka",
+  "name": "セレッソ大阪",
+  "short": "C大阪",
+  "hometown": "大阪府大阪市など",
+  "colors": [
+   "#E4007F",
+   "#14284B"
+  ],
+  "adj": -0.22,
+  "style": "ポゼッション",
+  "formation": "4-2-3-1",
+  "roster": "ok",
+  "strength": 73.8
+ },
+ {
+  "id": "kobe",
+  "name": "ヴィッセル神戸",
+  "short": "神戸",
+  "hometown": "兵庫県神戸市",
+  "colors": [
+   "#8B0026",
+   "#111111"
+  ],
+  "adj": 1.92,
+  "style": "ハイプレス",
+  "formation": "4-3-3",
+  "roster": "ok",
+  "strength": 75.5
+ },
+ {
+  "id": "okayama",
+  "name": "ファジアーノ岡山",
+  "short": "岡山",
+  "hometown": "岡山県岡山市など",
+  "colors": [
+   "#A6192E",
+   "#14284B"
+  ],
+  "adj": -0.3,
+  "style": "カウンター",
+  "formation": "3-4-2-1",
+  "roster": "ok",
+  "strength": 73.1
+ },
+ {
+  "id": "hiroshima",
+  "name": "サンフレッチェ広島",
+  "short": "広島",
+  "hometown": "広島県広島市",
+  "colors": [
+   "#5C2D91",
+   "#FFFFFF"
+  ],
+  "adj": 1.71,
+  "style": "ハイプレス",
+  "formation": "3-4-2-1",
+  "roster": "ok",
+  "strength": 76.1
+ },
+ {
+  "id": "fukuoka",
+  "name": "アビスパ福岡",
+  "short": "福岡",
+  "hometown": "福岡県福岡市",
+  "colors": [
+   "#00205B",
+   "#B5B5B5"
+  ],
+  "adj": -2.19,
+  "style": "カウンター",
+  "formation": "3-4-2-1",
+  "roster": "ok",
+  "strength": 71.1
+ },
+ {
+  "id": "nagasaki",
+  "name": "V・ファーレン長崎",
+  "short": "長崎",
+  "hometown": "長崎県長崎市など",
+  "colors": [
+   "#F08300",
+   "#004EA2"
+  ],
+  "adj": -2.27,
+  "style": "バランス",
+  "formation": "4-4-2",
+  "roster": "ok",
+  "strength": 71.1
+ }
+]

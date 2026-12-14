@@ -1,0 +1,82 @@
+// タイトル画面
+import { h, ui, toast, sheet, segmented, $ } from '../ui.js';
+import { settings } from '../settings.js';
+import { audio } from '../audio.js';
+import { pwa, installHint, closeInstallHint, isStandalone } from '../pwa.js';
+
+const ICON_SOUND = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+const ICON_MUTE = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+
+export function showTitle({ onCameraTest }) {
+  const root = ui(); root.innerHTML = '';
+  const el = h(`<section class="screen title" aria-label="タイトル">
+    <div class="title-shade" aria-hidden="true"></div>
+    <header class="title-top">
+      <button class="icon-btn" id="mute" aria-label="音のオン・オフ"></button>
+    </header>
+    <div class="title-logo">
+      <p class="kicker">J1 CAREER MODE</p>
+      <h1>LEGEND<br>ROAD</h1>
+      <p class="tagline">J1で、伝説になれ。</p>
+    </div>
+    <div class="title-menu">
+      <button class="btn primary" id="new">新しく始める<span>選手を作ってJ1へ</span></button>
+      <button class="btn" id="cont" disabled>続きから<span>セーブデータはまだありません</span></button>
+      <div class="row">
+        <button class="btn small" id="cam">試合カメラの試作</button>
+        <button class="btn small" id="set">設定</button>
+      </div>
+    </div>
+    <div class="install" hidden></div>
+    <p class="tap-hint">画面をタップすると音が鳴ります</p>
+    <p class="ver"></p>
+  </section>`);
+  root.append(el);
+
+  const mute = $('#mute', el);
+  const drawMute = () => { mute.innerHTML = settings.get('muted') ? ICON_MUTE : ICON_SOUND; };
+  drawMute();
+  mute.addEventListener('click', (e) => { e.stopPropagation(); settings.set('muted', !settings.get('muted')); drawMute(); });
+
+  // 最初のタップで音を有効にして、スタンドのざわめきを流す
+  const unlock = async () => {
+    await audio.unlock(); audio.crowdBed(0.32);
+    $('.tap-hint', el)?.classList.add('gone');
+    el.removeEventListener('pointerdown', unlock);
+  };
+  el.addEventListener('pointerdown', unlock);
+
+  $('#new', el).addEventListener('click', () => { audio.play('swell', 0.5); toast('選手作成はフェーズ5で作ります'); });
+  $('#cam', el).addEventListener('click', () => onCameraTest());
+  $('#set', el).addEventListener('click', () => openSettings());
+
+  const ver = $('.ver', el);
+  const drawVer = () => { ver.textContent = `v0.2 試作 ・ ${__BUILD_DATE__} ・ ${isStandalone() ? 'ホーム画面から起動中' : 'ブラウザで表示中'} ・ ${pwa.version}`; };
+  drawVer(); setTimeout(drawVer, 1500);
+
+  const hint = installHint(), box = $('.install', el);
+  if (hint) {
+    box.hidden = false;
+    box.append(h(`<p>${hint.text}</p>`));
+    if (hint.action) { const b = h(`<button class="btn small primary">${hint.action}</button>`); b.addEventListener('click', hint.run); box.append(b); }
+    const x = h('<button class="icon-btn" aria-label="案内を閉じる"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>');
+    x.addEventListener('click', () => { box.hidden = true; closeInstallHint(); }); box.append(x);
+  }
+}
+
+export function openSettings() {
+  const body = h('<div class="settings"></div>');
+  const row = (label, ctl, note) => { const r = h(`<div class="set-row"><p class="set-label">${label}</p></div>`); r.append(ctl); if (note) r.append(h(`<p class="set-note">${note}</p>`)); body.append(r); };
+  row('画質', segmented('画質', [['auto', '自動'], ['high', '高'], ['mid', '中'], ['low', '低']], settings.get('quality'), (v) => settings.set('quality', v)),
+    '自動は、動きが重いときに画質を下げます');
+  const vol = h(`<input type="range" min="0" max="100" step="5" value="${settings.get('volume')}" aria-label="音量">`);
+  vol.addEventListener('input', () => settings.set('volume', +vol.value));
+  row('音量', vol);
+  row('操作の型', segmented('操作の型', [['standard', 'スタンダード（両手）'], ['easy', 'かんたん（片手）']], settings.get('control'), (v) => settings.set('control', v)),
+    '試合で使えるのはフェーズ3から');
+  row('スローの強さ', segmented('スローの強さ', [['off', 'なし'], ['soft', '控えめ'], ['normal', '標準']], settings.get('slow'), (v) => settings.set('slow', v)));
+  const again = h('<button class="btn small">ホーム画面への追加の案内をもう一度出す</button>');
+  again.addEventListener('click', () => { settings.set('installHintClosed', false); toast('タイトルに戻ると表示されます'); });
+  row('ホーム画面に追加', again);
+  sheet('設定', body);
+}

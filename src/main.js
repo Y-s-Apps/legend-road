@@ -1,0 +1,42 @@
+import '@fontsource/oswald/latin-500.css';
+import '@fontsource/oswald/latin-700.css';
+import './style.css';
+import { Stage } from './three/stage.js';
+import { titleScene, cameraTestScene } from './three/scenes.js';
+import { showTitle } from './screens/title.js';
+import { showCameraTest } from './screens/camtest.js';
+import { initPWA } from './pwa.js';
+import { h, toast } from './ui.js';
+
+const stage = new Stage(document.getElementById('stage'));
+const quality = () => (stage.level === 'low' ? 'low' : 'high');
+
+// 新しい版が届いたら、画面上に案内を出す
+initPWA((apply) => {
+  if (document.querySelector('.update')) return;
+  const bar = h('<div class="update" role="status"><p>新しい版があります</p><button class="btn small primary">更新する</button></div>');
+  bar.querySelector('button').addEventListener('click', () => { bar.remove(); toast('更新しています…'); apply(); });
+  document.body.append(bar);
+});
+
+function goTitle() {
+  const s = titleScene(quality());
+  stage.show(s.scene, s.camera, s.update);
+  showTitle({ onCameraTest: goCameraTest });
+}
+
+function goCameraTest() {
+  let hud = null;
+  const build = () => {
+    const s = cameraTestScene(quality(), (m) => hud?.minimap(m));
+    let acc = 0;
+    stage.show(s.scene, s.camera, (dt, t) => { s.update(dt, t); acc += dt; if (acc > 0.5) { acc = 0; hud?.fps(stage.fps, stage.level); } });
+    return s;
+  };
+  let s = null;
+  hud = showCameraTest({ onBack: goTitle, onRestart: () => s.reset() });
+  s = build();
+}
+
+goTitle();
+window.__LR = { stage, goTitle, goCameraTest }; // テスト用

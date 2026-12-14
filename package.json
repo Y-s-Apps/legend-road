@@ -1,0 +1,20 @@
+{
+  "name": "legend-road",
+  "version": "0.2.0",
+  "description": "J1でプロ生活を送る、スマホ縦画面のサッカーキャリアゲーム",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "python3 tests/smoke.py"
+  },
+  "dependencies": {
+    "@fontsource/oswald": "^5.3.1",
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.21"
+  },
+  "private": true,
+  "type": "module"
+}
