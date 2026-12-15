@@ -129,10 +129,13 @@ export function paintKit(c, o) {
     const ex = S * 0.75;
     if (o.eyes) g.drawImage(o.eyes, ex, y0, w, h);
     else {
-      g.fillStyle = '#e9e4de'; g.fillRect(ex, y0, w, h);
-      const cx = ex + w / 2, cy = y0 + h / 2, r = Math.min(w, h) * 0.17;
-      g.fillStyle = '#4a2c1a'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
-      g.fillStyle = '#0b0705'; g.beginPath(); g.arc(cx, cy, r * 0.45, 0, 7); g.fill();
+      // 白目（真っ白にしない。ふちほど少し暗く、赤みを帯びる）、虹彩（こげ茶。ふちが暗い）、瞳。目玉の半径は区画の幅の 0.42
+      const cx = ex + w / 2, cy = y0 + h / 2, R = w * 0.42, r = w * 0.2;
+      const sc = g.createRadialGradient(cx, cy, r, cx, cy, R * 1.05); sc.addColorStop(0, '#e6e1dc'); sc.addColorStop(0.6, '#d6cdc6'); sc.addColorStop(1, '#b89d94');
+      g.fillStyle = sc; g.fillRect(ex, y0, w, h);
+      const ir = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r); ir.addColorStop(0, o.eyeColor || '#5a3a24'); ir.addColorStop(0.75, mix(o.eyeColor || '#5a3a24', '#1a0f08', 0.45)); ir.addColorStop(1, '#140c08');
+      g.fillStyle = ir; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+      g.fillStyle = '#080504'; g.beginPath(); g.arc(cx, cy, r * 0.4, 0, 7); g.fill();
     }
   }
 

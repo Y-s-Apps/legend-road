@@ -5,6 +5,7 @@ import { fitViewport } from './viewport.js';
 import { Stage } from './three/stage.js';
 import { titleScene, cameraTestScene } from './three/scenes.js';
 import { labScene } from './three/lab.js';
+import { loadModels } from './three/models.js';
 import * as BODY from './three/body.js';
 import { showTitle } from './screens/title.js';
 import { showCameraTest } from './screens/camtest.js';
@@ -42,7 +43,9 @@ function goCameraTest() {
   s = build();
 }
 
-goTitle();
+// 選手のモデルを読みこんでから始める（遅い・読めないときは、手作りの体で始める）
+const boot = h('<p class="boot" role="status">読み込み中…</p>'); document.getElementById('ui').append(boot);
+Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読めなかった', e)), new Promise((r) => setTimeout(r, 8000))]).then(() => { boot.remove(); goTitle(); });
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
   stage, goTitle, goCameraTest,
