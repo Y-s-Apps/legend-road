@@ -1,0 +1,345 @@
+{
+ "units": "meter",
+ "up": "+Y",
+ "front": "-Z",
+ "right": "+X",
+ "height": 1.8,
+ "uv_origin": "top-left (glTF と同じ。u は右へ、v は下へ増える)",
+ "bones": [
+  {
+   "name": "hips",
+   "parent": null,
+   "rest_world": [
+    0,
+    0.96,
+    0
+   ]
+  },
+  {
+   "name": "spine",
+   "parent": "hips",
+   "rest_world": [
+    0,
+    1.08,
+    0
+   ]
+  },
+  {
+   "name": "chest",
+   "parent": "spine",
+   "rest_world": [
+    0,
+    1.25,
+    0
+   ]
+  },
+  {
+   "name": "neck",
+   "parent": "chest",
+   "rest_world": [
+    0,
+    1.52,
+    0
+   ]
+  },
+  {
+   "name": "head",
+   "parent": "neck",
+   "rest_world": [
+    0,
+    1.595,
+    0
+   ]
+  },
+  {
+   "name": "armL",
+   "parent": "chest",
+   "rest_world": [
+    -0.18,
+    1.465,
+    0
+   ]
+  },
+  {
+   "name": "foreL",
+   "parent": "armL",
+   "rest_world": [
+    -0.18,
+    1.165,
+    0
+   ]
+  },
+  {
+   "name": "handL",
+   "parent": "foreL",
+   "rest_world": [
+    -0.18,
+    0.9,
+    0
+   ]
+  },
+  {
+   "name": "armR",
+   "parent": "chest",
+   "rest_world": [
+    0.18,
+    1.465,
+    0
+   ]
+  },
+  {
+   "name": "foreR",
+   "parent": "armR",
+   "rest_world": [
+    0.18,
+    1.165,
+    0
+   ]
+  },
+  {
+   "name": "handR",
+   "parent": "foreR",
+   "rest_world": [
+    0.18,
+    0.9,
+    0
+   ]
+  },
+  {
+   "name": "legL",
+   "parent": "hips",
+   "rest_world": [
+    -0.092,
+    0.915,
+    0
+   ]
+  },
+  {
+   "name": "shinL",
+   "parent": "legL",
+   "rest_world": [
+    -0.092,
+    0.495,
+    0
+   ]
+  },
+  {
+   "name": "footL",
+   "parent": "shinL",
+   "rest_world": [
+    -0.092,
+    0.08,
+    0
+   ]
+  },
+  {
+   "name": "legR",
+   "parent": "hips",
+   "rest_world": [
+    0.092,
+    0.915,
+    0
+   ]
+  },
+  {
+   "name": "shinR",
+   "parent": "legR",
+   "rest_world": [
+    0.092,
+    0.495,
+    0
+   ]
+  },
+  {
+   "name": "footR",
+   "parent": "shinR",
+   "rest_world": [
+    0.092,
+    0.08,
+    0
+   ]
+  }
+ ],
+ "regions": {
+  "shirt": {
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 0.5,
+   "height_top_m": 1.535,
+   "height_bottom_m": 0.875,
+   "u_at": {
+    "right_side_seam": [
+     0,
+     1
+    ],
+    "front_center": 0.25,
+    "left_side": 0.5,
+    "back_center": 0.75
+   }
+  },
+  "head": {
+   "x": 0,
+   "y": 0.5,
+   "w": 0.5,
+   "h": 0.25,
+   "height_top_m": 1.803,
+   "height_bottom_m": 1.572,
+   "u_at": {
+    "back_seam": [
+     0,
+     0.5
+    ],
+    "face_center": 0.25
+   }
+  },
+  "reserved": {
+   "x": 0.5,
+   "y": 0.5,
+   "w": 0.5,
+   "h": 0.25
+  },
+  "gutter": 0.0078125,
+  "mapping": {
+   "shirt_v": [
+    0,
+    0.4921875
+   ],
+   "head_v": [
+    0.5078125,
+    0.7421875
+   ],
+   "head_u": [
+    0.0078125,
+    0.4921875
+   ]
+  },
+  "palette": {
+   "x": 0,
+   "y": 0.75,
+   "w": 1,
+   "h": 0.25,
+   "cells": {
+    "skin": {
+     "x": 0.0,
+     "y": 0.75,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "hair": {
+     "x": 0.125,
+     "y": 0.75,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "shorts": {
+     "x": 0.25,
+     "y": 0.75,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "socks": {
+     "x": 0.375,
+     "y": 0.75,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "boots": {
+     "x": 0.5,
+     "y": 0.75,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "sleeve": {
+     "x": 0.625,
+     "y": 0.75,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "cuff": {
+     "x": 0.75,
+     "y": 0.75,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "upperArm": {
+     "x": 0.875,
+     "y": 0.75,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "forearm": {
+     "x": 0.0,
+     "y": 0.875,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "hand": {
+     "x": 0.125,
+     "y": 0.875,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "shortsTrim": {
+     "x": 0.25,
+     "y": 0.875,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "sockTrim": {
+     "x": 0.375,
+     "y": 0.875,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "ear": {
+     "x": 0.5,
+     "y": 0.875,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "bootSole": {
+     "x": 0.625,
+     "y": 0.875,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "bootAccent": {
+     "x": 0.75,
+     "y": 0.875,
+     "w": 0.125,
+     "h": 0.125
+    },
+    "spare": {
+     "x": 0.875,
+     "y": 0.875,
+     "w": 0.125,
+     "h": 0.125
+    }
+   },
+   "margin_px_at_1024": 8
+  }
+ },
+ "budget_tris": {
+  "body": 5000,
+  "hair_each": 900,
+  "gloves": 600,
+  "total_per_variant": 6000
+ },
+ "objects": {
+  "required": [
+   "body",
+   "hair_short",
+   "hair_volume"
+  ],
+  "optional": [
+   "hair_curly",
+   "hair_long",
+   "hair_mohawk",
+   "gloves",
+   "body_lod1"
+  ]
+ },
+ "max_influences": 4,
+ "file_size_max_mb": 2.0
+}

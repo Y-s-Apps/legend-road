@@ -1,15 +1,16 @@
 // 3Dの場面：タイトルの背景と、ビハインドカメラの試作
 import * as THREE from 'three';
 import { buildStadium } from './stadium.js';
-import { makePlayer, pose, KITS } from './player.js';
+import { makePlayer, KITS } from './player.js';
 import { reseed, rnd, canvas2d, canvasTex } from './util.js';
 
 const LIME = 0xc8ff2e;
 const overlayMat = (c, o = 0.95) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false });
 const skins = ['#d9a77f', '#e2b48e', '#c99672', '#8d5a3c', '#e8c4a0'], hairs = ['#1c1612', '#2a1d14', '#0f0f10', '#5b4326', '#c9b27a'];
 
+const styles = ['short', 'short', 'volume', 'buzz'];
 function addPlayer(scene, kit, num, x, z, extra = {}) {
-  const p = makePlayer({ ...kit, num, x, z, skin: skins[(rnd() * 5) | 0], hair: hairs[(rnd() * 5) | 0], boots: ['#e9e9e9', '#f5c451', '#30d5c8', '#111'][(rnd() * 4) | 0], ...extra });
+  const p = makePlayer({ ...kit, num, x, z, skin: skins[(rnd() * 5) | 0], hair: hairs[(rnd() * 5) | 0], hairStyle: styles[(rnd() * 4) | 0], boots: ['#e9e9e9', '#f5c451', '#30d5c8', '#111111'][(rnd() * 4) | 0], height: 1.72 + rnd() * 0.16, build: 0.96 + rnd() * 0.09, ...extra });
   scene.add(p); return p;
 }
 const face = (p, dx, dz) => { p.rotation.y = Math.atan2(-dx, -dz); };
@@ -31,17 +32,22 @@ function footGuide(scene) {
   g.renderOrder = 5; scene.add(g); return g;
 }
 
+const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
+// 向きをなめらかに変える（急に向きが飛ぶと、体の傾きの計算が暴れるため）
+function turnTo(p, yaw, dt, rate = 7) { let d = yaw - p.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); p.rotation.y += d * Math.min(1, dt * rate); }
+const ME = { name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', hairStyle: 'short', boots: '#f2f2f2', height: 1.8, build: 1, res: 1024 };
+
 export function titleScene(quality) {
   reseed(12345);
   const scene = new THREE.Scene();
   const st = buildStadium(scene, { quality });
-  const me = addPlayer(scene, KITS.white, 30, 0, 6, { name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2' });
-  face(me, 0, -1); pose(me, 'stand', 0);
-  const ball = makeBall(scene); ball.position.set(0.35, 0.11, 5.3);
+  const me = addPlayer(scene, KITS.white, 30, 0, 6, ME);
+  face(me, 0, -1);
+  const ball = makeBall(scene); ball.position.set(0.3, 0.11, 5.45);
   st.aimLight(0, 0);
   const cam = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.3, 600);
   const update = (dt, t) => {
-    pose(me, 'stand', t * 1.6);
+    me.userData.anim.update(dt, 0);
     // 選手の右後ろ・腰の高さから、スタジアムを見上げる
     cam.position.set(0.75 + Math.sin(t * 0.11) * 0.25, 1.35 + Math.sin(t * 0.07) * 0.08, 9.6 + Math.sin(t * 0.09) * 0.25);
     cam.lookAt(-0.15 + Math.sin(t * 0.05) * 0.6, 3.6, -30);
@@ -50,47 +56,78 @@ export function titleScene(quality) {
   return { scene, camera: cam, update };
 }
 
-// ビハインドカメラの試作：自分の選手がドリブルで攻め上がり、カメラが後ろから追う
-export function cameraTestScene(quality, minimap) {
+// ビハインドカメラの試作：自分の選手がドリブルで攻め上がり、ペナルティエリアの手前からシュート。カメラが後ろから追う
+export function cameraTestScene(quality, minimap, onEvent) {
   reseed(777);
   const scene = new THREE.Scene();
   const st = buildStadium(scene, { quality });
-  const me = addPlayer(scene, KITS.white, 30, 0, 10, { name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2' });
+  const me = addPlayer(scene, KITS.white, 30, 0, 10, ME);
   const ball = makeBall(scene), guide = footGuide(scene);
   const mates = [[-21, -8], [20, -4], [3, -16], [-9, 18], [10, 22], [-24, 26], [24, 28], [0, 34], [-6, 40], [6, 40]].map(([x, z], i) => addPlayer(scene, KITS.white, [11, 7, 9, 8, 6, 3, 2, 4, 5, 14][i], x, z));
   const opps = [[-3, -8], [-7, -28], [7, -29], [-19, -24], [19, -22], [-11, -14], [11, -12], [0, -2], [-15, 4], [15, 6]].map(([x, z], i) => addPlayer(scene, KITS.red, [6, 4, 5, 2, 3, 8, 14, 10, 7, 11][i], x, z));
-  const gk = addPlayer(scene, KITS.keeper, 1, 0, -50.5); face(gk, 0, 1); pose(gk, 'gk', 0);
-  const myGk = addPlayer(scene, { ...KITS.keeper, kit: '#2e7d32', socks: '#2e7d32' }, 1, 0, 50); face(myGk, 0, -1); pose(myGk, 'stand', 0);
+  const gk = addPlayer(scene, KITS.keeper, 1, 0, -50.5, { height: 1.88 }); face(gk, 0, 1); gk.userData.anim.mode = 'gk';
+  const myGk = addPlayer(scene, KITS.keeper2, 1, 0, 50, { height: 1.88 }); face(myGk, 0, -1);
   const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.3, 600);
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   const people = [...mates, ...opps];
-  const base = people.map((p) => ({ x: p.position.x, z: p.position.z, ph: rnd() * 6 }));
-  let t0 = 0, dist = 0; const SPEED = 6.4, LEN = 46;
-  const path = (d) => ({ x: Math.sin(d * 0.09) * 6 - 2, z: 10 - d }); // 前へ、左右に少しゆれながら
-  const reset = () => { t0 = 0; dist = 0; camPos.set(0, 0, 0); };
+  const base = people.map((p) => ({ x: p.position.x, z: p.position.z, v: 0 }));
+  const SPEED = 6.6, LEN = 45.5, G = 9.8;
+  const path = (d) => { const k = 1 - Math.min(1, Math.max(0, (d - 26) / 18)) ** 2; return { x: Math.sin(d * 0.09) * 6 * k - 2, z: 10 - d }; }; // 前へ、左右にゆれながら。最後はゴールへまっすぐ
+  let dist, v, state, wait, bv, shot;   // state: run → shoot → after
+  const reset = () => {
+    dist = 0; v = 0; state = 'run'; wait = 0; bv = null; shot = null; camPos.set(0, 0, 0); camLook.set(0, 0, 0);
+    people.forEach((o, i) => { o.position.set(base[i].x, 0, base[i].z); base[i].v = 0; });
+    const p = path(0); me.position.set(p.x, 0, p.z); face(me, 0, -1);
+  };
+  reset();
   const update = (dt) => {
-    t0 += dt; dist = Math.min(LEN, dist + SPEED * dt); if (dist >= LEN) { if (t0 > LEN / SPEED + 1.2) reset(); }
-    const p = path(dist), q = path(dist + 0.5), dx = q.x - p.x, dz = q.z - p.z;
-    me.position.x = p.x; me.position.z = p.z; face(me, dx, dz);
-    pose(me, dist >= LEN ? 'stand' : 'run', dist * 2.15);
-    // ボールは2歩ごとに前へ押し出す
-    const touch = (dist % 2.9) / 2.9, ahead = 0.55 + 0.9 * Math.sin(Math.min(1, touch * 1.4) * Math.PI / 2) - 0.3 * touch;
-    const len = Math.hypot(dx, dz) || 1;
-    ball.position.set(p.x + dx / len * ahead + 0.12, 0.11, p.z + dz / len * ahead);
-    ball.rotation.x -= SPEED * dt / 0.11 * (dist >= LEN ? 0 : 1);
+    const A = me.userData.anim;
+    // --- 自分 ---
+    if (state === 'run') { v = Math.min(SPEED, v + 5.5 * dt); if (dist >= LEN) { state = 'shoot'; const hit = A.kick({ type: 'shot', foot: 'R', power: 1 }); shot = { t: 0, hit, from: ball.position.clone() }; } }
+    else if (state === 'shoot') v = Math.max(3.2, v - 9 * dt);
+    else { v = Math.max(0, v - 8 * dt); wait += dt; if (wait > 3.4) reset(); }
+    dist += v * dt;
+    const p = path(dist), q = path(dist + 0.5), dx = q.x - p.x, dz = q.z - p.z, len = Math.hypot(dx, dz) || 1, fx = dx / len, fz = dz / len;
+    me.position.x = p.x; me.position.z = p.z; turnTo(me, yawTo(dx, dz), dt, 9);
+    A.update(dt, v);
+    // --- ボール ---
+    if (state === 'run') {       // 2歩ごとに前へ押し出す
+      const touch = (dist % 2.9) / 2.9, ahead = 0.6 + 0.95 * Math.sin(Math.min(1, touch * 1.4) * Math.PI / 2) - 0.3 * touch;
+      ball.position.set(p.x + fx * ahead - fz * 0.12, 0.11, p.z + fz * ahead + fx * 0.12);
+      ball.rotation.x -= (v * dt) / 0.11;
+    } else if (state === 'shoot') {   // 蹴り足に合う位置へ転がし、当たった瞬間に飛ばす
+      shot.t += dt;
+      const k = Math.min(1, shot.t / shot.hit), tx = p.x + fx * 0.5 - fz * 0.13, tz = p.z + fz * 0.5 + fx * 0.13;
+      ball.position.set(shot.from.x + (tx - shot.from.x) * k, 0.11, shot.from.z + (tz - shot.from.z) * k);
+      if (shot.t >= shot.hit) {
+        const gx = 2.9, gy = 1.75, gz = -52.9, T = Math.hypot(gx - ball.position.x, gz - ball.position.z) / 27;
+        bv = new THREE.Vector3((gx - ball.position.x) / T, (gy - 0.11) / T + 0.5 * G * T, (gz - ball.position.z) / T);
+        state = 'after'; onEvent?.('shot');
+      }
+    } else if (bv) {
+      bv.y -= G * dt; ball.position.addScaledVector(bv, dt); ball.rotation.x -= 20 * dt;
+      if (ball.position.z < -53.9 && !shot.in) { shot.in = true; bv.set(bv.x * 0.08, 0, 0); onEvent?.('goal'); }   // ネットで止まる
+      if (ball.position.y < 0.11) { ball.position.y = 0.11; bv.y = Math.abs(bv.y) * 0.35; bv.x *= 0.8; bv.z *= 0.8; }
+    }
     guide.position.set(p.x, 0, p.z); guide.rotation.y = me.rotation.y;
-    guide.children[1].visible = dist < LEN;
-    // ほかの選手：ボールのほうへ少し寄る／下がる
+    guide.children[1].visible = state === 'run';
+    // --- ほかの選手：ボールのほうへ寄る／下がる。近くの相手は腰を落として構える ---
     people.forEach((o, i) => {
       const b = base[i], isOpp = i >= mates.length;
       const tx = b.x + (p.x - b.x) * (isOpp ? 0.18 : 0.05), tz = b.z + (isOpp ? -dist * 0.35 : -dist * 0.6);
       const mx = tx - o.position.x, mz = tz - o.position.z, d = Math.hypot(mx, mz);
-      o.position.x += mx * Math.min(1, dt * 1.5); o.position.z += mz * Math.min(1, dt * 1.5);
-      if (d > 0.4) { face(o, mx, mz); pose(o, 'run', (b.ph += dt * Math.min(8, 3 + d * 2))); }
-      else { face(o, p.x - o.position.x, p.z - o.position.z); pose(o, isOpp ? 'jockey' : 'stand', b.ph += dt * 1.5); }
+      const want = d < 0.25 ? 0 : Math.min(isOpp ? 4.6 : 5.6, d * 1.7);
+      b.v += Math.max(-7 * dt, Math.min(4.5 * dt, want - b.v));
+      if (d > 0.01) { o.position.x += (mx / d) * b.v * dt; o.position.z += (mz / d) * b.v * dt; }
+      const toBall = Math.hypot(p.x - o.position.x, p.z - o.position.z);
+      turnTo(o, b.v > 1.2 ? yawTo(mx, mz) : yawTo(ball.position.x - o.position.x, ball.position.z - o.position.z), dt, 6);
+      o.userData.anim.mode = isOpp && toBall < 13 && b.v < 2.6 ? 'jockey' : 'move';
+      o.userData.anim.update(dt, b.v);
     });
-    // カメラ：選手の後ろ6.5m・高さ3.4mから、少し遅れて追う
-    // 攻撃方向（−z）を基準に、選手のすぐ後ろへ置く
+    gk.position.x += (Math.max(-2.5, Math.min(2.5, ball.position.x * 0.25)) - gk.position.x) * Math.min(1, dt * 2);
+    turnTo(gk, yawTo(ball.position.x - gk.position.x, ball.position.z - gk.position.z), dt, 5); gk.userData.anim.update(dt, 0.4);
+    myGk.userData.anim.update(dt, 0);
+    // --- カメラ：選手の後ろ6.5m・高さ3.4mから、少し遅れて追う。攻撃方向（−z）を基準にする ---
     const want = new THREE.Vector3(p.x + 0.35, 3.4, p.z + 6.5);
     if (camPos.lengthSq() === 0) camPos.copy(want); else camPos.lerp(want, Math.min(1, dt * 3.5));
     const look = new THREE.Vector3(p.x * 0.9, 1.7, p.z - 32);

@@ -4,7 +4,7 @@
 ホーム画面に追加して遊ぶWebアプリ（PWA）として、GitHub Pages で公開する。
 
 - 呼び方：Claude は「ソーイ」、ユーザーは「ゆうてぃー」。返答は日本語。
-- 公開URL（予定）：https://y-s-apps.github.io/legend-road/
+- 公開URL：https://y-s-apps.github.io/legend-road/
 - 計画書：https://claude.ai/artifact/QQhaSrcLP4wHpBahN5xrcX （フェーズの状態、決定事項、リスク）
 - 仕様書：https://claude.ai/artifact/YY9vNcFyAQCq4zXdeXFsRc （操作、スロー、ルール、能力値、評価点、成長、移籍、日程、バランスの基準）
 - 画面モック：https://claude.ai/artifact/WuzRQ9ChNYqxf4tpeUvGZj
@@ -29,6 +29,7 @@
   - 2Dのトップダウン視点、ピクトグラム・棒人間・カプセル型の簡易キャラは使わない。
   - 3Dの三人称背後視点（ビハインドカメラ）。操作選手の後ろ約6.5m・高さ約3.4m・縦の視野角70°から、攻撃方向（−z）を基準に追う。奥に相手ゴールとスタンド。
   - 選手はユニフォームと背番号がわかる3Dの人型で、走る・蹴る動きをつける。足元にガイド矢印、画面右端に半透明のミニマップ。
+- 選手の3Dモデル（2026-12-15、ゆうてぃーの判断）：見た目の作り込みは外のAI（GPT 6.3 Astra）に作ってもらう。発注セットは model-spec/（仕様書・見本GLB・UVテンプレート・検査スクリプト）。骨17本・回転0の気をつけ姿勢・正面−Z・UV の割り付けを今の手作りモデル（body.js / kit.js）と同じにしてあるので、届いた GLB は gltfPlayer.js でそのまま差し込める。動きはゲーム側（anim.js）が作る。届くまでは今の手作りモデルを使う。
 - スロー：なぞる操作と勝負どころの選択に必要な分だけ。試合時間の1割以下。バイタルエリアの1対1（縦へ突破か、中へカットインか）は強めのスロー → 選んだら実時間 → 抜いた後のクロス・シュートでまた短くスロー。
 - スローの音：入る瞬間に低い「ドゥン」、観客の声はこもって静かになる、成功で一気に歓声・失敗でどよめき。スロー中に観客の声をふつうに流すのは違和感が出るのでしない。
 - 能力値（2026-12-15、ゆうてぃーの指摘「出場時間やスタッツを踏まえて」「多角的な根拠で」「出ていなくても期待値は入れてよい」）：
@@ -54,8 +55,16 @@ src/screens/title.js      タイトル画面と設定
 src/screens/camtest.js    試合カメラの試作の画面（スコア、ミニマップ、fps）
 src/three/stage.js        3Dの描画、画質の自動調整（重いと 高→中→低 に下げる）
 src/three/stadium.js      ピッチ、ゴール、スタンドと観客、屋根と照明、広告ボード、光
-src/three/player.js       人型の選手（試作版）とポーズ
-src/three/scenes.js       タイトルの背景、ビハインドカメラの試作
+src/three/body.js         選手の体。骨17本のスキンメッシュを数値から作る（外部の3Dデータなし）。形は全選手で共有
+src/three/kit.js          選手のテクスチャ1枚：シャツ（柄・背番号・名前）、顔と髪の生え際、色見本
+src/three/anim.js         動き：立つ・歩く・走る・止まる・蹴る（シュート／パス）・守備の構え・GKの構え
+src/three/player.js       体＋テクスチャ＋動きを組み立てる makePlayer、試作用のユニフォーム KITS
+src/three/scenes.js       タイトルの背景、ビハインドカメラの試作（ドリブル → シュート → 止まる）
+src/three/gltfPlayer.js   外で作った選手モデル（GLB）を読み、makePlayer と同じ形の選手にする（必要なときだけ import() で読む）
+src/three/lab.js          動きの確認用の場面（開発用。window.__LR.lab() で開く。spawnGLB で GLB も出せる）
+model-spec/               3Dモデルの発注セットの元：SPEC.md（仕様書）、PROMPT.md（GPTへの指示）、check_model.py（検査）、
+                          reference_player.glb（見本）、uv_template.png、texture_example.png、skeleton.json、参考画像
+scripts/model_spec/       発注セットを作る（build_kit.py → dist/legend-road_3dmodel_order.zip）、glb.py（GLB の読み書き）
 src/data/*.json           J1 20クラブ、選手731人、カップ戦用の仮名クラブ60（scripts/build_data.py の出力）
 public/                   そのまま配信するもの（manifest、アイコン、観客音）
 data/raw/*.csv            Jリーグ公式サイトの選手一覧から作った元データ（2026年12月時点）
@@ -68,6 +77,10 @@ scripts/make_icons.py     アプリのアイコンを描く（cairo）
 scripts/audio_gen.py      観客音の合成（LEGEND GOALS から。public/audio/*.mp3 の元）
 tests/smoke.py            起動・manifest・オフライン起動・更新の案内・試作画面のテスト
 tests/shot.py             画面を撮るだけ（title / camtest）
+tests/anim.py             選手モデルと動きのコマ撮り（model / gait / kick / stop / stance / kits）→ tests/out/anim_*.jpg
+tests/camshots.py         試合カメラの試作を決めた時刻まで進めて撮る → tests/out/cam_*.png、title.png
+tests/dev/gaitcheck.mjs   走りの1周期の関節角と腰の高さを数字で出す（node tests/dev/gaitcheck.mjs 速さ）
+tests/glb.py              GLB の選手を検査し、ゲームに読み込んで今の選手と並べて撮る（python3 tests/glb.py 届いた.glb）→ tests/out/glb_compare.jpg
 docs/                     ビルドの出力（GitHub Pages がここを配信する。手で編集しない）
 ```
 
@@ -79,7 +92,11 @@ npm run dev        # 開発サーバー（同じWi-Fiのスマホからも開け
 npm run build      # docs/ に出力。sw.js と version.json も作る
 python3 tests/smoke.py
 python3 tests/shot.py camtest 3.5
+python3 tests/anim.py            # 選手の見た目や動きを変えたら、コマ撮りを見て確かめる
+python3 tests/camshots.py        # 試合カメラでの見え方（走り・シュート前後）
 python3 scripts/build_data.py && python3 scripts/sim_league.py   # データを作り直したとき
+python3 scripts/model_spec/build_kit.py   # 選手の形・UV を変えたら、発注セット（見本GLB・テンプレート）も作り直す
+python3 tests/glb.py player.glb          # 届いた選手モデルを調べて、ゲームでの見え方を撮る
 ```
 
 - テストは Playwright（pip の playwright 1.63.0 と同梱の Chromium）。WebGL は swiftshader で描くので fps は実機よりかなり低い。
@@ -90,7 +107,11 @@ python3 scripts/build_data.py && python3 scripts/sim_league.py   # データを�
 
 - ピッチ：x は左右（−34〜34）、z は前後（−52.5〜52.5）、y は高さ（m）。自分たちの攻撃方向は −z（画面の奥）。ゴール幅 ±3.66、バー 2.44。
 - スタンドは角の丸い長方形を一周する帯（stadium.js の ringPts / band）。
-- 選手モデルは +z ではなく −z を向いて作る（face() が向きを合わせる）。足が地面に着くよう pose() の最後で高さを合わせる。
+- 選手モデルは −z 向き、身長1.80m基準、腕を真下に下ろした姿勢で作る。右は +x。身長と体格は makePlayer の height / build で拡大する。
+- 選手は1人1メッシュ（描画1回）。色は頂点ではなくテクスチャから取る。画像の左上を原点として：上半分＝シャツを一周（合わせ目は右わき。0.25 が前の中心、0.5 が左わき、0.75 が背中の中心）、その下の左半分＝頭（0.25 が顔の正面、合わせ目は後頭部）、右半分＝予備、いちばん下＝色見本16マス。区画のさかい目に 8/1024 のすき間。割り付けは body.js・kit.js・model-spec/SPEC.md で共有。three.js の手作りモデルは v が下から上、GLB は上から下（読み込むときテクスチャの flipY を false にする）。
+- 動きは anim.update(dt, 速さ) を毎フレーム呼ぶだけ。位置と向きは呼ぶ側が root に入れる（向きは急に飛ばさず turnTo でなめらかに。飛ぶと体の傾きが暴れる）。蹴るときは anim.kick({ type: 'shot'|'pass', foot: 'R'|'L', power }) で、戻り値がボールに当たるまでの秒数。構えは anim.mode = 'jockey' | 'gk' | 'move'。
+- 関節の向き：もも・腕の x は＋が前、ひざ（shin）とひじ（fore）は曲げる量を正で持つ。腰の高さは、足が着いているあいだは足の裏から、両足が浮いているあいだは山なりに決める（anim.js の plant と update の最後）。
+- 走りは速さで変わる（歩き0.9、ジョグ3.2、走り6.0、全力8.6 m/s の目安をつなぐ）。2歩ぶんの長さは 1.25＋0.37×速さ（m）。
 
 ## 6. PWA で気をつけること
 
@@ -102,5 +123,7 @@ python3 scripts/build_data.py && python3 scripts/sim_league.py   # データを�
 ## 7. いまの状態
 
 - フェーズ0（計画）・フェーズ1（仕様と画面設計）完了。フェーズ2（土台・PWA公開・見た目の試作）進行中。
-- できているもの：ビルドとテスト、PWA（manifest・Service Worker・アイコン・オフライン起動・更新の案内）、タイトル画面、設定、ビハインドカメラの試作（試作の人型で）。
-- 次：選手モデルを作り直し、走る・止まる・蹴るのアニメーションをつける（Claude Fable 5.2 で）。実機で fps を見る。
+- できているもの：ビルドとテスト、PWA（manifest・Service Worker・アイコン・オフライン起動・更新の案内。実機で機内モード起動を確認済み）、タイトル画面、設定、選手の3Dモデルと動き（立つ・歩く・走る・止まる・蹴る・構える）、ビハインドカメラの試作（ドリブル → シュート）。
+- 公開：https://y-s-apps.github.io/legend-road/ （main の /docs）。
+- 次：実機で選手の見た目と滑らかさ（fps）を見てもらい、OKならフェーズ2完了 → フェーズ3（試合エンジン）。GPT から選手モデルが届いたら tests/glb.py で調べて差し替える。
+- 選手モデルでまだやっていないこと：GKのダイブ、ヘディング、スライディング、トラップ、倒れる・喜ぶ動き、顔の作り分け、長袖インナー、クラブごとのユニフォーム（フェーズ3〜4で必要になったら足す）。

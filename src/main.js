@@ -3,6 +3,8 @@ import '@fontsource/oswald/latin-700.css';
 import './style.css';
 import { Stage } from './three/stage.js';
 import { titleScene, cameraTestScene } from './three/scenes.js';
+import { labScene } from './three/lab.js';
+import * as BODY from './three/body.js';
 import { showTitle } from './screens/title.js';
 import { showCameraTest } from './screens/camtest.js';
 import { initPWA } from './pwa.js';
@@ -28,7 +30,7 @@ function goTitle() {
 function goCameraTest() {
   let hud = null;
   const build = () => {
-    const s = cameraTestScene(quality(), (m) => hud?.minimap(m));
+    const s = cameraTestScene(quality(), (m) => hud?.minimap(m), (ev) => hud?.event(ev));
     let acc = 0;
     stage.show(s.scene, s.camera, (dt, t) => { s.update(dt, t); acc += dt; if (acc > 0.5) { acc = 0; hud?.fps(stage.fps, stage.level); } });
     return s;
@@ -39,4 +41,9 @@ function goCameraTest() {
 }
 
 goTitle();
-window.__LR = { stage, goTitle, goCameraTest }; // テスト用
+// テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
+window.__LR = {
+  stage, goTitle, goCameraTest,
+  spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
+  lab() { const s = labScene(); document.getElementById('ui').innerHTML = ''; stage.paused = true; stage.show(s.scene, s.camera, s.update); return (window.__lab = s); },
+};

@@ -1,0 +1,42 @@
+// 動きの確認用の場面（開発用。画面からは開けない。tests/anim.py が window.__LR.lab() で使う）
+import * as THREE from 'three';
+import { makePlayer, KITS } from './player.js';
+import { canvas2d, canvasTex } from './util.js';
+
+export function labScene() {
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2738);
+  const c = canvas2d(512, 512), g = c.getContext('2d'); g.fillStyle = '#2f8a45'; g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 3; g.strokeRect(0, 0, 512, 512);
+  const tex = canvasTex(c, true); tex.repeat.set(40, 40);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+  ground.receiveShadow = true; scene.add(ground);
+  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x24402c, 1.25));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(-5.6, 14, 6.8); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 40 }); sun.shadow.bias = -0.0005;
+  scene.add(sun, sun.target);
+  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.7); fill.position.set(40, 50, -30); scene.add(fill);
+  const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.2, 100);
+  let p = null, speed = 0;
+  const api = {
+    scene, camera,
+    spawn(o = {}) { if (p) scene.remove(p); p = makePlayer({ ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, ...o }); scene.add(p); api.player = p; return p; },
+    // 視点：side（右から）, back, front, q（斜め後ろ）, qf（斜め前）。d＝距離、h＝注視点の高さ
+    view(name = 'side', d = 6.2, h = 0.95) {
+      const a = { side: [1, 0], back: [0, 1], front: [0, -1], q: [0.55, 0.84], qf: [0.6, -0.8], left: [-1, 0] }[name];
+      camera.position.set(a[0] * d, h + d * 0.08, a[1] * d); camera.lookAt(0, h, 0);
+      camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    },
+    // 外部で作った GLB を読んで出す（src は URL か ArrayBuffer）
+    async spawnGLB(src, o = {}) {
+      const { loadPlayerModel, playerFromGLTF } = await import('./gltfPlayer.js');
+      const gltf = await loadPlayerModel(src);
+      if (p) scene.remove(p);
+      p = playerFromGLTF(gltf, { ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, ...o });
+      scene.add(p); api.player = p; return p;
+    },
+    speed(v) { speed = v; },
+    update(dt) { p.userData.anim.update(dt, speed); },
+  };
+  api.spawn(); api.view();
+  return api;
+}
