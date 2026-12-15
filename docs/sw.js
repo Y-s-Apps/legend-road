@@ -1,20 +1,20 @@
 // LEGEND ROAD の Service Worker（版とファイル一覧は vite.config.js がビルド時に埋める）
-const VERSION = 'f3da4ba3af';
+const VERSION = 'c97fa8bcad';
 const CACHE = 'legend-road-' + VERSION;
 const FILES = [
  "./",
- "./assets/RoomEnvironment-ByAzDmkI.js",
- "./assets/career-B0Ij_TTz.js",
- "./assets/career-DH1Dh_MM.js",
- "./assets/create-DzfSp_9o.js",
- "./assets/cutil-Bf3Tj79n.js",
- "./assets/edit-ScQjurUZ.js",
- "./assets/gltfPlayer-DSs5GX4S.js",
- "./assets/hall-cSOM1_pQ.js",
- "./assets/howto-DNaXhs_w.js",
- "./assets/index-VGSqABJB.js",
- "./assets/index-issY-RXs.css",
- "./assets/offers-B3v4ZjXd.js",
+ "./assets/RoomEnvironment-BYNeRbP8.js",
+ "./assets/career-BKp6ooS8.js",
+ "./assets/career-CR3BaqGy.js",
+ "./assets/create-D-E8BlOL.js",
+ "./assets/cutil-B7KIauR8.js",
+ "./assets/edit-BYU4pUZl.js",
+ "./assets/gltfPlayer-DW2brEam.js",
+ "./assets/hall-BejB6T5G.js",
+ "./assets/howto-l0m-z7Cu.js",
+ "./assets/index-16A7cfA_.css",
+ "./assets/index-DRTqyl_o.js",
+ "./assets/offers-Di_-5A23.js",
  "./assets/oswald-latin-500-normal-B-eyT0Dw.woff2",
  "./assets/oswald-latin-500-normal-DM85Di4w.woff",
  "./assets/oswald-latin-700-normal-UmC9Ev9x.woff",

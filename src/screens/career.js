@@ -3,6 +3,8 @@
 import { h, ui, $, toast, sheet, ask } from '../ui.js';
 import { session, C, S } from '../career/index.js';
 import { yen } from '../career/season.js';
+import { skillOf, skillsFor, progress, condText } from '../career/skills.js';
+import { matchInfo, infoText } from '../career/info.js';
 import { club, player } from '../career/data.js';
 import { JA, GROUPS, shownAttrs, weightOf, costFor, POSITIONS, COST } from '../career/attrs.js';
 import { fmtDot, fmtDate, addDays } from '../career/schedule.js';
@@ -181,6 +183,11 @@ export function showCareer({ onTitle }) {
   }
   // 対戦カードのクラブ名：長い名前（カップ戦の仮名クラブ・エディットした名前）は小さく、地名と呼び名のあいだで折り返す
   const tn = (id) => { const t = club(id).short, L = [...t].length; return L <= 4 ? `<p>${esc(t)}</p>` : `<p class="${L >= 7 ? 'long2' : 'long'}">${esc(t).replace(/^([\u3005\u30F6\u30CE\u4E00-\u9FFF]+)(?=[^\u4E00-\u9FFF])/, '$1<wbr>')}</p>`; };
+  // 試合の情報（会場・キックオフ・天気）
+  function infoCard(s, m) {
+    const i = matchInfo(s, m), icon = { sun: '☀', cloud: '☁', rain: '☂', snow: '❄' }[i.weather];
+    return h(`<div class="card pad bd info"><div><span>会場</span><span>${esc(i.venue)}</span></div><div><span>キックオフ</span><span>${i.kickoff}<small class="muted">　${i.night ? 'ナイター' : 'デーゲーム'}</small></span></div><div><span>天気</span><span><span aria-hidden="true" class="wx ${i.weather}">${icon}</span> ${i.weatherName}</span></div></div>`);
+  }
   const weekday = (iso) => '日月火水木金土'[new Date(...iso.split('-').map((x, i) => (i === 1 ? x - 1 : +x))).getDay()];
   // 次の試合（試合のあとはその結果）のカード
   function nextCard(s) {
@@ -239,7 +246,7 @@ export function showCareer({ onTitle }) {
       : role === 'inj' ? 'けがのため欠場します。' : role === 'susp' ? '出場停止のため欠場します。' : `同じポジションで ${m.rank}番手。練習と試合で信頼度を上げましょう。`;
     const foot = h(`<button class="btn primary">${role === 'out' ? '試合をスタンドで見る' : ['inj', 'susp'].includes(role) ? '試合の結果を見る' : '試合へ'}</button>`); foot.addEventListener('click', match);
     frame({ title: 'メンバー発表', sub: `${fmtDate(C.today(s))}・${esc(C.matchLabel(m))} ${esc(club(opp).short)}戦`, back: true, nav: false, foot,
-      body: [h(`<article class="card big-role"><p class="muted" style="font-size:13px">${esc(C.fullName(s.me))}</p><p class="r ${ROLE_COLOR[role] || 'down'}">${C.ROLE[role]}</p><p class="why">${why}</p></article>`), nextCard(s)] });
+      body: [h(`<article class="card big-role"><p class="muted" style="font-size:13px">${esc(C.fullName(s.me))}</p><p class="r ${ROLE_COLOR[role] || 'down'}">${C.ROLE[role]}</p><p class="why">${why}</p></article>`), nextCard(s), infoCard(s, m)] });
   }
   // 試合（簡易）：結果はその場で決まり、時計を進めながら出来事を見せる。画面をタップすると最後まで
   function match() {
@@ -289,6 +296,7 @@ export function showCareer({ onTitle }) {
     } else body.push(h(`<article class="card pad"><p style="font-weight:900">${r.role === 'bench' ? 'ベンチから見守った（出場なし）' : r.role === 'inj' ? 'けがで欠場した' : r.role === 'susp' ? '出場停止で欠場した' : 'スタンドから見守った'}</p></article>`));
     body.push(h(`<div class="kv"><div><p class="l">ゴール・アシスト</p><p class="v">${r.g}・${r.a}</p></div><div><p class="l">監督の信頼度</p><p class="v ${r.dTrust > 0 ? 'up' : r.dTrust < 0 ? 'down' : ''}">${sign(r.dTrust)}</p></div><div><p class="l">成長ポイント</p><p class="v gold">+${r.gp}</p></div></div>`));
     if (r.inj) body.push(h(`<article class="card pad"><p class="down" style="font-weight:900">けがをしました（全治${r.inj}週間）</p></article>`));
+    for (const n of r.skills || []) body.push(h(`<article class="card pad" style="border-color:var(--gold)"><p class="tag gold">スキル</p><p style="font-size:16px;font-weight:900;margin-top:8px">「${esc(n)}」を覚えました</p></article>`));
     if (r.breakdown.length && r.min > 0) {
       body.push(h('<p class="sec">評価点の内訳（6.0 から）</p>'));
       body.push(h(`<div class="card pad bd">${r.breakdown.slice(0, 10).map((b) => `<div><span>${b.label}${b.n > 1 ? ` ×${b.n}` : ''}</span><span class="x ${b.v > 0 ? 'up' : 'down'}">${b.v > 0 ? '+' : '−'}${Math.abs(b.v).toFixed(2)}</span></div>`).join('')}</div>`));
@@ -316,11 +324,17 @@ export function showCareer({ onTitle }) {
         const v = me.attrs[k], cost = costFor(k, v, me.pos), lock = C.locked(me, k);
         const note = lock ? `<small>${C.AGE_LOCK}歳からは上がらない</small>` : top.includes(k) ? '<small>総合力によく効く</small>' : '';
         const row = h(`<div class="attr"><p class="n">${JA[k]}${note}</p><p class="v">${v}</p><button class="btn small grow" ${me.gp >= cost && v < 99 && !lock ? '' : 'disabled'} aria-label="${JA[k]}を1上げる（${cost}ポイント）">${lock ? '<small>—</small>' : `<small>${cost}pt</small><b>+1</b>`}</button></div>`);
-        $('button', row).addEventListener('click', () => { const y = $('.cv-body', root).scrollTop; if (session.act((x) => C.grow(x, k))) { playerTab(); $('.cv-body', root).scrollTop = y; } });
+        $('button', row).addEventListener('click', () => { const y = $('.cv-body', root).scrollTop, n = me.skills.length; if (session.act((x) => C.grow(x, k))) { playerTab(); $('.cv-body', root).scrollTop = y; if (st().me.skills.length > n) toast(`スキル「${skillOf(st().me.skills.at(-1)).name}」を覚えました`); } });
         box.append(row);
       }
       body.push(box);
     }
+    // スキル：覚えたものと、次に覚えられそうなもの（近い順に3つ）
+    body.push(h('<p class="sec">スキル</p>'));
+    const mine = me.skills.map(skillOf).filter(Boolean), next = skillsFor(me.pos).filter((x) => !me.skills.includes(x.id)).map((x) => [x, progress(me, x)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    body.push(h(`<div class="card pad skills">${mine.length ? mine.map((x) => `<div class="sk got"><p class="n">${x.name}</p><p class="d">${x.desc}</p></div>`).join('') : '<p class="muted" style="font-size:13px;margin:0">まだありません。<wbr>能力と出場数が条件に届くと覚えます。</p>'}
+      ${next.length ? `<p class="sk-h">次に覚えられそう</p>${next.map(([x, p]) => `<div class="sk"><p class="n">${x.name}<span class="pct">${Math.round(p * 100)}%</span></p><p class="d">${condText(x)}</p></div>`).join('')}` : ''}
+      <p class="sk-note">スキルは3Dの試合（次の段階）から効きます。</p></div>`));
     frame({ title: '選手', sub: `${esc(club(me.club).name)}・背番号 ${me.num}`, body });
   }
 
