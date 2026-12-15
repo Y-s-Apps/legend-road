@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { setData, D } = await import('../src/career/data.js');
-setData({ clubs: JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/clubs.json'))), players: JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/players.json'))) });
+setData({ clubs: JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/clubs.json'))), players: JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/players.json'))), cup: JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/cup_clubs.json'))) });
 const C = await import('../src/career/career.js');
 const { overall, weightOf, costFor, shownAttrs, POSITIONS } = await import('../src/career/attrs.js');
 const { playOwnMatch } = await import('../src/career/match.js');
@@ -56,13 +56,18 @@ function autoplay(s, verbose = false) {
   const pickTrain = () => Object.entries(C.TRAINING).filter(([k]) => (me.pos === 'GK') === (k === 'gk')).map(([k, t]) => [k, t.keys.reduce((a, x) => a + me.attrs[x], 0)]).sort((a, b) => b[1] - a[1])[0][0];
   const growAll = () => { for (;;) { const ks = shownAttrs(me.pos).map((k) => [k, weightOf(k, me.pos) / costFor(k, me.attrs[k], me.pos)]).sort((a, b) => b[1] - a[1]); if (!C.grow(s, ks[0][0])) break; } };
   while (s.phase !== 'seasonEnd') {
-    C.train(s, pickTrain()); C.announce(s); const m = C.playRound(s); growAll();
-    rows.push({ r: s.round, role: m.role, min: m.min, rating: m.rating, g: m.g, a: m.a, trust: me.trust, ovr: me.ovr, cond: me.cond });
-    C.nextWeek(s);
+    C.train(s, pickTrain());
+    while (s.phase === 'trained') {
+      C.announce(s); const m = C.playRound(s); growAll();
+      rows.push({ r: s.round, comp: m.comp, label: m.label, role: m.role, min: m.min, rating: m.rating, g: m.g, a: m.a, trust: me.trust, ovr: me.ovr, cond: me.cond, tie: m.tie });
+      C.next(s);
+    }
+    growAll(); C.nextWeek(s);
   }
   return rows;
 }
 
+let lastCups = [];
 if (mode === 'season') {
   const n = N || 6, all = [];
   for (const { id } of POSITIONS) for (const o of ['hs', 'univ']) {
@@ -70,21 +75,23 @@ if (mode === 'season') {
     for (let i = 0; i < n; i++) {
       const s = C.newCareer(profile(id, o), 1000 + i * 17 + id.charCodeAt(0));
       const off = s.offers[i % 3]; C.join(s, off.club, off.nums[0]);
-      const rows = autoplay(s); const st = s.me.season, t = C.table(s);
-      out.push({ apps: st.apps, starts: st.starts, min: st.min, g: st.g, a: st.a, avg: C.avgRating(st), ovr0: s.me.ovr0, ovr: s.me.ovr, trust: s.me.trust, rank: t.find((x) => x.id === s.me.club).rank,
+      const rows = autoplay(s); const st = s.me.season, t = C.table(s); lastCups = ['levain', 'emperor'].map((c) => { const f = s.cups[c].stages.at(-1).ties?.[0]; return f?.w; });
+      const cu = s.me.cup, inj = rows.filter((x) => x.role === 'inj').length, sus = rows.filter((x) => x.role === 'susp').length;
+      out.push({ capps: cu.apps, inj, sus, mvp: s.me.awards.filter((a) => a.name.startsWith('月間')).length, apps: st.apps, starts: st.starts, min: st.min, g: st.g, a: st.a, avg: C.avgRating(st), ovr0: s.me.ovr0, ovr: s.me.ovr, trust: s.me.trust, rank: t.find((x) => x.id === s.me.club).rank,
         firstStart: rows.find((x) => x.role === 'start')?.r ?? null, champ: t[0].pts, last: t[19].pts, goals: s.fixtures.reduce((a, f) => a + f.hg + f.ag, 0) / s.fixtures.length });
     }
     all.push(...out);
     const m = (k) => mean(out.map((x) => x[k] ?? 0));
     console.log(id.padEnd(4), (o === 'hs' ? '高卒' : '大卒'), `出場 ${m('apps').toFixed(1)}（先発 ${m('starts').toFixed(1)}）`, `${Math.round(m('min'))}分`, `${m('g').toFixed(1)}G ${m('a').toFixed(1)}A`,
       '平均評価', f2(mean(out.filter((x) => x.avg != null).map((x) => x.avg))), `総合 ${m('ovr0').toFixed(0)}→${m('ovr').toFixed(1)}`, `信頼度 ${m('trust').toFixed(0)}`,
-      `初先発 ${mean(out.filter((x) => x.firstStart).map((x) => x.firstStart)).toFixed(0)}節目（${out.filter((x) => x.firstStart).length}/${n}人）`);
+      `初先発 ${mean(out.filter((x) => x.firstStart).map((x) => x.firstStart)).toFixed(0)}節目（${out.filter((x) => x.firstStart).length}/${n}人）`, `カップ ${m('capps').toFixed(1)}試合`, `けが欠場 ${m('inj').toFixed(1)}・停止 ${m('sus').toFixed(1)}`, `月間MVP ${m('mvp').toFixed(2)}`);
   }
+  console.log('カップ戦の優勝（最後の1人ぶん）', lastCups.map((c) => D.clubById.get(c)?.short).join('・'));
   console.log('リーグ：優勝の勝点', mean(all.map((x) => x.champ)).toFixed(1), '最下位', mean(all.map((x) => x.last)).toFixed(1), '1試合の得点', mean(all.map((x) => x.goals)).toFixed(2));
 }
 
 if (mode === 'trace') {
   const s = C.newCareer(profile(process.argv[4] || 'OMF', process.argv[5] || 'hs'), 77); const off = s.offers[0]; C.join(s, off.club, off.nums[0]);
   console.log(D.clubById.get(off.club).name, '総合', s.me.ovr, '戦力', strengthOf(off.club, s.me).toFixed(1));
-  for (const x of autoplay(s)) console.log(`第${x.r}節`, C.ROLE[x.role].padEnd(5), `${x.min}分`, x.rating == null ? '  -' : x.rating.toFixed(1), x.g ? `${x.g}G` : '', x.a ? `${x.a}A` : '', '信頼度', x.trust, '総合', x.ovr, '調子', C.COND[x.cond]);
+  for (const x of autoplay(s)) console.log(x.label.padEnd(16), C.ROLE[x.role].padEnd(5), `${x.min}分`, x.rating == null ? '  -' : x.rating.toFixed(1), x.g ? `${x.g}G` : '', x.a ? `${x.a}A` : '', '信頼度', x.trust, '総合', x.ovr, '調子', C.COND[x.cond]);
 }

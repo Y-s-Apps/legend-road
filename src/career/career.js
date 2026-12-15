@@ -1,16 +1,19 @@
 // キャリアの状態と1週間の流れ。画面（DOM）は持たない。状態はそのまま JSON でセーブできる
-// 流れ：選手作成 → 入団オファー → [ 練習 → メンバー発表 → 試合 → 結果 ] × 38節 → シーズン終了
-// phase：'offers' | 'week'（練習の前）| 'trained'（発表の前）| 'announced'（試合の前）| 'played'（結果を見たあと）| 'seasonEnd'
-import { makeRng, normal, chance, shuffle, pickWeighted, clamp } from './rng.js';
+// 流れ：選手作成 → 入団オファー → 週ごとに [ 練習 → （メンバー発表 → 試合 → 結果）× その週の自分の試合 ] → シーズン終了
+// 週の試合：J1（土曜）と、カップ戦（水曜。ルヴァンカップ・天皇杯）。自分のクラブが出ない試合は、日付の順に裏で計算する
+// phase：'offers' | 'week'（練習の前）| 'trained'（発表の前。week.cur が次の試合）| 'announced'（試合の前）| 'played'（結果を見たあと）| 'done'（週の試合が終わった）| 'seasonEnd'
+import { makeRng, normal, chance, shuffle, pickWeighted, pick, clamp } from './rng.js';
 import { overall, makeAttrs, costFor, ageMult, lineOf } from './attrs.js';
-import { D, club, roster } from './data.js';
-import { leagueSchedule, addDays } from './schedule.js';
+import { D, club, roster, player, isJ1 } from './data.js';
+import { leagueSchedule, addDays, parse } from './schedule.js';
 import { strengthOf, simScore, pickScorers, addStat, standings, ranking } from './league.js';
+import { makeCups, simLeg, resolveTie, advance, CUP } from './cups.js';
 import { playOwnMatch } from './match.js';
 
 export const VERSION = 1;
 export const COND = ['', '絶不調', '不調', 'ふつう', '好調', '絶好調'];
-export const ROLE = { start: '先発', bench: 'ベンチ', out: 'メンバー外' };
+export const ROLE = { start: '先発', bench: 'ベンチ', out: 'メンバー外', inj: 'けがで欠場', susp: '出場停止' };
+export const COMP = { j1: 'J1', levain: 'ルヴァンカップ', emperor: '天皇杯' };
 
 // 乱数を使う処理は、状態の乱数の位置から始めて、終わったら位置を戻す
 function withRng(s, fn) { const r = makeRng(s.rng); const out = fn(r); s.rng = r.state(); return out; }
@@ -27,8 +30,8 @@ export function newCareer(profile, seed = Date.now() >>> 0) {
   const me = {
     last: profile.last, first: profile.first, back: profile.back, pos: profile.pos, foot: profile.foot, height: profile.height,
     origin: profile.origin, age: o.age, look: profile.look, attrs, ovr: overall(attrs, profile.pos), ovr0: 0,
-    club: null, num: null, trust: 30, cond: 3, gp: 0, gpTotal: 0,
-    season: emptyStats(), career: emptyStats(),
+    club: null, num: null, trust: 30, cond: 3, gp: 0, gpTotal: 0, inj: 0, susp: 0, suspC: 0, yellows: 0, awards: [], history: [],
+    season: emptyStats(), cup: emptyStats(), career: emptyStats(),
   };
   me.ovr0 = me.ovr;
   const s = { v: VERSION, rng: seed >>> 0, year: 2026, phase: 'offers', round: 1, me, profile: structuredClone(profile), offers: [], fixtures: [], stats: {}, log: [], news: [], week: null, createdAt: Date.now() };
@@ -87,11 +90,12 @@ function groupsFor(clubId, pos) {
 // 序列：総合力＋信頼度＋コンディション（＋週ごとの少しのゆらぎ）。ほかの選手の信頼度は出場時間の割合から（いちばん出ている選手で 80）
 const score = (ovr, trust, cond) => ovr + 0.3 * (trust - 50) + (cond - 3) * 1.5;
 // 入れる枠のうち、いちばん出番に近いもの（先発 → ベンチ → 何番手か）を返す
-function depth(clubId, me, r) {
+// r があるとき（毎週の発表）：ほかの選手は 6% でいない（けが・出場停止）。rot：カップ戦の早いラウンドは主力（出場の割合 0.55 以上）を休ませる
+function depth(clubId, me, r, rot = 0) {
   const jit = () => (r ? normal(r) * 1.2 : 0), base = score(me.ovr, me.trust, me.cond);
   let best = null;
   for (const { g, pen, slots } of groupsFor(clubId, me.pos)) {
-    const peers = roster(clubId).filter((p) => GROUP[p.pos_detail] === g).map((p) => score(p.ovr, 35 + 45 * p.share, 3) + jit());
+    const peers = roster(clubId).filter((p) => GROUP[p.pos_detail] === g && !(r && r() < 0.06)).map((p) => score(p.ovr, 35 + 45 * p.share, 3) - (p.share >= 0.55 ? rot : 0) + jit());
     const mine = base + pen + jit(), rank = peers.filter((x) => x > mine).length, bench = benchSlots(slots, g);
     const key = rank < slots ? 0 : rank < slots + bench ? 1 : 2;   // 先発 → ベンチ → それ以外
     const v = { rank, slots, bench, g, key };
@@ -99,42 +103,110 @@ function depth(clubId, me, r) {
   }
   return best;
 }
+
 export function announce(s) {
-  if (s.phase !== 'trained') return s.week.role;
+  if (s.phase !== 'trained') return s.week.cur?.role;
+  const me = s.me, m = s.week.cur;
   withRng(s, (r) => {
-    const { rank, slots, bench, g } = depth(s.me.club, s.me, r);
-    s.week.role = rank < slots ? 'start' : rank < slots + bench ? 'bench' : 'out';
-    s.week.rank = rank + 1; s.week.slots = slots; s.week.group = g;
+    if (me.inj > 0) { m.role = 'inj'; return; }
+    if (m.comp === 'j1' && me.susp > 0) { m.role = 'susp'; me.susp--; return; }
+    if (m.comp !== 'j1' && me.suspC > 0) { m.role = 'susp'; me.suspC--; return; }
+    // カップ戦の早いラウンド（ルヴァンの1〜3回戦、天皇杯の2・3回戦）は、主力を休ませて若手を使う
+    const rot = m.comp === 'j1' ? 0 : m.si <= (m.comp === 'levain' ? 2 : 1) ? 4 : 1;
+    const { rank, slots, bench, g } = depth(me.club, me, r, rot);
+    m.role = rank < slots ? 'start' : rank < slots + bench ? 'bench' : 'out';
+    m.rank = rank + 1; m.slots = slots; m.group = g;
   });
   s.phase = 'announced';
-  if (s.week.role === 'start' && !s.me.career.starts) news(s, 'はじめての先発に選ばれました');
-  return s.week.role;
+  if (m.role === 'start' && !me.career.starts) news(s, 'はじめての先発に選ばれました');
+  return m.role;
 }
 
-// ---- 入団 ----
+// ---- 入団・シーズンの準備 ----
 export function join(s, clubId, num) {
   const me = s.me; me.club = clubId; me.num = num; me.trust = 30;
-  withRng(s, (r) => { s.fixtures = leagueSchedule(D.clubs.map((c) => c.id), s.year, r).map((f) => ({ ...f, hg: null, ag: null })); });
-  s.phase = 'week'; s.round = 1; s.offers = []; delete s.profile;
-  startWeek(s);
+  setupSeason(s, [...D.clubs].sort((a, b) => b.strength - a.strength).slice(0, 2).map((c) => c.id));
+  s.offers = []; delete s.profile;
   news(s, `${club(clubId).name}に入団しました。背番号は${num}`);
 }
-
-// ---- 1週間 ----
-export const myFixture = (s, round = s.round) => s.fixtures.find((f) => f.r === round && (f.h === s.me.club || f.a === s.me.club));
-export const roundFixtures = (s, round = s.round) => s.fixtures.filter((f) => f.r === round);
-function startWeek(s) {
-  const f = myFixture(s);
-  s.week = { r: s.round, date: f.date, train: null, role: null, result: null };
+const monday = (date) => { const d = parse(date).getDay(); return addDays(date, -((d + 6) % 7)); };
+// 1シーズンの予定を、週ごとにまとめる。s.weeks：[{ mon:月曜, items:[{ comp:'j1', r, date } | { comp:'levain'|'emperor', si, li, date }] }]
+export function setupSeason(s, seeds) {
+  withRng(s, (r) => {
+    s.fixtures = leagueSchedule(D.clubs.map((c) => c.id), s.year, r).map((f) => ({ ...f, hg: null, ag: null }));
+    s.cups = makeCups(r, s.year, seeds);
+  });
+  const items = [];
+  for (let k = 1; k <= 38; k++) items.push({ comp: 'j1', r: k, date: s.fixtures.find((f) => f.r === k).date });
+  for (const comp of ['levain', 'emperor']) s.cups[comp].stages.forEach((st, si) => st.dates.forEach((date, li) => items.push({ comp, si, li, date })));
+  items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.comp === 'j1' ? 1 : -1));
+  const weeks = new Map();
+  for (const it of items) { const mon = monday(it.date); if (!weeks.has(mon)) weeks.set(mon, { mon, items: [] }); weeks.get(mon).items.push(it); }
+  s.weeks = [...weeks.values()].sort((a, b) => (a.mon < b.mon ? -1 : 1));
+  s.wk = 0; s.round = 1; s.stats = {}; s.mstats = {}; s.mrat = []; s.log = [];
+  Object.assign(s.me, { season: emptyStats(), cup: emptyStats(), yellows: 0 });
+  s.phase = 'week'; startWeek(s);
 }
-// 今日の日付：練習の前は火曜、発表の前は金曜、試合の前と後は土曜（試合の日）
+const itemKey = (it) => (it.comp === 'j1' ? `j1:${it.r}` : `${it.comp}:${it.si}:${it.li}`);
+function startWeek(s) {
+  const w = s.weeks[s.wk], lg = w.items.find((i) => i.comp === 'j1');
+  if (lg) s.round = lg.r;
+  s.week = { mon: w.mon, train: null, cur: null, results: [], done: [] };
+}
+// その日の試合に、自分のクラブが出るなら、その試合
+function myMatchOf(s, it) {
+  const c = s.me.club;
+  if (it.comp === 'j1') { const f = s.fixtures.find((x) => x.r === it.r && (x.h === c || x.a === c)); return f ? { comp: 'j1', r: it.r, date: f.date, h: f.h, a: f.a, key: itemKey(it), role: null } : null; }
+  const st = s.cups[it.comp].stages[it.si], t = (st.ties || []).find((x) => x.a === c || x.b === c);
+  if (!t) return null;
+  const leg = t.legs[it.li];
+  return { comp: it.comp, si: it.si, li: it.li, date: leg.date, h: leg.h, a: leg.a, key: itemKey(it), role: null, stage: st.name, legs: t.legs.length };
+}
+export const matchFx = (s, m) => (m.comp === 'j1' ? s.fixtures.find((f) => f.r === m.r && f.h === m.h) : s.cups[m.comp].stages[m.si].ties.find((t) => t.legs[m.li].h === m.h && t.legs[m.li].a === m.a).legs[m.li]);
+export const matchTie = (s, m) => (m.comp === 'j1' ? null : s.cups[m.comp].stages[m.si].ties.find((t) => t.legs[m.li].h === m.h && t.legs[m.li].a === m.a));
+export const matchLabel = (m) => (m.comp === 'j1' ? `J1 第${m.r}節` : `${COMP[m.comp]} ${m.stage}${m.legs > 1 ? `（第${m.li + 1}戦）` : ''}`);
+const strOf = (s) => (id) => strengthOf(id, s.me);
+// ある日の試合を計算する（skipMine：自分の試合は飛ばす）。J1 は得点者も
+function simItem(s, r, it, skipMine) {
+  const c = s.me.club, str = strOf(s);
+  if (it.comp === 'j1') {
+    for (const f of s.fixtures) {
+      if (f.r !== it.r || f.hg != null || (skipMine && (f.h === c || f.a === c))) continue;
+      [f.hg, f.ag] = simScore(r, str(f.h), str(f.a));
+      for (const [id, n] of [[f.h, f.hg], [f.a, f.ag]]) for (const x of pickScorers(r, id, n)) { addStat(s.stats, x.s, 0); addStat(s.stats, x.a, 1); addStat(s.mstats, x.s, 0); addStat(s.mstats, x.a, 1); }
+    }
+    return;
+  }
+  const cup = s.cups[it.comp], st = cup.stages[it.si];
+  for (const t of st.ties || []) { const l = t.legs[it.li]; if (l.hg == null && !(skipMine && (t.a === c || t.b === c))) simLeg(r, l, st, str); }
+  if (it.li === st.dates.length - 1) for (const t of st.ties || []) resolveTie(r, t, st, str);
+  advance(r, cup);
+}
+// 週の中で、次の自分の試合を探す（それより前の、自分の出ない試合は計算していく）
+function findNext(s, r) {
+  for (const it of s.weeks[s.wk].items) {
+    if (s.week.done.includes(itemKey(it))) continue;
+    const m = myMatchOf(s, it); if (m) return m;
+    simItem(s, r, it, false); s.week.done.push(itemKey(it));
+  }
+  return null;
+}
+function step(s) {
+  const m = withRng(s, (r) => findNext(s, r));
+  s.week.cur = m; s.phase = m ? 'trained' : 'done';
+}
+// 今日の日付：練習の前は火曜、発表の前は試合の前の日、試合の前と後は試合の日、週の終わりは日曜
 export function today(s) {
   if (!s.week) return `${s.year}-07-20`;
-  return addDays(s.week.date, s.phase === 'week' ? -4 : s.phase === 'trained' ? -1 : 0);
+  const m = s.week.cur;
+  if (s.phase === 'week') return addDays(s.week.mon, 1);
+  if (s.phase === 'trained' && m) return addDays(m.date, parse(m.date).getDay() === 3 ? 0 : -1);
+  if ((s.phase === 'announced' || s.phase === 'played') && m) return m.date;
+  return addDays(s.week.mon, 6);
 }
 
 // 練習（ミニゲームができるまでの仮）：週に1回、メニューを選ぶと結果が出る。
-// 仕様書の「練習は1回 3〜6 ポイント」の週2回ぶんとして、成長ポイント 6〜12（年齢の倍率つき）、信頼度 −2〜+4
+// 仕様書の「練習は1回 3〜6 ポイント」の週2回ぶんとして、成長ポイント 6〜12（年齢の倍率つき）、信頼度 −2〜+4。けがのあいだはリハビリ（2ポイント）
 export const TRAINING = {
   shoot: { name: 'シュート練習', keys: ['sht', 'cmp', 'pow'] },
   pass: { name: 'パス回し', keys: ['spa', 'ctl', 'off'] },
@@ -145,61 +217,100 @@ export const TRAINING = {
 };
 export function train(s, menu) {
   if (s.phase !== 'week') return s.week.train;
-  const t = TRAINING[menu] || TRAINING.pass, me = s.me;
-  const res = withRng(s, (r) => {
-    const lv = t.keys.reduce((a, k) => a + me.attrs[k], 0) / t.keys.length;
-    const sc = Math.round(clamp(50 + (lv - me.ovr) * 1.2 + (me.cond - 3) * 6 + normal(r) * 14, 5, 100));
-    const gp = Math.round((6 + 6 * sc / 100) * ageMult(me.age));
-    const dt = clamp(Math.round((sc - 40) / 15), -2, 4);
-    let dc = 0; if (sc >= 75 && chance(r, 0.5)) dc = 1; else if (sc < 30 && chance(r, 0.4)) dc = -1;
-    return { menu, name: t.name, score: sc, gp, trust: dt, cond: dc };
-  });
+  const me = s.me;
+  let res;
+  if (me.inj > 0) res = { menu: 'rehab', name: 'リハビリ', score: null, gp: 2, trust: 0, cond: 0 };
+  else {
+    const t = TRAINING[menu] || TRAINING.pass;
+    res = withRng(s, (r) => {
+      const lv = t.keys.reduce((a, k) => a + me.attrs[k], 0) / t.keys.length;
+      const sc = Math.round(clamp(50 + (lv - me.ovr) * 1.2 + (me.cond - 3) * 6 + normal(r) * 14, 5, 100));
+      const gp = Math.round((6 + 6 * sc / 100) * ageMult(me.age));
+      const dt = clamp(Math.round((sc - 40) / 15), -2, 4);
+      let dc = 0; if (sc >= 75 && chance(r, 0.5)) dc = 1; else if (sc < 30 && chance(r, 0.4)) dc = -1;
+      const inj = chance(r, 0.003) ? pick(r, [1, 1, 2]) : 0;
+      return { menu, name: t.name, score: sc, gp, trust: dt, cond: dc, inj };
+    });
+    if (res.inj) { me.inj = res.inj; news(s, `練習中にけが。全治${res.inj}週間`); }
+  }
   me.gp += res.gp; me.gpTotal += res.gp; me.trust = clamp(me.trust + res.trust, 0, 100); me.cond = clamp(me.cond + res.cond, 1, 5);
-  s.week.train = res; s.phase = 'trained';
+  s.week.train = res; step(s);
   return res;
 }
 
-// 試合：自分の試合と、同じ節の他会場をすべて計算する
+// 試合：その日のほかの試合と、自分の試合を計算する
 export function playRound(s) {
-  if (s.phase !== 'announced') return s.week.result;
-  const me = s.me, fx = myFixture(s);
+  if (s.phase !== 'announced') return s.week.results[s.week.results.length - 1];
+  const me = s.me, m = s.week.cur, it = s.weeks[s.wk].items.find((x) => itemKey(x) === m.key);
   const res = withRng(s, (r) => {
-    const str = (id) => strengthOf(id, me);
-    for (const f of roundFixtures(s)) {
-      if (f === fx) continue;
-      [f.hg, f.ag] = simScore(r, str(f.h), str(f.a));
-      for (const x of pickScorers(r, f.h, f.hg)) { addStat(s.stats, x.s, 0); addStat(s.stats, x.a, 1); }
-      for (const x of pickScorers(r, f.a, f.ag)) { addStat(s.stats, x.s, 0); addStat(s.stats, x.a, 1); }
+    simItem(s, r, it, true);
+    const fx = matchFx(s, m), str = strOf(s), opp = fx.h === me.club ? fx.a : fx.h;
+    const cupSt = m.comp === 'j1' ? null : s.cups[m.comp].stages[m.si];
+    const x = playOwnMatch(r, { me, fx: { r: m.r ?? 0, date: m.date, h: fx.h, a: fx.a }, myStr: str(me.club), oppStr: isJ1(opp) ? str(opp) : club(opp).strength,
+      role: ['inj', 'susp'].includes(m.role) ? 'out' : m.role, trust: me.trust, neutral: !!cupSt?.final });
+    x.role = m.role; x.comp = m.comp; x.label = matchLabel(m); x.r = m.r ?? null; x.stage = m.stage ?? null; x.li = m.li ?? 0; x.hid = fx.h; x.aid = fx.a;   // x.a はアシストの数なので、クラブは hid・aid
+    fx.hg = x.hg; fx.ag = x.ag;
+    if (m.comp === 'j1') for (const g of x.goals) { addStat(s.stats, g.s, 0); addStat(s.stats, g.a, 1); addStat(s.mstats, g.s, 0); addStat(s.mstats, g.a, 1); }
+    else {
+      if (it.li === cupSt.dates.length - 1) for (const t of cupSt.ties) resolveTie(r, t, cupSt, str);
+      advance(r, s.cups[m.comp]);
+      const t = matchTie(s, m);
+      if (t.w) { x.tie = { w: t.w, et: t.et || null, pk: t.pk || null, won: t.w === me.club, final: !!cupSt.final }; }
     }
-    const home = fx.h === me.club, opp = home ? fx.a : fx.h;
-    const m = playOwnMatch(r, { me, fx, myStr: str(me.club), oppStr: str(opp), role: s.week.role, trust: me.trust });
-    fx.hg = m.hg; fx.ag = m.ag;
-    for (const x of m.goals) { addStat(s.stats, x.s, 0); addStat(s.stats, x.a, 1); }
-    return m;
+    // けが：出場時間に応じて（90分で約1.4%。調子が悪いと少し上がる）
+    if (x.min > 0 && chance(r, (0.014 + (me.cond <= 2 ? 0.008 : 0)) * x.min / 90)) x.inj = pick(r, [1, 1, 2, 2, 3, 4, 6]);
+    return x;
   });
-  // 記録・信頼度・成長ポイント・コンディション
-  const st = [me.season, me.career];
+  s.week.done.push(m.key);
+  // 記録・信頼度・成長ポイント・コンディション・出場停止
+  const st = [m.comp === 'j1' ? me.season : me.cup, me.career];
   if (res.min > 0) for (const x of st) { x.apps++; x.min += res.min; x.g += res.g; x.a += res.a; x.yellow += res.yellow; if (res.role === 'start') x.starts++; if (res.rating != null) { x.rsum += res.rating; x.rn++; } }
+  if (m.comp === 'j1') { addStat(s.mstats, 'me', 0, 0); if (res.rating != null) s.mrat.push(res.rating); }
   let dTrust = 0, gp = 0;
   if (res.rating != null) {
     dTrust = clamp(Math.round((res.rating - 6.0) * 7), -5, 7) + (res.role === 'start' && res.rating >= 7 ? 1 : 0);
     gp = Math.round((res.min / 90) * Math.max(2, 6 + (res.rating - 6) * 6) * ageMult(me.age));
   } else if (res.min > 0) gp = 1;
-  if (res.red) dTrust -= 3;
+  if (res.red) { dTrust -= 3; if (m.comp === 'j1') me.susp += 1; else me.suspC += 1; news(s, `${res.label}で退場。次の${m.comp === 'j1' ? 'J1' : 'カップ戦'}は出場停止`); }
+  if (res.yellow && m.comp === 'j1') { me.yellows += res.yellow; if (me.yellows % 4 === 0) { me.susp += 1; news(s, `警告が${me.yellows}枚になり、次のJ1は出場停止`); } }
+  if (res.inj) { me.inj = res.inj; news(s, `${res.label}でけが。全治${res.inj}週間`); }
   me.trust = clamp(me.trust + dTrust, 0, 100); me.gp += gp; me.gpTotal += gp;
   withRng(s, (r) => { const p = r(); me.cond = clamp(me.cond + (p < 0.22 ? -1 : p > 0.8 ? 1 : 0) - (res.min >= 85 && chance(r, 0.2) ? 1 : 0), 1, 5); });
-  res.dTrust = dTrust; res.gp = gp;
-  s.week.result = res; s.log.push(res); s.phase = 'played';
+  res.dTrust = dTrust; res.gp = gp; res.year = s.year;
+  s.week.results.push(res); s.log.push(res); s.phase = 'played';
   if (res.g > 0 && me.career.g === res.g) news(s, `プロ初ゴール！ ${club(res.opp).short}戦`);
   if (res.rating != null && res.rating >= 8) news(s, `${club(res.opp).short}戦で評価点 ${res.rating.toFixed(1)}。チームの勝利に大きく貢献`);
+  if (res.tie) news(s, res.tie.won ? (res.tie.final ? `${COMP[m.comp]}で優勝！` : `${COMP[m.comp]}、${m.stage}を勝ち抜けました`) : `${COMP[m.comp]}は${m.stage}で敗退しました`);
+  if (res.tie?.final && res.tie.won) me.awards.push({ year: s.year, name: `${COMP[m.comp]}優勝`, title: true });
   return res;
 }
+// 結果を見たあと：同じ週の次の試合へ（なければ週の終わり）
+export function next(s) { if (s.phase === 'played') step(s); }
 
 export function nextWeek(s) {
-  if (s.phase !== 'played') return;
-  if (s.round >= 38) { s.phase = 'seasonEnd'; seasonEnd(s); return; }
-  s.round++; s.phase = 'week'; startWeek(s);
-  if (s.round === 20) news(s, 'ウインターブレークが明けました。後半戦がはじまります');
+  if (s.phase === 'played') step(s);
+  if (s.phase !== 'done') return;
+  const me = s.me, prev = s.week.mon;
+  if (me.inj > 0) { me.inj--; me.trust = clamp(me.trust - 1, 0, 100); if (!me.inj) news(s, 'けがが治りました。練習に戻ります'); }
+  s.wk++;
+  if (s.wk >= s.weeks.length) { monthMVP(s, prev); s.phase = 'seasonEnd'; seasonEnd(s); return; }
+  startWeek(s); s.phase = 'week';
+  if (s.week.mon.slice(0, 7) !== prev.slice(0, 7)) monthMVP(s, prev);
+  if (s.round === 20 && s.weeks[s.wk].items.some((i) => i.comp === 'j1' && i.r === 20)) news(s, 'ウインターブレークが明けました。J1の後半戦がはじまります');
+}
+// 月間MVP：その月の J1 の得点・アシスト。自分は3試合以上出て、平均評価点も見る
+function monthMVP(s, mon) {
+  const st = s.mstats; s.mstats = {};
+  const rat = s.mrat; s.mrat = [];
+  const month = +mon.slice(5, 7);
+  const cand = Object.entries(st).filter(([id]) => id !== 'me').map(([id, v]) => ({ id, sc: v[0] + 0.6 * v[1] }));
+  if (!cand.length) return;
+  const mine = st.me, avg = rat.length ? rat.reduce((a, b) => a + b, 0) / rat.length : 0;
+  if (rat.length >= 3) cand.push({ id: 'me', sc: (mine?.[0] || 0) + 0.6 * (mine?.[1] || 0) + (avg - 6.6) * 3 });
+  cand.sort((a, b) => b.sc - a.sc);
+  const top = cand[0];
+  if (top.id === 'me') { s.me.awards.push({ year: s.year, name: `月間MVP（${month}月）` }); news(s, `${month}月の月間MVPに選ばれました！`); }
+  else { const p = player(top.id); if (p) news(s, `${month}月の月間MVPは ${p.name}（${club(p.club).short}）`); }
 }
 function seasonEnd(s) {
   const t = standings(s.fixtures), mine = t.find((x) => x.id === s.me.club);
@@ -219,5 +330,20 @@ export const avgRating = (x) => (x.rn ? x.rsum / x.rn : null);
 export const table = (s) => standings(s.fixtures);
 export const scorers = (s, k = 0, n = 20) => ranking(s.stats, k, n);
 export const fullName = (me) => `${me.last} ${me.first}`;
-export function news(s, text) { s.news.unshift({ date: today(s), text }); s.news.length = Math.min(s.news.length, 60); }
+export function news(s, text) { s.news.unshift({ date: today(s), text }); s.news.length = Math.min(s.news.length, 80); }
 export const lineName = (pos) => lineOf(pos);
+export const leagueFixture = (s, r) => s.fixtures.find((f) => f.r === r && (f.h === s.me.club || f.a === s.me.club));
+export const roundFixtures = (s, r) => s.fixtures.filter((f) => f.r === r);
+// 今週、次にある自分の試合（計算はしない。カップ戦の組み合わせが決まっていなければ出ない）
+export function upcoming(s) {
+  if (s.week?.cur && s.phase !== 'played') return s.week.cur;
+  for (const it of s.weeks?.[s.wk]?.items || []) { if (s.week.done.includes(itemKey(it))) continue; const m = myMatchOf(s, it); if (m) return m; }
+  return null;
+}
+export const lastResult = (s) => s.week?.results?.[s.week.results.length - 1] || null;
+// 同じ日のほかの試合（結果画面の「他会場」）
+export function othersOf(s, res) {
+  if (res.comp === 'j1') return s.fixtures.filter((f) => f.r === res.r && f.h !== res.hid && f.a !== res.hid);
+  const cup = s.cups[res.comp], st = cup.stages.find((x) => x.name === res.stage);
+  return (st?.ties || []).filter((t) => t.a !== s.me.club && t.b !== s.me.club).map((t) => t.legs[res.li]);
+}
