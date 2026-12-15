@@ -8,6 +8,32 @@ const FONT = (px, w = 700) => `${w} ${px}px Oswald, "Arial Narrow", "Helvetica N
 const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 export const mix = (a, b, t) => { const A = rgb(a), B = rgb(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 
+// 透明つきの画像を、透明なところを中立のグレー（128）にした不透明な画像にする（ソフトライトで重ねるため）
+const opq = new WeakMap();
+function opaque(img) {
+  if (opq.has(img)) return opq.get(img);
+  const c = canvas2d(img.width, img.height), g = c.getContext('2d');
+  g.fillStyle = '#808080'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
+  opq.set(img, c); return c;
+}
+
+// 髪の毛流れの切り抜き（alphaMap）：色の画像と同じ割り付けの白い画像に、hairtex の区画だけ o.hairStrands の透明度を描く。
+// 色の画像は不透明のまま（透明にすると、ふちが黒くにじむ）。毛流れの画像ごとに1枚を全選手で共有する
+const strands = new Map();
+export function strandAlpha(img, { flipY = false, res = 1024 } = {}) {
+  const key = img ? img : 'none'; let by = strands.get(key); if (!by) strands.set(key, (by = new Map()));
+  const k2 = `${flipY}|${res}`; if (by.has(k2)) return by.get(k2);
+  const c = canvas2d(res, res), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, res, res);
+  if (img) {
+    const x0 = res / 2, y0 = res / 2, w = res / 4, h = res / 4, t = canvas2d(w, h), tg = t.getContext('2d');
+    tg.drawImage(img, 0, 0, w, h); const d = tg.getImageData(0, 0, w, h), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { a[i] = a[i + 1] = a[i + 2] = a[i + 3]; a[i + 3] = 255; }
+    tg.putImageData(d, 0, 0); g.drawImage(t, x0, y0);
+  }
+  const tex = new THREE.CanvasTexture(c); tex.flipY = flipY; tex.colorSpace = THREE.NoColorSpace;
+  by.set(k2, tex); return tex;
+}
+
 // グレーの画像（白＝塗る）を、透明度の画像に直す。大きさごとに一度だけ作って使い回す
 const masks = new WeakMap();
 function alphaMask(img, w, h) {
@@ -93,8 +119,22 @@ export function paintKit(c, o) {
   g.lineTo(hx0 + hw, hy0); g.closePath(); g.fill();
   }
 
-  // 予備の区画：となりへにじんでも目立たない色で埋めておく
-  g.fillStyle = shirt; g.fillRect(S / 2, S / 2, S / 2, S / 4);
+  // 右の真ん中（v1.2）：左半分＝髪の毛流れ（hairtex）、右半分＝目（eyes）
+  // 髪の毛流れ：o.hairStrands（グレー＝明暗。128 が髪の色そのまま）を髪の色にソフトライトで重ねる。透けるところは別の画像（strandAlpha）で切り抜く
+  {
+    const x0 = S / 2, y0 = S / 2, w = S / 4, h = S / 4, hc = o.hairStyle === 'buzz' ? mix(o.hair, o.skin, 0.28) : o.hair;
+    g.fillStyle = hc; g.fillRect(x0, y0, w, h);
+    if (o.hairStrands) { g.save(); g.globalCompositeOperation = 'soft-light'; g.drawImage(opaque(o.hairStrands), x0, y0, w, h); g.restore(); }
+    // 目：o.eyes（白目・虹彩・瞳。そのままの色）。なければ白目の中に茶色の虹彩
+    const ex = S * 0.75;
+    if (o.eyes) g.drawImage(o.eyes, ex, y0, w, h);
+    else {
+      g.fillStyle = '#e9e4de'; g.fillRect(ex, y0, w, h);
+      const cx = ex + w / 2, cy = y0 + h / 2, r = Math.min(w, h) * 0.17;
+      g.fillStyle = '#4a2c1a'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+      g.fillStyle = '#0b0705'; g.beginPath(); g.arc(cx, cy, r * 0.45, 0, 7); g.fill();
+    }
+  }
 
   // ---- 色見本 ----
   const gk = !!o.gk, sleeve = o.sleeve || shirt;
@@ -111,6 +151,21 @@ export function paintKit(c, o) {
 // 背番号の書体（Oswald）が読み込まれる前に描いた分は、読み込み後に描き直す
 let fontReady = typeof document === 'undefined' || !document.fonts ? Promise.resolve() : document.fonts.load(FONT(64)).catch(() => {});
 let fontLoaded = false; fontReady.then(() => { fontLoaded = true; });
+
+// 光り方（粗さ）の画像：割り付けは色の画像と同じ。肌はしっとり、髪とスパイクはつや、目はぬれたつや、ソックスやシャツはつや消し。
+// 全選手で共有する（GK の長そでだけ別）。flipY：手作りモデルは true、GLB は false
+const ROUGH = { shirt: 0.74, head: 0.56, hairtex: 0.5, eyes: 0.1, skin: 0.58, hair: 0.5, shorts: 0.68, socks: 0.9, boots: 0.32, sleeve: 0.74, cuff: 0.74, upperArm: 0.58, forearm: 0.58, hand: 0.6, shortsTrim: 0.68, sockTrim: 0.9, ear: 0.56, bootSole: 0.7, bootAccent: 0.4, spare: 0.8 };
+const roughCache = new Map();
+export function roughnessTexture({ flipY = true, gk = false, longSleeve = false } = {}) {
+  const key = `${flipY}|${gk}|${longSleeve}`; if (roughCache.has(key)) return roughCache.get(key);
+  const S = 256, c = canvas2d(S, S), g = c.getContext('2d');
+  const put = (v, x, y, w, h) => { const n = Math.round(v * 255); g.fillStyle = `rgb(${n},${n},${n})`; g.fillRect(x, y, w, h); };
+  put(ROUGH.shirt, 0, 0, S, S / 2); put(ROUGH.head, 0, S / 2, S / 2, S / 4); put(ROUGH.hairtex, S / 2, S / 2, S / 4, S / 4); put(ROUGH.eyes, S * 0.75, S / 2, S / 4, S / 4);
+  const sl = (n) => ((gk || longSleeve) && (n === 'upperArm' || n === 'forearm') ? ROUGH.sleeve : gk && n === 'hand' ? 0.8 : ROUGH[n]);
+  PALETTE.forEach((n, i) => put(sl(n), ((i % 8) * S) / 8, (i < 8 ? 0.75 : 0.875) * S, S / 8, S / 8));
+  const t = new THREE.CanvasTexture(c); t.flipY = flipY; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  roughCache.set(key, t); return t;
+}
 
 export function kitTexture(o, res = 512) {
   const c = canvas2d(res, res); paintKit(c, o);

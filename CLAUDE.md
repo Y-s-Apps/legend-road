@@ -82,6 +82,7 @@ tests/camshots.py         試合カメラの試作を決めた時刻まで進め
 tests/dev/gaitcheck.mjs   走りの1周期の関節角と腰の高さを数字で出す（node tests/dev/gaitcheck.mjs 速さ）
 tests/glb.py              GLB の選手を検査し、ゲームに読み込んで今の選手と並べて撮る（python3 tests/glb.py 届いた.glb）→ tests/out/glb_compare.jpg
 tests/face.py             GLB と顔の画像で、頭と首をゲームの光で撮る（python3 tests/face.py player.glb face_01.png …）→ tests/out/face_review.jpg
+tests/look.py             描き方（光り方・映り込み・法線マップ）を並べて撮る（python3 tests/look.py player.glb face_01.png head_detail.png scalp_short.png normal_map.png [--closeup]）
 docs/                     ビルドの出力（GitHub Pages がここを配信する。手で編集しない）
 ```
 
@@ -129,6 +130,8 @@ python3 tests/glb.py player.glb          # 届いた選手モデルを調べて�
 - フェーズ2の完了報告は出した（2026-12-15。実機で見た目・動き・カメラは「かなり良かった」）。
 - GPT の1回目（2026-12-15）：体は良い。首が柱・顔がのっぺり・耳が板・髪がヘルメット → 仕様書を v1.1 に（頭と首の座標、陰と顔の画像を必須、body 5,800／1人 6,600 三角形）、修正のお願い（model-spec/FIX_round1.md、指摘の画像 model-spec/feedback/）。見本モデルの首も細すぎたので太くした（body.js）。1回目の GLB（体・骨・UV・頂点カラー・髪5種・手袋・LOD）はゲームでそのまま動いた。検査の数字：首の前後 0.103m、うなじと後頭部の差 6.2cm、顔全体が約1cm前（口とあごが出ている）。
 - 「首に顔をかぶせたフィギュアみたい」（ゆうてぃー）の原因：頭が底のふさがった別の殻で、首の筒がその中へ 6.8cm 刺さっていた。見本 v1.0 が同じ作りだった（見本の誤り）。→ body.js の首と頭を、えりの中から頭のてっぺんまで1本の筒に（あごの下の面、前が細い断面 rxf、うなじは首の重みを残す）。kit.js のあごの影の帯はやめた（お面のふちに見えるため）。検査は「首と頭が一続きの皮膚」でないと NG、あごの下に辺が12本以上集まる頂点は注意。断面図は scripts/model_spec/neck_section.py（左.glb 右.glb 出力.png）。
+- GPT の2回目（2026-12-15）：首と頭は一続きになり検査合格。ただし「のっぺり、リアルさがない。あごがなく真っ直ぐ」（ゆうてぃー）。測ると、えらの張り出し 3mm（目安 6mm 以上）、下くちびるとあご先のあいだのくぼみ 1mm（3mm 以上）、首の幅 0.126m（0.12 まで）。法線マップは手描きで弱い。→ 仕様書 v1.2：MPFB2（Blender の人体ジェネレーター。素体と付属素材は CC0）の素体から作ってよい（ゆうてぃーの判断）、アップ用 player_hi.glb（body 16,000 三角形まで。ゆうてぃーの判断）、eyes メッシュ、髪の毛流れ（右の真ん中の左半分＝hairtex、右半分＝eyes）、法線マップは焼き付けで必須、あごの目安。修正のお願いは model-spec/FIX_round2.md、あごの図は scripts/model_spec/jaw_figure.py。Gemini の「写実の人物」プロンプトは仕様書 13 章の表で、使うもの・使わないもの（A ポーズ、色の焼き付け、何十万の三角形）に分けた。
+- 描き方（2026-12-15）：部位ごとの粗さ（kit.js の roughnessTexture。肌 0.58・髪 0.5・目 0.1・布 0.74〜0.9）を手作りモデルと GLB の両方に。GLB は法線マップ（o.normalMap。glTF の UV に合わせて縦を反転して読む）、映り込み（o.envMap）、髪の毛流れ（o.hairStrands → 色は kit の hairtex、透けは strandAlpha の alphaMap、両面）、目（o.eyes）。lab.look({env, closeup}) でアップ用の光、tests/look.py で描き方を並べて撮る。
 - 顔の画像：kit.js は o.headDetail（ソフトライト）・o.face・o.beard・o.scalp（髪型ごとの地肌の髪。白＝髪の色）を受け取って「肌 → 明暗 → 顔 → ひげ → 地肌の髪」の順に描く。なければ今の簡単な顔と決め打ちの生え際。tests/face.py で頭のアップと試合カメラを撮る。
 - 次：GPT から選手モデルが届くのを待ってからフェーズ3（試合エンジン）に進む（ゆうてぃーの判断）。届いたら tests/glb.py で調べ、GPT への直しの指摘を書き、差し替える。フェーズ3は Claude Fable 5.2（high）がおすすめ。
 - 更新の知らせ：iPhone はアプリが裏で閉じられると、次に開いたとき案内なしで新しい版になる。そのときは「新しい版になりました」を出す（pwa.js の gotVersion）。設定の「アプリの版」で版の番号と「更新を確かめる」。

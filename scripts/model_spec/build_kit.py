@@ -47,7 +47,8 @@ spec = {
                   'u_at': {'right_side_seam': [0, 1], 'front_center': 0.25, 'left_side': 0.5, 'back_center': 0.75}},
         'head': {'x': 0, 'y': 0.5, 'w': 0.5, 'h': 0.25, 'height_top_m': D['spec']['HEAD_Y'][1], 'height_bottom_m': D['spec']['HEAD_Y'][0],
                  'u_at': {'back_seam': [0, 0.5], 'face_center': 0.25}},
-        'reserved': {'x': 0.5, 'y': 0.5, 'w': 0.5, 'h': 0.25},
+        'hairtex': {'x': 0.5, 'y': 0.5, 'w': 0.25, 'h': 0.25},
+        'eyes': {'x': 0.75, 'y': 0.5, 'w': 0.25, 'h': 0.25},
         'gutter': 8 / 1024,
         'mapping': {'shirt_v': [0, 0.5 - 8 / 1024], 'head_v': [0.5 + 8 / 1024, 0.75 - 8 / 1024], 'head_u': [8 / 1024, 0.5 - 8 / 1024]},
         'palette': {'x': 0, 'y': 0.75, 'w': 1, 'h': 0.25, 'cells': cells, 'margin_px_at_1024': 8},
@@ -133,6 +134,7 @@ box(768 - 90, sy(1.448), 180, sy(1.41) - sy(1.448), (0.75, 0.1, 0.15), 2, [6, 4]
 box(256 - 52, sy(1.318), 104, sy(1.232) - sy(1.318), (0.75, 0.1, 0.15), 2, [6, 4]); text('胸番号', 256, sy(1.275) + 5, 13, (0.7, 0.1, 0.15), True, 'c')
 box(0.312 * 1024 - 14, sy(1.385) - 14, 28, 28, (0.75, 0.1, 0.15), 2, [4, 3]); text('マーク', 0.312 * 1024 + 20, sy(1.385) + 5, 12, (0.7, 0.1, 0.15))
 text('シャツ：胴を一周するように広げる（縦の線は縦のまま、横の線は横のまま）', 512, 480, 18, (0.1, 0.2, 0.55), True, 'c')
+text('灰色の帯（8px）は区画のすき間。色見本（下の16マス）の面は、マスの点線より内側にまとめて置く。比率で決めているので 1024 でも 2048 でも同じ', 512, 452, 13, (0.3, 0.35, 0.45), False, 'c')
 # 頭
 rect(0, 512, 512, 256, (0.98, 0.9, 0.82))
 rect(0, 512 - GT, 1024, GT, (0.75, 0.75, 0.75)); rect(0, 512, 512, GT, (0.85, 0.75, 0.68)); rect(0, 768 - GT, 512, GT, (0.85, 0.75, 0.68)); rect(0, 512, GT, 256, (0.85, 0.75, 0.68)); rect(512 - GT, 512, GT, 256, (0.85, 0.75, 0.68))
@@ -142,14 +144,13 @@ for x, lab, yy in [(hx(0), '後頭部', 536), (hx(0.25), '右耳', 560), (hx(0.5
 for m, lab in [(1.703, '目 1.703m'), (1.666, '鼻先 1.666m'), (1.628, '口 1.628m'), (1.572, 'あご 1.572m')]:
     y = hy(m); line(0, y, 512, y, (0.6, 0.45, 0.35), 1, [4, 6]); text(lab, 8, min(762, y - 4), 12, (0.45, 0.3, 0.2))
 text('上の端＝頭のてっぺん 1.803m', 300, 584, 12, (0.45, 0.3, 0.2))
-# 予備
-rect(512, 512, 512, 256, (0.92, 0.92, 0.92))
-g.save(); g.rectangle(512 * k, 512 * k, 512 * k, 256 * k); g.clip()
-for i in range(-256, 512, 24): line(512 + i, 768, 512 + i + 256, 512, (0.8, 0.8, 0.8), 1)
-g.restore()
-text('予備（使わない）', 768, 590, 22, (0.45, 0.45, 0.45), True, 'c')
-for j, t in enumerate(['頭：顔の正面が真ん中。後頭部の中心で切る。灰色の帯（8px）はすき間', '色見本（下の16マス）：その部位の面の UV は、', 'マスの点線より内側にまとめて置く（色はゲームが塗る）', '比率で決めているので 1024 でも 2048 でも同じ']):
-    text(t, 528, 640 + j * 28, 15, (0.3, 0.3, 0.3), j in (0, 1), 'l')
+# 右の真ん中（v1.2）：髪の毛流れ（hairtex）｜目（eyes）
+rect(512, 512, 256, 256, (0.86, 0.82, 0.74)); rect(768, 512, 256, 256, (0.93, 0.93, 0.9))
+rect(768 - GT // 2, 512, GT, 256, (0.75, 0.75, 0.75)); rect(512, 512, GT, 256, (0.75, 0.75, 0.75)); rect(512, 768 - GT, 512, GT, (0.75, 0.75, 0.75))
+for i in range(6): line(540 + i * 36, 540, 560 + i * 36, 740, (0.55, 0.45, 0.35), 2)
+text('髪の毛流れ（hairtex）', 640, 600, 17, (0.35, 0.25, 0.15), True, 'c'); text('髪メッシュだけが使う（任意）', 640, 624, 13, (0.35, 0.25, 0.15), False, 'c')
+g.new_path(); g.set_source_rgb(0.3, 0.18, 0.1); g.arc(896 * k, 640 * k, 34 * k, 0, 7); g.fill(); g.set_source_rgb(0.05, 0.03, 0.02); g.arc(896 * k, 640 * k, 14 * k, 0, 7); g.fill()
+text('目（eyes）', 896, 560, 17, (0.25, 0.25, 0.25), True, 'c'); text('黒目＝区画の真ん中', 896, 712, 13, (0.25, 0.25, 0.25), False, 'c'); text('eyes メッシュだけが使う（任意）', 896, 734, 13, (0.25, 0.25, 0.25), False, 'c')
 # 色見本
 import struct, zlib
 def png_pixels(png):
@@ -194,10 +195,10 @@ im = Image.new('RGB', (390 * 3, 844)); [im.paste(x, (i * 390, 0)) for i, x in en
 
 # ---------- 6) zip ----------
 DIST = os.path.join(ROOT, 'dist'); os.makedirs(DIST, exist_ok=True)
-order = [('00_修正のお願い_1回目.md', 'FIX_round1.md'), ('09_指摘_首と顔.png', 'feedback/round1_neck_face.png'), ('10_ゲームでの見え方.jpg', 'feedback/round1_in_game.jpg'), ('11_断面_首と頭.png', 'feedback/round1_neck_section.png'), ('00_GPTへの指示.md', 'PROMPT.md'), ('01_3Dモデル仕様書.md', 'SPEC.md'), ('02_uv_template.png', 'uv_template.png'), ('03_texture_example.png', 'texture_example.png'),
+order = [('00_修正のお願い_2回目.md', 'FIX_round2.md'), ('09_あごの形.png', 'feedback/round2_jaw.png'), ('10_ゲームでの見え方.jpg', 'feedback/round2_in_game.jpg'), ('11_描き方の比較.jpg', 'feedback/round2_look_compare.jpg'), ('00_GPTへの指示.md', 'PROMPT.md'), ('01_3Dモデル仕様書.md', 'SPEC.md'), ('02_uv_template.png', 'uv_template.png'), ('03_texture_example.png', 'texture_example.png'),
          ('04_reference_player.glb', 'reference_player.glb'), ('05_skeleton.json', 'skeleton.json'), ('06_ref_current_model.jpg', 'ref_current_model.jpg'),
          ('07_ref_game_camera.jpg', 'ref_game_camera.jpg'), ('08_check_model.py', 'check_model.py')]
-zp = os.path.join(DIST, 'legend-road_3dmodel_order_v1.1.zip')
+zp = os.path.join(DIST, 'legend-road_3dmodel_order_v1.2.zip')
 with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED) as z:
     for arc, src in order:
         f = os.path.join(OUT, src)

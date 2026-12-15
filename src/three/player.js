@@ -1,7 +1,7 @@
 // 選手：体（body.js）＋ユニフォームと顔（kit.js）＋動き（anim.js）
 import * as THREE from 'three';
 import { bodyGeometry, makeBones } from './body.js';
-import { kitTexture } from './kit.js';
+import { kitTexture, roughnessTexture } from './kit.js';
 import { Anim } from './anim.js';
 import { canvas2d, canvasTex } from './util.js';
 
@@ -20,7 +20,9 @@ export function blobShadow() {
 export function makePlayer(o) {
   const root = new THREE.Group();
   const { list, by } = makeBones();
-  const mat = new THREE.MeshStandardMaterial({ map: kitTexture(o, o.res || 256), roughness: 0.82, metalness: 0 });
+  // 光り方は部位ごと（肌・髪・布・スパイク。kit.js の roughnessTexture）
+  const mat = new THREE.MeshStandardMaterial({ map: kitTexture(o, o.res || 256), roughness: 1, roughnessMap: roughnessTexture({ gk: !!o.gk, longSleeve: !!o.longSleeve }), metalness: 0, envMapIntensity: o.envIntensity ?? 0.45 });
+  if (o.envMap) mat.envMap = o.envMap;
   const mesh = new THREE.SkinnedMesh(bodyGeometry(o.hairStyle || 'short'), mat);
   mesh.add(by.hips); mesh.bind(new THREE.Skeleton(list));
   mesh.castShadow = true; mesh.frustumCulled = true;

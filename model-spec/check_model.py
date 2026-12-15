@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# LEGEND ROAD 選手モデルの検査（v1.1）：python3 check_model.py player.glb [head_detail.png face_01.png ...]
+# LEGEND ROAD 選手モデルの検査（v1.2）：python3 check_model.py player.glb [player_hi.glb] [head_detail.png face_01.png ...]
+# ファイル名に _hi が入っている GLB は「アップ用」（三角形の上限が大きい）として調べる
 # 標準ライブラリだけで動く（numpy などは不要）。仕様（骨・向き・大きさ・UV の割り付け・ポリゴン数）に合っているかを調べ、
 # 「NG」が1つもなければ合格。「注意」は直したほうがよいが、ゲームには入る。
 # 同じフォルダに skeleton.json（05_skeleton.json でも可）があればその数値を使う。なければ下の既定値を使う。
@@ -15,8 +16,10 @@ BONES = [  # 名前, 親, 立った姿勢での位置（m）。正面は -Z、�
 ]
 PALETTE = ['skin', 'hair', 'shorts', 'socks', 'boots', 'sleeve', 'cuff', 'upperArm', 'forearm', 'hand', 'shortsTrim', 'sockTrim', 'ear', 'bootSole', 'bootAccent', 'spare']
 SHIRT_Y = (0.875, 1.535); HEAD_Y = (1.572, 1.803)
-BUDGET = {'body': 5800, 'hair': 900, 'gloves': 600, 'body_lod1': 1800, 'total': 6600}   # v1.1
-REQUIRED = ['body', 'hair_short', 'hair_volume']; OPTIONAL = ['hair_curly', 'hair_long', 'hair_mohawk', 'gloves', 'body_lod1']
+BUDGET_GAME = {'body': 5800, 'hair': 900, 'gloves': 600, 'body_lod1': 1800, 'eyes': 300, 'total': 6600}            # 試合用 player.glb（v1.1）
+BUDGET_HI = {'body': 16000, 'hair': 4000, 'gloves': 1200, 'body_lod1': 1800, 'eyes': 1200, 'total': 21000}     # アップ用 player_hi.glb（v1.2）
+BUDGET = BUDGET_GAME
+REQUIRED = ['body', 'hair_short', 'hair_volume']; OPTIONAL = ['hair_curly', 'hair_long', 'hair_mohawk', 'gloves', 'body_lod1', 'eyes']
 CLIPS = ['gk_dive_low_L', 'gk_dive_low_R', 'gk_dive_high_L', 'gk_dive_high_R', 'gk_catch_chest', 'gk_punch', 'header_jump', 'slide_tackle',
          'fall_forward', 'get_up', 'trap_chest', 'throw_in', 'celebrate_run', 'celebrate_fist', 'celebrate_knee_slide', 'disappointed']
 MARGIN = 8 / 1024; GUTTER = 8 / 1024   # 色見本のふち／シャツと頭の区画のすき間
@@ -94,7 +97,7 @@ def ok(msg): res['OK'].append(msg)
 def cell_of(u, v):
     e = 1e-4   # 区画のさかい目ちょうどの頂点（すその線、後頭部の合わせ目）は内側に数える
     if v <= 0.5: return 'shirt'
-    if v <= 0.75 + e: return 'head' if u <= 0.5 + e else 'reserved'
+    if v <= 0.75 + e: return 'head' if u <= 0.5 + e else 'hairtex' if u <= 0.75 + e else 'eyes'   # v1.2：右の真ん中は 髪の毛流れ｜目
     i = min(7, int(u * 8)) + (8 if v >= 0.875 else 0); return 'pal:' + PALETTE[i]
 
 def inside_cell(u, v, name):
@@ -159,9 +162,21 @@ def head_neck(P, T):
     n = ring(1.55, 0.11)
     if n:
         w, dz, nc = n
-        (ok if 0.11 <= w <= 0.145 and 0.108 <= dz <= 0.135 else warn)(f'首の太さ（高さ 1.55m）幅 {w:.3f}・前後 {dz:.3f} m（目安：幅 0.115〜0.13、前後 0.11〜0.125）')
+        (ok if 0.10 <= w <= 0.122 and 0.105 <= dz <= 0.128 else warn)(f'首の太さ（高さ 1.55m）幅 {w:.3f}・前後 {dz:.3f} m（目安：幅 0.105〜0.12、前後 0.11〜0.125。あごの下では細く、付け根で太く）')
         h = ring(1.70, 0.09)
         if h: (ok if abs(h[2] - nc) <= 0.03 else warn)(f'頭が首の上に乗っている（高さ 1.70m の頭の前後の中心 {h[2]:+.3f}、首の中心 {nc:+.3f}。差は 3cm まで）')
+    # あご（v1.2）：えら（あごの角）が、すぐ下の首より外へ張り出しているか。張り出しがないと、顔の輪郭がそのまま首へまっすぐ下りて「あごがない」顔になる
+    def half(y, z0, z1):
+        c = [abs(p[0]) for p in cut(1, y, lambda p: abs(p[0]) <= 0.11 and z0 <= p[2] <= z1)]
+        return max(c) if c else None
+    jaw, under = half(1.605, -0.03, 0.03), half(1.575, -0.01, 0.05)
+    if jaw and under:
+        (ok if jaw - under >= 0.006 else warn)(f'あごの線：えら（高さ 1.605m）の横幅 ±{jaw:.3f}、そのすぐ下の首（1.575m）±{under:.3f}、張り出し {(jaw - under) * 1000:.0f}mm（6mm 以上。ないと輪郭が首へまっすぐ下りて、あごがなく見える）')
+    lip, groove, chin = front(1.617), front(1.603), front(1.587)
+    if lip is not None and groove is not None and chin is not None:
+        d = groove - max(lip, chin)
+        (ok if d >= 0.003 else warn)(f'横顔：下くちびるとあご先のあいだのくぼみ {d * 1000:.0f}mm（3mm 以上。ないと口からあごがまっすぐで、あご先が出ない）')
+        (ok if chin - lip <= 0.006 else warn)(f'横顔：あご先が下くちびるより {(chin - lip) * 1000:.0f}mm 奥（6mm まで。奥すぎると、あごが引っこんで見える）')
     nape, skull = back(1.585, 1.615), back(1.65, 1.75)
     if nape and skull:
         (ok if skull - nape <= 0.04 else warn)(f'うなじ（高さ 1.60m の首の後ろ z={nape:+.3f}）と後頭部（z={skull:+.3f}）の差 {(skull - nape) * 100:.1f}cm（4cm まで。大きいと頭が首から突き出て見える）')
@@ -189,21 +204,27 @@ def check_png(path):
     name = os.path.basename(path); info = png_info(path)
     if not info: ng(f'{name}：PNG ではない'); return
     w, h, depth, ctype = info; kind = {0: 'グレー', 2: 'RGB', 4: 'グレー＋透明', 6: 'RGBA'}.get(ctype, f'type{ctype}')
-    want = (2048, 2048) if 'normal' in name else (1024, 512)   # face・beard・head_detail・scalp は頭の区画の 2 倍
+    want = (2048, 2048) if 'normal' in name else (1024, 1024) if 'hair_strands' in name else (512, 512) if name.startswith('eyes') else (1024, 512)   # face・beard・head_detail・scalp は頭の区画の 2 倍。毛流れ・目は v1.2
     (ok if (w, h) == want else ng)(f'{name}：大きさ {w}×{h}（{want[0]}×{want[1]}）')
     if 'head_detail' in name: (ok if ctype in (0, 4) else warn)(f'{name}：{kind}（グレーで。128 が「変えない」）')
     elif 'scalp' in name: (ok if ctype in (0, 4, 6) else warn)(f'{name}：{kind}（グレーか透明つきで。白＝髪の色を塗る）')
     elif 'normal' in name: (ok if ctype in (2, 6) else ng)(f'{name}：{kind}（RGB で）')
+    elif 'hair_strands' in name: (ok if ctype in (4, 6) else ng)(f'{name}：{kind}（グレーの明暗＋透明。128 が髪の色そのまま）')
+    elif name.startswith('eyes'): (ok if ctype in (2, 6) else ng)(f'{name}：{kind}（白目・虹彩・瞳を、そのままの色で）')
     else: (ok if ctype in (4, 6) else ng)(f'{name}：{kind}（透明つきの RGBA で。肌は描かず背景は透明）')
     if depth != 8: warn(f'{name}：{depth}bit（8bit に）')
 
 def check(path):
+    global BUDGET
+    hi = '_hi' in os.path.basename(path).lower(); BUDGET = BUDGET_HI if hi else BUDGET_GAME
+    if hi: ok('アップ用モデルとして調べる（ファイル名に _hi）。三角形の上限：body 16,000、髪 4,000、目 1,200')
     try:
         g, b, ver, size = read_glb(path)
     except Exception as e:
         ng(f'読めない：{e}'); return
     if ver != 2 or g.get('asset', {}).get('version') != '2.0': ng('glTF 2.0 ではない')
-    (ok if size <= 2 * 1024 * 1024 else ng)(f'ファイルの大きさ {size / 1024 / 1024:.2f} MB（2 MB まで）')
+    lim = 6 if hi else 2
+    (ok if size <= lim * 1024 * 1024 else ng)(f'ファイルの大きさ {size / 1024 / 1024:.2f} MB（{lim} MB まで）')
     for ext in g.get('extensionsRequired', []): ng(f'必須の拡張 {ext} は使わないでください（Draco・meshopt などの圧縮はなし）')
     nodes = g.get('nodes', [])
     parent = {}
@@ -321,16 +342,21 @@ def check(path):
         out = sum(1 for u, v in UV if not (-1e-4 <= u <= 1.0001 and -1e-4 <= v <= 1.0001))
         if out: ng(f'{name}：UV が 0〜1 の外にある頂点が {out} 個（くり返しは使わない）')
         cross = 0; regions = {}; edge = 0; reserved = 0
+        allow = {'hairtex'} if name.startswith('hair_') else {'eyes'} if name == 'eyes' else set()
         for t in T:
             cs = {cell_of(*UV[k]) for k in t}
             if len(cs) > 1: cross += 1; continue
             c = cs.pop(); regions[c] = regions.get(c, 0) + 1
-            if c == 'reserved': reserved += 1
+            if c in ('hairtex', 'eyes') and c not in allow: reserved += 1
             if c.startswith('pal:') and not all(inside_cell(*UV[k], c[4:]) for k in t): edge += 1
         if cross: ng(f'{name}：2つの区画（シャツ／頭／色見本のマス）にまたがる三角形が {cross} 個')
-        if reserved: ng(f'{name}：予備の区画（右の真ん中）を使っている三角形が {reserved} 個')
+        if reserved: ng(f'{name}：右の真ん中の区画（髪の毛流れ・目）を使っている三角形が {reserved} 個（髪の毛流れは髪だけ、目の区画は eyes だけ）')
         if edge: ng(f'{name}：色見本のマスのふち（8px）にかかっている三角形が {edge} 個')
-        if name.startswith('hair_') and set(regions) - {'pal:hair'}: ng(f'{name}：髪の UV は色見本の hair のマスだけに（いま {sorted(regions)}）')
+        if name.startswith('hair_') and set(regions) - {'pal:hair', 'hairtex'}: ng(f'{name}：髪の UV は髪の毛流れの区画か、色見本の hair のマスだけに（いま {sorted(regions)}）')
+        if name == 'eyes' and set(regions) - {'eyes'}: ng(f'{name}：目の UV は目の区画（右の真ん中の右半分）だけに（いま {sorted(regions)}）')
+        if name == 'eyes':
+            nh = sum(1 for j, w in JW if max(w) < 0.99 or j[max(range(4), key=lambda k: w[k])] != head_j)
+            (ok if nh == 0 else ng)(f'{name}：すべて head の骨に 100%（違う頂点 {nh} 個）')
         if name == 'gloves' and set(regions) - {'pal:hand'}: ng(f'{name}：手袋の UV は色見本の hand のマスだけに（いま {sorted(regions)}）')
         if name in ('body', 'body_lod1'):
             show = ', '.join(f'{k} {v}' for k, v in sorted(regions.items(), key=lambda kv: -kv[1]))
@@ -361,8 +387,8 @@ def check(path):
                 (ok if p80v < 0.04 else warn)(f'{name}：頭の縦の割り付け（8割の頂点のずれが {p80v:.3f} 以内。0.04 まで）')
     if 'body' in meshes:
         tri = lambda n: sum(len(acc(g, b, pr['indices'])) // 3 for pr in meshes[n][1]['primitives'] if 'indices' in pr) if n in meshes else 0
-        hmax = max([tri(n) for n in meshes if n.startswith('hair_')] or [0]); tot = tri('body') + hmax + tri('gloves')
-        (ok if tot <= BUDGET['total'] else ng)(f'1人ぶんの三角形（body＋いちばん重い髪型＋手袋）{tot}（{BUDGET["total"]} まで）')
+        hmax = max([tri(n) for n in meshes if n.startswith('hair_')] or [0]); tot = tri('body') + hmax + tri('gloves') + tri('eyes')
+        (ok if tot <= BUDGET['total'] else ng)(f'1人ぶんの三角形（body＋いちばん重い髪型＋手袋＋目）{tot}（{BUDGET["total"]} まで）')
 
     # --- 材質 ---
     mats = g.get('materials', [])
