@@ -7,7 +7,7 @@ import { pwa, installHint, closeInstallHint, isStandalone } from '../pwa.js';
 const ICON_SOUND = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
 const ICON_MUTE = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
 
-export function showTitle({ onCameraTest }) {
+export function showTitle({ onCameraTest, onNew, onContinue, latest }) {
   const root = ui(); root.innerHTML = '';
   const el = h(`<section class="screen title" aria-label="タイトル">
     <div class="title-shade" aria-hidden="true"></div>
@@ -46,7 +46,14 @@ export function showTitle({ onCameraTest }) {
   };
   el.addEventListener('pointerdown', unlock);
 
-  $('#new', el).addEventListener('click', () => { audio.play('swell', 0.5); toast('選手作成はフェーズ5で作ります'); });
+  $('#new', el).addEventListener('click', () => { audio.play('swell', 0.5); onNew(); });
+  // 続きから：最後にセーブした選手を出す（セーブを調べるのは非同期なので、あとから書きかえる）
+  const cont = $('#cont', el);
+  latest?.then((x) => {
+    if (!x || !cont.isConnected) return;
+    cont.disabled = false; $('span', cont).textContent = `${x.name}・総合${x.ovr}・${x.phase === 'offers' ? '入団先を選ぶところ' : x.phase === 'seasonEnd' ? 'シーズン終了' : `第${x.round}節`}`;
+  });
+  cont.addEventListener('click', () => onContinue());
   $('#cam', el).addEventListener('click', () => onCameraTest());
   $('#set', el).addEventListener('click', () => openSettings());
 

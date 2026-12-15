@@ -1,0 +1,89 @@
+# キャリアの画面を通しで操作して撮る：python3 tests/career_ui.py [機種 ...]（se・15・max。既定は 15）
+# タイトル → 新しく始める（枠1）→ 選手作成5段 → 入団オファー → ホーム → 練習 → 結果 → メンバー発表 → 試合 → 結果 → 次の週 →
+# 14週を早送り → 選手（成長）・順位・得点・日程・ニュース・記録・メニュー → タイトル（続きから）
+# 出力：tests/out/cv_機種_画面.png、つなげた tests/out/cv_sheet_機種.jpg。文字のはみ出し（横スクロール）とエラーも調べる
+import os, sys, subprocess, time
+from playwright.sync_api import sync_playwright
+from PIL import Image, ImageDraw, ImageFont
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
+DEVICES = {'se': (375, 667, 20, 0), '15': (393, 852, 59, 34), 'max': (430, 932, 59, 34)}
+want = [a for a in sys.argv[1:] if a in DEVICES] or ['15']
+srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8779', '--bind', '127.0.0.1'], cwd=os.path.join(ROOT, 'docs'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(0.6)
+ok = True
+# 横にはみ出している要素（文字が部品からはみ出す・横スクロールが出る）を探す
+OVERFLOW = """(() => { const out = []; const W = innerWidth;
+  for (const e of document.querySelectorAll('#ui *, .sheet *')) { const r = e.getBoundingClientRect(); if (!r.width) continue;
+    if (r.right > W + 0.5 || r.left < -0.5) out.push((e.className || e.tagName) + ' ' + Math.round(r.left) + '〜' + Math.round(r.right));
+    if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'auto' && !['INPUT'].includes(e.tagName) && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline') out.push('はみ出し ' + (e.className || e.tagName) + ' ' + e.scrollWidth + '>' + e.clientWidth + ' 「' + (e.textContent || '').slice(0, 16) + '」'); }
+  return [...new Set(out)].slice(0, 8); })()"""
+try:
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        for dev in want:
+            W, H, st, sb = DEVICES[dev]; shots = []
+            ctx = b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, is_mobile=True, has_touch=True)
+            ctx.add_init_script("try{localStorage.setItem('legend-road.settings.v1', JSON.stringify({quality:'high',installHintClosed:true}))}catch(e){}"
+                                f"document.addEventListener('DOMContentLoaded', () => {{ const s = document.createElement('style'); s.textContent = ':root {{ --st: {st}px !important; --sb: {sb}px !important; }}'; document.head.appendChild(s); }});")
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_' not in m.text else None)
+            pg.goto('http://127.0.0.1:8779/'); pg.wait_for_selector('.title h1', timeout=90000)
+            pg.evaluate("document.fonts.load('700 64px Oswald')"); pg.wait_for_timeout(800)
+            def snap(name, scroll=None):
+                global ok
+                pg.wait_for_timeout(350)
+                if scroll: pg.evaluate(f"(() => {{ const e = document.querySelector('{scroll}'); if (e) e.scrollTop = e.scrollHeight; }})()"); pg.wait_for_timeout(150)
+                if not pg.evaluate('window.__LR.stage.paused'): pg.evaluate('window.__LR.stage.frame(0.0001)')
+                path = os.path.join(OUT, f'cv_{dev}_{name}.png'); pg.screenshot(path=path); shots.append((name, path))
+                of = pg.evaluate(OVERFLOW)
+                if of: print(f'  {name}：はみ出し', of); ok = False
+            click = lambda sel: (pg.click(sel), pg.wait_for_timeout(250))
+            primary = lambda: click('.cv-foot .btn.primary, .mk-foot .btn.primary')
+            # タイトル → 枠を選ぶ
+            click('#new'); pg.wait_for_selector('.slot'); snap('slots')
+            click('.slot'); pg.wait_for_selector('.mk', timeout=60000); pg.wait_for_timeout(1500); snap('mk1_empty')
+            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎'); pg.fill('input[aria-label="背中の表記"]', 'yamada'); snap('mk1')
+            primary(); snap('mk2')
+            primary(); pg.wait_for_timeout(1500); snap('mk3')
+            pg.click('.chips.c3 button:nth-child(6)'); pg.wait_for_timeout(1500); snap('mk3_curly')
+            primary(); pg.wait_for_timeout(800)
+            for i in range(4): pg.click('.attr:nth-child(1) .step button:last-child'); pg.click('.attr:nth-child(2) .step button:last-child'); pg.wait_for_timeout(50)
+            snap('mk4'); snap('mk4_bottom', '.mk-body')
+            primary(); snap('mk5')
+            primary(); pg.wait_for_selector('.offer', timeout=30000); snap('offers'); snap('offers_bottom', '.cv-body')
+            pg.click('.offer:nth-of-type(1) .btn.primary'); pg.wait_for_selector('.me-card'); snap('home'); snap('home_bottom', '.cv-body')
+            primary(); pg.wait_for_selector('.menu'); snap('practice')
+            click('.menu button'); snap('practice_res')
+            primary(); primary(); snap('announce')
+            primary(); pg.wait_for_selector('.feed'); pg.wait_for_timeout(2500); snap('match')
+            click('.cv-foot .btn'); pg.wait_for_timeout(300); snap('match_end')
+            click('.cv-foot .btn'); pg.wait_for_selector('.res-big, .others'); snap('result'); snap('result_bottom', '.cv-body')
+            primary(); snap('home_played')
+            primary(); pg.wait_for_timeout(200)
+            # 14週ぶん早送り（自動で練習・発表・試合・成長はしない）
+            pg.evaluate("""(() => { const K = window.__LR.career(), C = K.C, s = K.session.state;
+              for (let i = 0; i < 14; i++) { C.train(s, 'pass'); C.announce(s); C.playRound(s); C.nextWeek(s); } K.session.save(); })()""")
+            click('.cv-nav button:nth-child(2)'); snap('player'); snap('player_bottom', '.cv-body')
+            click('.attr .grow:not([disabled])') if pg.query_selector('.attr .grow:not([disabled])') else None
+            click('.cv-nav button:nth-child(3)'); snap('table'); snap('table_bottom', '.cv-body')
+            click('.tabs button:nth-child(2)'); snap('goals')
+            click('.tabs button:nth-child(4)'); snap('fixtures')
+            click('.cv-nav button:nth-child(4)'); snap('news')
+            click('.cv-nav button:nth-child(5)'); snap('record'); snap('record_bottom', '.cv-body')
+            click('.cv-nav button:nth-child(1)'); snap('home_w16')
+            click('.cv-head .icon-btn'); pg.wait_for_timeout(400); snap('menu')
+            click('.sheet-actions .btn:nth-child(4)'); pg.wait_for_selector('.title h1'); pg.wait_for_timeout(1200); snap('title_cont')
+            click('#cont'); pg.wait_for_selector('.slot'); snap('load')
+            if errs: print('  エラー：', errs[:5]); ok = False
+            # 一覧
+            f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 22)
+            hh = 760; ims = [(lab, Image.open(pth).convert('RGB')) for lab, pth in shots]; ims = [(lab, im.resize((round(im.width * hh / im.height), hh))) for lab, im in ims]
+            per = 8; rows = [ims[i:i + per] for i in range(0, len(ims), per)]; cw = max(im.width for _, im in ims)
+            sh = Image.new('RGB', ((cw + 12) * per, (hh + 40) * len(rows)), '#0b0f18'); d = ImageDraw.Draw(sh)
+            for j, row in enumerate(rows):
+                for i, (lab, im) in enumerate(row): x, y = i * (cw + 12), j * (hh + 40); sh.paste(im, (x, y + 40)); d.text((x + 6, y + 6), lab, font=f, fill='#b6f23a')
+            sh.save(os.path.join(OUT, f'cv_sheet_{dev}.jpg'), quality=82); print(f'tests/out/cv_sheet_{dev}.jpg（{len(shots)}枚）')
+            ctx.close()
+        b.close()
+finally:
+    srv.terminate()
+print('OK' if ok else '問題あり')
