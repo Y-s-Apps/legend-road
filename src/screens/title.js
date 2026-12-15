@@ -52,7 +52,7 @@ export function showTitle({ onCameraTest }) {
 
   const ver = $('.ver', el);
   const drawVer = () => { ver.textContent = `v0.2 試作 ・ ${__BUILD_DATE__} ・ ${isStandalone() ? 'ホーム画面から起動中' : 'ブラウザで表示中'} ・ ${pwa.version}`; };
-  drawVer(); setTimeout(drawVer, 1500);
+  drawVer(); addEventListener('lr:version', drawVer);
 
   const hint = installHint(), box = $('.install', el);
   if (hint) {
@@ -78,5 +78,15 @@ export function openSettings() {
   const again = h('<button class="btn small">ホーム画面への追加の案内をもう一度出す</button>');
   again.addEventListener('click', () => { settings.set('installHintClosed', false); toast('タイトルに戻ると表示されます'); });
   row('ホーム画面に追加', again);
+  // アプリの版と、更新の確認
+  const verRow = h(`<div class="ver-row"><p>いまの版：<b>${pwa.version}</b><br>${__BUILD_DATE__} に作成</p><button class="btn small">更新を確かめる</button></div>`);
+  const vb = $('button', verRow);
+  vb.addEventListener('click', async () => {
+    vb.disabled = true; vb.textContent = '確かめています…';
+    const r = await pwa.checkUpdate();
+    vb.disabled = false; vb.textContent = '更新を確かめる';
+    toast({ found: '新しい版があります。上の「更新する」を押してください', latest: 'いまの版が最新です', offline: 'つながっていないので確かめられません', unsupported: '開発中の画面では確かめられません' }[r]);
+  });
+  row('アプリの版', verRow);
   sheet('設定', body);
 }

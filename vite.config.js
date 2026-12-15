@@ -44,6 +44,6 @@ function serviceWorker() {
 export default defineConfig({
   base: './', // GitHub Pages の /legend-road/ でもそのまま動くよう相対パスにする
   build: { outDir: 'docs', emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 900 },
-  define: { __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
+  define: { __BUILD_DATE__: JSON.stringify(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) },   // 日本の日付
   plugins: [serviceWorker()],
 });
