@@ -26,6 +26,14 @@ export function labScene() {
       camera.position.set(a[0] * d, h + d * 0.08, a[1] * d); camera.lookAt(0, h, 0);
       camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     },
+    // 外部で作った GLB を読んで出す（src は URL か ArrayBuffer）
+    async spawnGLB(src, o = {}) {
+      const { loadPlayerModel, playerFromGLTF } = await import('./gltfPlayer.js');
+      const gltf = await loadPlayerModel(src);
+      if (p) scene.remove(p);
+      p = playerFromGLTF(gltf, { ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, ...o });
+      scene.add(p); api.player = p; return p;
+    },
     speed(v) { speed = v; },
     update(dt) { p.userData.anim.update(dt, speed); },
   };

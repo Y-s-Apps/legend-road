@@ -12,11 +12,14 @@ export const SKELETON = [
 ];
 const BI = Object.fromEntries(SKELETON.map((b, i) => [b[0], i]));
 
-// テクスチャの割り付け（kit.js と共有）。上半分＝シャツを一周、その下の左半分＝頭を一周、いちばん下＝色見本（8×2マス）
-export const PALETTE = ['skin', 'hair', 'shorts', 'socks', 'boots', 'sleeve', 'cuff', 'upperArm', 'forearm', 'hand', 'shortsTrim', 'sockTrim', 'ear', 'p13', 'p14', 'p15'];
+// テクスチャの割り付け（kit.js と model-spec/ の仕様書と共有）。画像の左上を原点として：
+//   上半分＝シャツを一周（合わせ目は右わき。左から 右わき→前の中心(0.25)→左わき(0.5)→背中の中心(0.75)→右わき）
+//   その下の左半分＝頭を一周（顔の正面が真ん中、合わせ目は後頭部）、右半分＝予備、いちばん下＝色見本（8×2マス）
+export const PALETTE = ['skin', 'hair', 'shorts', 'socks', 'boots', 'sleeve', 'cuff', 'upperArm', 'forearm', 'hand', 'shortsTrim', 'sockTrim', 'ear', 'bootSole', 'bootAccent', 'spare'];
 const PI = Object.fromEntries(PALETTE.map((n, i) => [n, i]));
 export const SHIRT_Y = [0.875, 1.535];   // シャツのすそ〜えり（m）
 export const HEAD_Y = [1.572, 1.803];    // あご〜頭のてっぺん（m）
+export const GUTTER = 8 / 1024;          // 区画のさかい目のすき間（となりの区画の色がにじまないように）
 const palUV = (name) => { const i = PI[name]; return [((i % 8) + 0.5) / 8, i < 8 ? 0.1875 : 0.0625]; };
 
 class Builder {
@@ -97,8 +100,9 @@ const cache = new Map();
 export function bodyGeometry(hair = 'short') {
   if (cache.has(hair)) return cache.get(hair);
   const b = new Builder();
-  const sv = (y) => 0.5 + (0.5 * (y - SHIRT_Y[0])) / (SHIRT_Y[1] - SHIRT_Y[0]);
-  const hv = (y) => 0.25 + (0.25 * (y - HEAD_Y[0])) / (HEAD_Y[1] - HEAD_Y[0]);
+  // v は下から上へ（three.js の向き）。画像の上から：えり 0 → すそ 0.5−すき間、頭のてっぺん 0.5＋すき間 → あご 0.75−すき間
+  const sv = (y) => 0.5 + GUTTER + ((0.5 - GUTTER) * (y - SHIRT_Y[0])) / (SHIRT_Y[1] - SHIRT_Y[0]);
+  const hv = (y) => 0.25 + GUTTER + ((0.25 - 2 * GUTTER) * (y - HEAD_Y[0])) / (HEAD_Y[1] - HEAD_Y[0]);
 
   // --- 胴（シャツ）：すそ → えり ---
   const T = (y, rx, rf, rb, w, z = 0) => ({ y, rx, rf, rb, z, w, wrap: [0, 1], v: sv(y), e: 0.92 });
@@ -114,7 +118,7 @@ export function bodyGeometry(hair = 'short') {
     T(1.462, 0.170, 0.100, 0.102, [['chest', 1]]),
     T(1.500, 0.122, 0.078, 0.086, [['chest', 0.85], ['neck', 0.15]], 0.004),
     T(1.535, 0.064, 0.060, 0.066, [['chest', 0.5], ['neck', 0.5]], 0.006),
-  ], 20);
+  ], 20, { a0: -Math.PI / 2 });   // 合わせ目を右わきに
 
   // --- 首 ---
   b.tube([
@@ -124,7 +128,7 @@ export function bodyGeometry(hair = 'short') {
   ], 12);
 
   // --- 頭（顔はテクスチャ。正面が真ん中に来るよう、合わせ目は後ろ） ---
-  const H = (y, rx, rf, rb, z) => ({ y, rx, rf, rb, z, w: [['head', 1]], wrap: [0, 0.5], v: hv(y) });
+  const H = (y, rx, rf, rb, z) => ({ y, rx, rf, rb, z, w: [['head', 1]], wrap: [GUTTER, 0.5 - GUTTER], v: hv(y) });
   b.tube([
     H(1.572, 0.012, 0.012, 0.012, -0.060), H(1.582, 0.036, 0.034, 0.040, -0.040), H(1.602, 0.056, 0.056, 0.066, -0.020),
     H(1.632, 0.068, 0.080, 0.084, -0.006), H(1.668, 0.074, 0.093, 0.094, 0), H(1.706, 0.077, 0.096, 0.100, 0.004),

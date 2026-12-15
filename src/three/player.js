@@ -6,7 +6,7 @@ import { Anim } from './anim.js';
 import { canvas2d, canvasTex } from './util.js';
 
 let blobTex = null;
-function blobShadow() {
+export function blobShadow() {
   if (!blobTex) {
     const c = canvas2d(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
     gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');

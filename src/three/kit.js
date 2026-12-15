@@ -1,8 +1,8 @@
 // 選手のテクスチャ：シャツ（柄・背番号・名前）、顔と髪の生え際、色見本を1枚に描く
-// 割り付けは body.js と共有（上半分＝シャツを一周。x=0 が正面、0.5 が背中の中心）
+// 割り付けは body.js と共有（上半分＝シャツを一周。x=0 と 1 が右わき、0.25 が前の中心、0.5 が左わき、0.75 が背中の中心）
 import * as THREE from 'three';
 import { canvas2d, canvasTex } from './util.js';
-import { PALETTE, SHIRT_Y, HEAD_Y } from './body.js';
+import { PALETTE, SHIRT_Y, HEAD_Y, GUTTER } from './body.js';
 
 const FONT = (px, w = 700) => `${w} ${px}px Oswald, "Arial Narrow", "Helvetica Neue", sans-serif`;
 const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -11,7 +11,8 @@ export const mix = (a, b, t) => { const A = rgb(a), B = rgb(b); return '#' + A.m
 export function paintKit(c, o) {
   const S = c.width, g = c.getContext('2d'), W = S, Hh = S / 2;
   const shirt = o.shirt, shirt2 = o.shirt2 || o.trim, trim = o.trim, ink = o.ink || '#ffffff';
-  const sy = (m) => Hh * (1 - (m - SHIRT_Y[0]) / (SHIRT_Y[1] - SHIRT_Y[0]));   // 高さ(m) → シャツ上のy
+  const M = GUTTER * S;                                                            // 区画のすき間（px）
+  const sy = (m) => (Hh - M) * (1 - (m - SHIRT_Y[0]) / (SHIRT_Y[1] - SHIRT_Y[0]));   // 高さ(m) → シャツ上のy
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S);
 
   // ---- シャツ ----
@@ -22,10 +23,10 @@ export function paintKit(c, o) {
   if (o.pattern === 'band') { g.fillStyle = shirt2; g.fillRect(0, sy(1.36), W, sy(1.24) - sy(1.36)); }
   // わきのライン、えり
   g.fillStyle = trim;
-  for (const x of [0.25, 0.75]) g.fillRect(x * W - W * 0.006, sy(1.40), W * 0.012, Hh);
+  for (const x of [0, 0.5, 1]) g.fillRect(x * W - W * 0.006, sy(1.40), W * 0.012, Hh);
   g.fillRect(0, 0, W, sy(1.515));
   // 布の陰影：わきの下と腰まわりを少し暗く、肩と胸を少し明るく
-  for (const x of [0.25, 0.75]) { const gr = g.createLinearGradient((x - 0.11) * W, 0, (x + 0.11) * W, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect((x - 0.11) * W, sy(1.44), 0.22 * W, Hh); }
+  for (const x of [0, 0.5, 1]) { const gr = g.createLinearGradient((x - 0.11) * W, 0, (x + 0.11) * W, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect((x - 0.11) * W, sy(1.44), 0.22 * W, Hh); }
   { const gr = g.createLinearGradient(0, 0, 0, Hh); gr.addColorStop(0, 'rgba(255,255,255,0.07)'); gr.addColorStop(0.45, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.13)'); g.fillStyle = gr; g.fillRect(0, 0, W, Hh); }
   // 文字：胴は横に長く引き伸ばされて巻かれるので、横を 1.2 倍にして描く
   const text = (str, cx, m, hM, opt = {}) => {
@@ -36,17 +37,17 @@ export function paintKit(c, o) {
     g.fillStyle = ink; g.fillText(str, 0, 0); g.restore();
   };
   if (o.num != null) {
-    text(String(o.num), 0.5 * W, 1.29, 0.20);                                   // 背番号
-    for (const x of [0, W]) text(String(o.num), x, 1.275, 0.085);                // 胸番号（合わせ目をまたぐので2回）
+    text(String(o.num), 0.75 * W, 1.29, 0.20);                                  // 背番号
+    text(String(o.num), 0.25 * W, 1.275, 0.085);                                 // 胸番号
   }
-  if (o.name) text(o.name, 0.5 * W, 1.428, 0.036, { spacing: 0.12 });
+  if (o.name) text(o.name, 0.75 * W, 1.428, 0.036, { spacing: 0.12 });
   // 胸のマーク（オリジナルの盾。実在のエンブレムは使わない）
-  { const x = 0.062 * W, y = sy(1.385), r = W * 0.011; g.fillStyle = ink; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y - r); g.lineTo(x + r, y + r * 0.3); g.lineTo(x, y + r * 1.3); g.lineTo(x - r, y + r * 0.3); g.closePath(); g.fill(); }
+  { const x = 0.312 * W, y = sy(1.385), r = W * 0.011; g.fillStyle = ink; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y - r); g.lineTo(x + r, y + r * 0.3); g.lineTo(x, y + r * 1.3); g.lineTo(x - r, y + r * 0.3); g.closePath(); g.fill(); }
 
   // ---- 頭（正面が真ん中）----
   const hx0 = 0, hy0 = S / 2, hw = S / 2, hh = S / 4, fx = hx0 + hw / 2;
-  const hy = (m) => hy0 + hh * (1 - (m - HEAD_Y[0]) / (HEAD_Y[1] - HEAD_Y[0]));
-  const ax = (a) => fx + (a / (Math.PI * 2)) * hw;                               // 正面からの角度 → x
+  const hy = (m) => hy0 + M + (hh - 2 * M) * (1 - (m - HEAD_Y[0]) / (HEAD_Y[1] - HEAD_Y[0]));
+  const ax = (a) => fx + (a / (Math.PI * 2)) * (hw - 2 * M);                     // 正面からの角度 → x
   g.fillStyle = o.skin; g.fillRect(hx0, hy0, hw, hh);
   { const gr = g.createLinearGradient(0, hy(1.66), 0, hy(1.572)); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(60,20,10,0.22)'); g.fillStyle = gr; g.fillRect(hx0, hy(1.66), hw, hy(1.572) - hy(1.66)); }
   // 髪の生え際：ひたい → こめかみ → もみあげ → 耳の後ろ → えりあし
@@ -67,12 +68,16 @@ export function paintKit(c, o) {
   }
   g.strokeStyle = mix(o.skin, '#5a1f1a', 0.55); g.lineWidth = 1.6 * u; g.beginPath(); g.moveTo(ax(-0.21), hy(1.628)); g.quadraticCurveTo(ax(0), hy(1.624), ax(0.21), hy(1.628)); g.stroke();
 
+  // 予備の区画：となりへにじんでも目立たない色で埋めておく
+  g.fillStyle = shirt; g.fillRect(S / 2, S / 2, S / 2, S / 4);
+
   // ---- 色見本 ----
   const gk = !!o.gk, sleeve = o.sleeve || shirt;
   const pal = {
     skin: o.skin, hair: o.hairStyle === 'buzz' ? mix(o.hair, o.skin, 0.28) : o.hair, shorts: o.shorts, socks: o.socks, boots: o.boots || '#f2f2f2',
     sleeve, cuff: trim, upperArm: gk || o.longSleeve ? sleeve : o.skin, forearm: gk || o.longSleeve ? sleeve : o.skin, hand: gk ? (o.glove || '#f4f4f4') : o.skin,
     shortsTrim: o.shortsTrim || o.shorts, sockTrim: o.sockTrim || o.socks, ear: mix(o.skin, '#7a3b2a', 0.12),
+    bootSole: o.bootSole || mix(o.boots || '#f2f2f2', '#1a1a1a', 0.55), bootAccent: o.bootAccent || mix(o.boots || '#f2f2f2', '#1a1a1a', 0.25), spare: '#808080',
   };
   PALETTE.forEach((n, i) => { g.fillStyle = pal[n] || '#ff00ff'; g.fillRect(((i % 8) * S) / 8, (i < 8 ? 0.75 : 0.875) * S, S / 8, S / 8); });
   return c;

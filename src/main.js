@@ -4,6 +4,7 @@ import './style.css';
 import { Stage } from './three/stage.js';
 import { titleScene, cameraTestScene } from './three/scenes.js';
 import { labScene } from './three/lab.js';
+import * as BODY from './three/body.js';
 import { showTitle } from './screens/title.js';
 import { showCameraTest } from './screens/camtest.js';
 import { initPWA } from './pwa.js';
@@ -43,5 +44,6 @@ goTitle();
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
   stage, goTitle, goCameraTest,
+  spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   lab() { const s = labScene(); document.getElementById('ui').innerHTML = ''; stage.paused = true; stage.show(s.scene, s.camera, s.update); return (window.__lab = s); },
 };
