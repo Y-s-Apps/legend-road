@@ -1,10 +1,11 @@
 // 殿堂：引退した選手の一覧（セーブの枠とは別に、端末に残る）
 import { h, sheet } from '../ui.js';
 import clubs from '../data/clubs.json';
+import { editClubs } from '../edit.js';
 import { listHall } from '../career/save.js';
 import './career.css';
 
-const short = (id) => clubs.find((c) => c.id === id)?.short ?? '';
+const short = (id) => editClubs(clubs).find((c) => c.id === id)?.short ?? '';
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export async function openHall() {
   const list = await listHall(), body = h('<div class="slots"></div>');

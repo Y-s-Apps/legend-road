@@ -7,8 +7,14 @@ import { setData, applyWorld } from './data.js';
 import * as C from './career.js';
 import * as S from './save.js';
 
-setData({ clubs, players, cup });
+import { editClubs, editPlayers, onEdit } from '../edit.js';
+
+// エディット（名前・利き足）を当ててから渡す。キャリアを開いたまま直したときも当て直す
+const load = () => setData({ clubs: editClubs(clubs), players: editPlayers(players), cup });
+load();
+onEdit(() => { load(); if (state) applyWorld(state.world || null); });
 export { C, S };
+export { D } from './data.js';   // テスト用（tests/*.py から名前を差し替えて見た目を確かめる）
 
 let state = null, slot = null, timer = 0;
 export const session = {

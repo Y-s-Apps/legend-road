@@ -81,9 +81,21 @@ export function openSettings() {
   const vol = h(`<input type="range" min="0" max="100" step="5" value="${settings.get('volume')}" aria-label="音量">`);
   vol.addEventListener('input', () => settings.set('volume', +vol.value));
   row('音量', vol);
-  row('操作の型', segmented('操作の型', [['standard', 'スタンダード（両手）'], ['easy', 'かんたん（片手）']], settings.get('control'), (v) => settings.set('control', v)),
-    '試合で使えるのはフェーズ3から');
-  row('スローの強さ', segmented('スローの強さ', [['off', 'なし'], ['soft', '控えめ'], ['normal', '標準']], settings.get('slow'), (v) => settings.set('slow', v)));
+  const later = '3Dの試合（次の段階）から効きます';
+  row('操作の型', segmented('操作の型', [['standard', 'スタンダード（両手）'], ['easy', 'かんたん（片手）']], settings.get('control'), (v) => settings.set('control', v)), later);
+  row('試合時間（前半・後半それぞれ）', segmented('試合時間', [[2, '2分'], [3, '3分'], [4, '4分'], [5, '5分']], settings.get('matchMin'), (v) => settings.set('matchMin', v)), later);
+  row('難易度', segmented('難易度', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], settings.get('difficulty'), (v) => settings.set('difficulty', v)),
+    '相手の反応の速さと寄せの強さが変わります（能力は変わりません）。<wbr>' + later);
+  row('スローの強さ', segmented('スローの強さ', [['off', 'なし'], ['soft', '控えめ'], ['normal', '標準']], settings.get('slow'), (v) => settings.set('slow', v)), later);
+  const edit = h('<button class="btn small" style="width:100%">エディットを開く</button>');
+  edit.addEventListener('click', () => import('./edit.js').then((m) => m.openEdit()));
+  row('エディット', edit, '選手名・クラブ名・利き足を直す。<wbr>まとめて架空の名前にもできます');
+  const exp = h('<button class="btn small" style="width:100%">セーブをファイルに書き出す</button>');
+  exp.addEventListener('click', () => import('./slots.js').then((m) => m.pickSlot('export')));
+  row('セーブの書き出し', exp, '端末を変えるとき・バックアップに');
+  const how = h('<button class="btn small" style="width:100%">遊び方を見る</button>');
+  how.addEventListener('click', () => import('./howto.js').then((m) => m.openHowto()));
+  row('遊び方', how);
   const again = h('<button class="btn small">ホーム画面への追加の案内をもう一度出す</button>');
   again.addEventListener('click', () => { settings.set('installHintClosed', false); toast('タイトルに戻ると表示されます'); });
   row('ホーム画面に追加', again);
