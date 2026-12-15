@@ -42,19 +42,42 @@ export function titleScene(quality) {
   reseed(12345);
   const scene = new THREE.Scene();
   const st = buildStadium(scene, { quality });
-  const me = addPlayer(scene, KITS.white, 30, 0, 6, { ...ME, res: 2048 }, 'hi');   // タイトルは大きく映るので、アップ用のモデル
+  let me = addPlayer(scene, KITS.white, 30, 0, 6, { ...ME, res: 2048 }, 'hi');   // タイトルは大きく映るので、アップ用のモデル
   face(me, 0, -1);
   const ball = makeBall(scene); ball.position.set(0.3, 0.11, 5.45);
   st.aimLight(0, 0);
   const cam = new THREE.PerspectiveCamera(66, aspect(), 0.3, 600);
+  // view：'title'（選手の右後ろからスタジアムを見上げる）| 'face'・'body'（選手作成：前から顔／全身。ゆっくり回る）
+  let view = 'title', yaw = 0, spin = 0, look = null, box = { top: 0, bottom: 0.4 };
   const update = (dt, t) => {
     me.userData.anim.update(dt, 0);
-    // 選手の右後ろ・腰の高さから、スタジアムを見上げる
-    cam.position.set(0.75 + Math.sin(t * 0.11) * 0.25, 1.35 + Math.sin(t * 0.07) * 0.08, 9.6 + Math.sin(t * 0.09) * 0.25);
-    cam.lookAt(-0.15 + Math.sin(t * 0.05) * 0.6, 3.6, -30);
+    cam.aspect = aspect();
+    if (view === 'title') {
+      cam.clearViewOffset(); cam.fov = 66;
+      cam.position.set(0.75 + Math.sin(t * 0.11) * 0.25, 1.35 + Math.sin(t * 0.07) * 0.08, 9.6 + Math.sin(t * 0.09) * 0.25);
+      cam.lookAt(-0.15 + Math.sin(t * 0.05) * 0.6, 3.6, -30);
+    } else {
+      // 選手作成：画面の上の枠（box：画面の高さに対する割合）の中に、全身（2.05m）か顔（0.42m）がちょうど入るように
+      spin += dt * 0.25; yaw += (Math.sin(spin) * 0.5 - yaw) * Math.min(1, dt * 2);
+      const [sub, ty, fov] = view === 'face' ? [0.42, 1.66, 26] : [2.05, 0.98, 30];
+      const frac = Math.max(0.2, box.bottom - box.top - 0.06), d = sub / (0.86 * frac * 2 * Math.tan((fov * Math.PI) / 360));
+      cam.fov = fov; cam.position.set(Math.sin(yaw) * d, ty + (view === 'face' ? 0.02 : 0.12), 6 - Math.cos(yaw) * d); cam.lookAt(0, ty, 6);
+      // 注視点が枠の真ん中に来るように、写す範囲を縦にずらす
+      const W = 1000, H = Math.round(W / cam.aspect), c = (box.top + box.bottom) / 2 + 0.02;
+      cam.setViewOffset(W, H, 0, Math.round((0.5 - c) * H), W, H);
+    }
+    cam.updateProjectionMatrix();
   };
   update(0, 0);
-  return { scene, camera: cam, update };
+  return {
+    scene, camera: cam, update,
+    view(v, b) { view = v; if (b) box = b; },
+    // 選手作成：見た目を変えたら、選手を作り直す（同じ見た目なら何もしない）
+    setMe(o) {
+      const key = JSON.stringify(o); if (key === look) return; look = key;
+      scene.remove(me); me = addPlayer(scene, KITS.white, 30, 0, 6, { ...ME, ...o, res: 2048 }, 'hi'); face(me, 0, -1);   // o.num: null で背番号なし
+    },
+  };
 }
 
 // ビハインドカメラの試作：自分の選手がドリブルで攻め上がり、ペナルティエリアの手前からシュート。カメラが後ろから追う

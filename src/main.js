@@ -12,6 +12,8 @@ import { showTitle } from './screens/title.js';
 import { showCameraTest } from './screens/camtest.js';
 import { initPWA } from './pwa.js';
 import { h, toast } from './ui.js';
+import { pickSlot } from './screens/slots.js';
+import { latestSlot } from './career/save.js';
 
 fitViewport();   // 画面の高さ（iPhone のホーム画面アプリの下の黒い帯をなくす）。Stage より先に
 const stage = new Stage(document.getElementById('stage'));
@@ -25,10 +27,48 @@ initPWA((apply) => {
   document.body.append(bar);
 });
 
+let title = null;   // タイトルの場面（選手作成でも、カメラを寄せて使う）
 function goTitle() {
-  const s = titleScene(quality());
-  stage.show(s.scene, s.camera, s.update);
-  showTitle({ onCameraTest: goCameraTest });
+  stage.paused = false;
+  title = titleScene(quality());
+  stage.show(title.scene, title.camera, title.update);
+  showTitle({ onCameraTest: goCameraTest, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null) });
+}
+
+// ---- キャリア（選手データが重いので、使うときに読みこむ） ----
+let K = null;
+const career = async () => { if (!K) { const t = setTimeout(() => toast('読み込み中…'), 300); K = await import('./career/index.js'); clearTimeout(t); } return K; };
+async function goNew() {
+  const slot = await pickSlot('new'); if (!slot) return;
+  await career(); goCreate(slot);
+}
+function goCreate(slot, draft) {
+  stage.paused = false;
+  import('./screens/create.js').then(({ showCreate }) => showCreate({
+    scene: title, draft,
+    onBack: () => { title.view('title'); goTitle(); },
+    onDone: async (profile) => { K.session.start(K.C.newCareer(profile), slot); goOffers(profile); },
+  }));
+}
+function goOffers(draft) {
+  stage.paused = true;
+  import('./screens/offers.js').then(({ showOffers }) => showOffers({
+    state: K.session.state,
+    onJoin: (club, num) => { K.session.act((s) => K.C.join(s, club, num)); K.session.save(); goCareer(); },
+    // 作り直す：入力はそのまま残す（オファーは作り直したときに引き直し）
+    onBack: () => { const slot = K.session.slot; goCreate(slot, draft || K.session.state.profile); },
+  }));
+}
+async function goContinue() {
+  const slot = await pickSlot('load'); if (!slot) return;
+  await career();
+  try { await K.session.load(slot); } catch (e) { toast('セーブデータを読めませんでした'); return; }
+  if (!K.session.state) return;
+  if (K.session.state.phase === 'offers') goOffers(); else goCareer();
+}
+function goCareer() {
+  stage.paused = true;   // キャリアの画面は不透明なので、3Dの描画を休ませる（電池のため）
+  import('./screens/career.js').then(({ showCareer }) => showCareer({ onTitle: goTitle }));
 }
 
 function goCameraTest() {
@@ -50,6 +90,7 @@ Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読�
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
   stage, goTitle, goCameraTest,
+  career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）
   looks(n, seed = 7) { let x = seed >>> 0; const rnd = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); return Array.from({ length: n }, () => randomLook(rnd)); },
