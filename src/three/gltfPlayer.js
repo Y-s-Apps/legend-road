@@ -41,6 +41,7 @@ export function playerFromGLTF(gltf, o) {
   const hairMat = o.hairStrands ? mat.clone() : mat;
   if (o.hairStrands) { hairMat.alphaMap = strandAlpha(o.hairStrands, { flipY: false }); hairMat.alphaTest = 0.5; hairMat.side = THREE.DoubleSide; }
   let bones = null, body = null;
+  const has = { lod: false }; scene.traverse((m) => { if (m.isSkinnedMesh && (m.name || m.parent?.name) === 'body_lod1') has.lod = true; });   // o.lod：遠くの選手用の軽い体（あれば）
   scene.traverse((m) => {
     if (!m.isSkinnedMesh) return;
     const name = m.name || m.parent?.name || '';
@@ -48,8 +49,9 @@ export function playerFromGLTF(gltf, o) {
     if (m.geometry.attributes.color) mat.vertexColors = hairMat.vertexColors = true;      // 頂点カラーの陰（あれば）
     if (name.startsWith('hair_')) m.visible = name === want;
     else if (name === 'gloves') m.visible = !!o.gk;
-    else if (name === 'body_lod1') m.visible = false;
-    else if (name === 'body') body = m;
+    else if (name === 'body_lod1') { m.visible = !!o.lod && has.lod; if (m.visible) body = m; }
+    else if (name === 'eyes') m.visible = !(o.lod && has.lod);
+    else if (name === 'body') { m.visible = !(o.lod && has.lod); if (m.visible) body = m; }
     bones ??= Object.fromEntries(m.skeleton.bones.map((b) => [b.name, b]));
   });
   if (!body || !bones) throw new Error('選手モデルに body がない');

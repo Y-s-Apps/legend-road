@@ -1,0 +1,30 @@
+<!doctype html><html><body style="margin:0;background:#1a2738">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// 開発用：GLB を形だけ（1色か頂点カラー）で撮る。window.load(url, {color, wire, vcol, only}) → window.shot({pos, look, fov})
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search), W = +q.get('w') || 360, H = +q.get('h') || 480;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2738);
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x3a3028, 0.9));
+const key = new THREE.DirectionalLight(0xfff1e2, 2.4); key.position.set(-3, 4.5, -5); scene.add(key);
+const rim = new THREE.DirectionalLight(0xcfe0ff, 1.2); rim.position.set(4, 3, 6); scene.add(rim);
+const grid = new THREE.GridHelper(4, 16, 0x4a6, 0x354); scene.add(grid);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.02, 50);
+let cur = null;
+window.load = async (url, o = {}) => {
+  if (cur) scene.remove(cur);
+  const g = await new GLTFLoader().loadAsync(url + '?t=' + Date.now()); cur = g.scene;
+  cur.traverse((m) => { if (!m.isMesh) return;
+    if (o.only && !o.only.includes(m.name)) { m.visible = false; return; }
+    m.geometry.computeVertexNormals();
+    const vc = !!m.geometry.attributes.color && o.vcol !== false;
+    m.material = new THREE.MeshStandardMaterial({ color: vc ? 0xffffff : (o.color ?? 0xd9a77f), vertexColors: vc, roughness: 0.65, side: THREE.DoubleSide, flatShading: !!o.flat, wireframe: false });
+    if (o.wire) { const w = new THREE.LineSegments(new THREE.WireframeGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x101010, transparent: true, opacity: 0.35 })); m.add(w); }
+  });
+  scene.add(cur);
+};
+window.shot = (v) => { cam.fov = v.fov || 30; cam.position.set(...v.pos); cam.lookAt(...v.look); cam.updateProjectionMatrix(); r.render(scene, cam); return r.domElement.toDataURL('image/jpeg', 0.92); };
+window.ready = true;
+</script></body></html>

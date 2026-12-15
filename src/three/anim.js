@@ -139,8 +139,11 @@ export class Anim {
   constructor(root, bones) {
     this.root = root; this.B = bones; this.p = new Float32Array(N); this.q = new Float32Array(N); this.g = {};
     this.phase = 0; this.t = Math.random() * 10; this.v = 0; this.vs = 0; this.acc = 0; this.turn = 0; this.yaw = root.rotation.y;
-    this.mode = 'move'; this.jw = 0; this.gw = 0; this.k = null; this.onKick = null; this.y = 0.96; this.yT = 0.96;
-    this._slide = new Vector3(); this.lock = null; this.yA = 0.96;
+    // 骨の長さは、渡された骨から読む（手作りの体と、MPFB2 から作った体で、腰の高さや脚の長さがちがう）
+    const hy = bones.hips.position.y, L0 = -bones.legL.position.y, L1 = -bones.shinL.position.y, L2 = -bones.footL.position.y;
+    this.dim = { hy, L1, L2, base: hy - L0 - L1 - L2 + L0 };   // base＝足首の高さ＋腰から股関節までの下がり
+    this.mode = 'move'; this.jw = 0; this.gw = 0; this.k = null; this.onKick = null; this.y = hy; this.yT = hy;
+    this._slide = new Vector3(); this.lock = null; this.yA = hy;
     for (const n of ['armL', 'armR', 'legL', 'legR']) bones[n].rotation.order = 'XZY';   // ひねり → 開き → 振り
     bones.hips.rotation.order = 'YXZ';
   }
@@ -276,7 +279,7 @@ export class Anim {
     const uL = wrap2(ph), uR = wrap2(ph + Math.PI), fly = wl > 0.5 && st < 0.5 && !(this.k && this.k.t > 0) && !inStance(uL, g) && !inStance(uR, g);
     if (fly) {
       const uA = uL > g.ft && uL < 1 + g.fs ? uL : uR, uf = clamp((uA - g.ft) / (1 + g.fs - g.ft), 0, 1);
-      const ths = g.thO + g.thA * Math.cos(Math.PI * g.fs) + p[I.hipsRx], ys = 0.125 + 0.42 * Math.cos(ths) + 0.415 * Math.cos(ths - 0.5 * g.knT);
+      const ths = g.thO + g.thA * Math.cos(Math.PI * g.fs) + p[I.hipsRx], ys = this.dim.base + this.dim.L1 * Math.cos(ths) + this.dim.L2 * Math.cos(ths - 0.5 * g.knT);
       y = Math.max(yp, lerp(this.yT, ys, uf) + g.air * Math.sin(Math.PI * uf));
     } else this.yT = yp;
     this.y = dt > 0 ? Math.max(yp, this.y + (y - this.y) * Math.min(1, dt * 30)) : y;
@@ -302,7 +305,7 @@ export class Anim {
   // 低いほうの足の裏が地面に着くよう、腰の高さを合わせる（side を渡すと、その足だけで決める）
   plant(only) {
     const B = this.B; let lo = 9;
-    B.hips.position.y = 0.96; B.hips.updateMatrix();
+    B.hips.position.y = this.dim.hy; B.hips.updateMatrix();
     for (const s of only ? [only] : ['L', 'R']) {
       const a = B['leg' + s], b = B['shin' + s], f = B['foot' + s];
       a.updateMatrix(); b.updateMatrix(); f.updateMatrix();
@@ -310,6 +313,6 @@ export class Anim {
       const e = M.elements;
       for (const [x, y, z] of SOLE) lo = Math.min(lo, e[1] * x + e[5] * y + e[9] * z + e[13]);
     }
-    return 0.96 - lo;
+    return this.dim.hy - lo;
   }
 }

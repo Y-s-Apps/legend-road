@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { appSize } from '../viewport.js';
 import { buildStadium } from './stadium.js';
-import { makePlayer, KITS } from './player.js';
+import { KITS } from './player.js';
+import { spawnPlayer } from './models.js';
 import { reseed, rnd, canvas2d, canvasTex } from './util.js';
 const aspect = () => { const { w, h } = appSize(); return w / h; };
 
@@ -11,8 +12,8 @@ const overlayMat = (c, o = 0.95) => new THREE.MeshBasicMaterial({ color: c, tran
 const skins = ['#d9a77f', '#e2b48e', '#c99672', '#8d5a3c', '#e8c4a0'], hairs = ['#1c1612', '#2a1d14', '#0f0f10', '#5b4326', '#c9b27a'];
 
 const styles = ['short', 'short', 'volume', 'buzz'];
-function addPlayer(scene, kit, num, x, z, extra = {}) {
-  const p = makePlayer({ ...kit, num, x, z, skin: skins[(rnd() * 5) | 0], hair: hairs[(rnd() * 5) | 0], hairStyle: styles[(rnd() * 4) | 0], boots: ['#e9e9e9', '#f5c451', '#30d5c8', '#111111'][(rnd() * 4) | 0], height: 1.72 + rnd() * 0.16, build: 0.96 + rnd() * 0.09, ...extra });
+function addPlayer(scene, kit, num, x, z, extra = {}, detail = 'far') {
+  const p = spawnPlayer({ ...kit, num, x, z, skin: skins[(rnd() * 5) | 0], hair: hairs[(rnd() * 5) | 0], hairStyle: styles[(rnd() * 4) | 0], boots: ['#e9e9e9', '#f5c451', '#30d5c8', '#111111'][(rnd() * 4) | 0], height: 1.72 + rnd() * 0.16, build: 0.96 + rnd() * 0.09, ...extra }, detail);
   scene.add(p); return p;
 }
 const face = (p, dx, dz) => { p.rotation.y = Math.atan2(-dx, -dz); };
@@ -43,7 +44,7 @@ export function titleScene(quality) {
   reseed(12345);
   const scene = new THREE.Scene();
   const st = buildStadium(scene, { quality });
-  const me = addPlayer(scene, KITS.white, 30, 0, 6, ME);
+  const me = addPlayer(scene, KITS.white, 30, 0, 6, { ...ME, res: 2048 }, 'hi');   // タイトルは大きく映るので、アップ用のモデル
   face(me, 0, -1);
   const ball = makeBall(scene); ball.position.set(0.3, 0.11, 5.45);
   st.aimLight(0, 0);
@@ -63,7 +64,7 @@ export function cameraTestScene(quality, minimap, onEvent) {
   reseed(777);
   const scene = new THREE.Scene();
   const st = buildStadium(scene, { quality });
-  const me = addPlayer(scene, KITS.white, 30, 0, 10, ME);
+  const me = addPlayer(scene, KITS.white, 30, 0, 10, ME, 'game');
   const ball = makeBall(scene), guide = footGuide(scene);
   const mates = [[-21, -8], [20, -4], [3, -16], [-9, 18], [10, 22], [-24, 26], [24, 28], [0, 34], [-6, 40], [6, 40]].map(([x, z], i) => addPlayer(scene, KITS.white, [11, 7, 9, 8, 6, 3, 2, 4, 5, 14][i], x, z));
   const opps = [[-3, -8], [-7, -28], [7, -29], [-19, -24], [19, -22], [-11, -14], [11, -12], [0, -2], [-15, 4], [15, 6]].map(([x, z], i) => addPlayer(scene, KITS.red, [6, 4, 5, 2, 3, 8, 14, 10, 7, 11][i], x, z));
