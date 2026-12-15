@@ -25,16 +25,25 @@ export function buildStadium(scene, opt = {}) {
     for (let i = 0; i < 20; i++) { g.fillStyle = i % 2 ? '#2c8440' : '#34964a'; g.fillRect(0, i * PL * S / 20, PW * S, PL * S / 20 + 1); }
     const n = q === 'low' ? 20000 : 90000;
     for (let i = 0; i < n; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,220,0.05)' : 'rgba(0,30,0,0.07)'; g.fillRect(rnd() * PW * S, rnd() * PL * S, 2, 4); }
-    g.strokeStyle = 'rgba(255,255,255,0.95)'; g.fillStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = S * 0.15;
-    const cx = PW * S / 2, cy = PL * S / 2;
-    g.strokeRect(2, 2, PW * S - 4, PL * S - 4); g.beginPath(); g.moveTo(0, cy); g.lineTo(PW * S, cy); g.stroke();
-    g.beginPath(); g.arc(cx, cy, 9.15 * S, 0, 7); g.stroke(); g.beginPath(); g.arc(cx, cy, S * 0.25, 0, 7); g.fill();
+    // ライン（競技規則の寸法。線の幅 12cm、寸法は線の外側まで。spot は直径 22cm）
+    g.strokeStyle = 'rgba(255,255,255,0.95)'; g.fillStyle = 'rgba(255,255,255,0.95)';
+    const LW = 0.12 * S, h = LW / 2; g.lineWidth = LW;
+    const cx = PW * S / 2, cy = PL * S / 2, X = (m) => cx + m * S;
+    const line = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+    const spot = (x, y) => { g.beginPath(); g.arc(x, y, 0.11 * S, 0, 7); g.fill(); };
+    g.strokeRect(h, h, PW * S - LW, PL * S - LW);                                   // タッチライン・ゴールライン
+    line([[0, cy], [PW * S, cy]]);                                                     // ハーフウェーライン
+    g.beginPath(); g.arc(cx, cy, 9.15 * S - h, 0, 7); g.stroke(); spot(cx, cy);         // センターサークル（半径 9.15m）
+    for (const [x, y, a] of [[0, 0, 0], [PW * S, 0, Math.PI / 2], [PW * S, PL * S, Math.PI], [0, PL * S, -Math.PI / 2]]) {
+      g.beginPath(); g.arc(x, y, 1 * S - h, a, a + Math.PI / 2); g.stroke();           // コーナーアーク（半径 1m）
+    }
+    const ARC = Math.asin((5.5 * S - h) / (9.15 * S - h));   // ペナルティアーク：スポット（11m）から半径 9.15m。ペナルティエリアの線（16.5m）の真ん中とちょうど交わる角度
     for (const top of [true, false]) {
-      const y0 = top ? 0 : PL * S, d = top ? 1 : -1;
-      g.strokeRect(cx - 20.16 * S, top ? 2 : PL * S - 16.5 * S, 40.32 * S, 16.5 * S - 2);
-      g.strokeRect(cx - 9.16 * S, top ? 2 : PL * S - 5.5 * S, 18.32 * S, 5.5 * S - 2);
-      g.beginPath(); g.arc(cx, y0 + d * 11 * S, S * 0.2, 0, 7); g.fill();
-      g.beginPath(); g.arc(cx, y0 + d * 11 * S, 9.15 * S, top ? 0.93 : Math.PI + 0.93, top ? Math.PI - 0.93 : -0.93); g.stroke();
+      const d = top ? 1 : -1, gy = top ? 0 : PL * S, Y = (m) => gy + d * m * S;
+      line([[X(-20.16) + h, Y(0)], [X(-20.16) + h, Y(16.5) - d * h], [X(20.16) - h, Y(16.5) - d * h], [X(20.16) - h, Y(0)]]);   // ペナルティエリア 40.32×16.5
+      line([[X(-9.16) + h, Y(0)], [X(-9.16) + h, Y(5.5) - d * h], [X(9.16) - h, Y(5.5) - d * h], [X(9.16) - h, Y(0)]]);       // ゴールエリア 18.32×5.5
+      spot(cx, Y(11));
+      g.beginPath(); g.arc(cx, Y(11), 9.15 * S - h, top ? ARC : Math.PI + ARC, top ? Math.PI - ARC : -ARC); g.stroke();
     }
     const pitch = new THREE.Mesh(new THREE.PlaneGeometry(PW, PL).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.92 }));
     pitch.position.y = 0.01; pitch.receiveShadow = true; scene.add(pitch);
@@ -59,8 +68,9 @@ export function buildStadium(scene, opt = {}) {
   // ゴール
   const goal = (z, dir) => {
     const grp = new THREE.Group(), wm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
-    for (const x of [-3.66, 3.66]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.44, 10), wm); m.position.set(x, 1.22, 0); m.castShadow = true; grp.add(m); }
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7.44, 10).rotateZ(Math.PI / 2), wm); bar.position.y = 2.44; grp.add(bar);
+    // 内寸 7.32×2.44m（ポストの内側どうし、地面からバーの下まで）。ポストとバーは太さ 12cm で、ゴールラインの上に立つ
+    for (const x of [-3.72, 3.72]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 12), wm); m.position.set(x, 1.25, 0); m.castShadow = true; grp.add(m); }
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7.56, 12).rotateZ(Math.PI / 2), wm); bar.position.y = 2.5; bar.castShadow = true; grp.add(bar);
     const c = canvas2d(128, 128), x = c.getContext('2d'); x.strokeStyle = 'rgba(255,255,255,0.75)'; x.lineWidth = 3;
     for (let i = 0; i <= 128; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 128); x.moveTo(0, i); x.lineTo(128, i); x.stroke(); }
     const net = (w, h, rx, ry, px, py, pz) => {
@@ -68,9 +78,9 @@ export function buildStadium(scene, opt = {}) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
       m.rotation.set(rx, ry, 0); m.position.set(px, py, pz); grp.add(m);
     };
-    net(7.32, 2.44, 0, 0, 0, 1.22, -2 * dir); net(7.32, 2, Math.PI / 2, 0, 0, 2.44, -1 * dir);
-    net(2, 2.44, 0, Math.PI / 2, -3.66, 1.22, -1 * dir); net(2, 2.44, 0, Math.PI / 2, 3.66, 1.22, -1 * dir);
-    grp.position.z = z; scene.add(grp);
+    net(7.44, 2.5, 0, 0, 0, 1.25, -2 * dir); net(7.44, 2, Math.PI / 2, 0, 0, 2.5, -1 * dir);
+    net(2, 2.5, 0, Math.PI / 2, -3.72, 1.25, -1 * dir); net(2, 2.5, 0, Math.PI / 2, 3.72, 1.25, -1 * dir);
+    grp.position.z = z - Math.sign(z) * 0.06; scene.add(grp);   // ゴールラインの真ん中（ピッチの端から 6cm 内側）
   };
   goal(-PL / 2, 1); goal(PL / 2, -1);
 

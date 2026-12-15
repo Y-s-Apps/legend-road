@@ -1,7 +1,9 @@
 // 動きの確認用の場面（開発用。画面からは開けない。tests/anim.py が window.__LR.lab() で使う）
 import * as THREE from 'three';
+import { appSize } from '../viewport.js';
 import { makePlayer, KITS } from './player.js';
 import { canvas2d, canvasTex } from './util.js';
+const aspect = () => { const { w, h } = appSize(); return w / h; };
 
 export function labScene() {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2738);
@@ -18,8 +20,8 @@ export function labScene() {
   // アップ用の光（顔の凹凸を見るため）：斜め上前の主光、後ろからのふちの光。ふだんは消しておく
   const key = new THREE.DirectionalLight(0xfff1e2, 0), rim = new THREE.DirectionalLight(0xcfe0ff, 0);
   key.position.set(-3, 4.5, -5); rim.position.set(4, 3, 6); scene.add(key, rim);
-  const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.2, 100);
-  let p = null, speed = 0, envTex = null;
+  const camera = new THREE.PerspectiveCamera(30, aspect(), 0.2, 100);
+  let p = null, speed = 0, envTex = null, moving = false;
   const api = {
     scene, camera,
     // 見え方の切り替え：env＝映り込み（部屋の光）、closeup＝アップ用の光
@@ -34,14 +36,15 @@ export function labScene() {
     spawn(o = {}) { if (p) scene.remove(p); p = makePlayer({ ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, ...o }); scene.add(p); api.player = p; return p; },
     // 視点：side（右から）, back, front, q（斜め後ろ）, qf（斜め前）。d＝距離、h＝注視点の高さ
     view(name = 'side', d = 6.2, h = 0.95, fov = 30) {
+      const px = p ? p.position.x : 0, pz = p ? p.position.z : 0;   // 選手のいるところを写す（move で進んだあとでも）
       camera.fov = fov;
       if (name === 'game') {   // 試合のカメラ：選手の後ろ6.5m・高さ3.4m・縦の視野角70°
-        camera.fov = 70; camera.position.set(0.35, 3.4, 6.5); camera.lookAt(0, 1.7, -26);
-        camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); return;
+        camera.fov = 70; camera.position.set(px + 0.35, 3.4, pz + 6.5); camera.lookAt(px, 1.7, pz - 26);
+        camera.aspect = aspect(); camera.updateProjectionMatrix(); return;
       }
       const a = { side: [1, 0], back: [0, 1], front: [0, -1], q: [0.55, 0.84], qf: [0.6, -0.8], qfl: [-0.6, -0.8], left: [-1, 0], qb: [-0.6, 0.8] }[name];
-      camera.position.set(a[0] * d, h + d * 0.08, a[1] * d); camera.lookAt(0, h, 0);
-      camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+      camera.position.set(px + a[0] * d, h + d * 0.08, pz + a[1] * d); camera.lookAt(px, h, pz);
+      camera.aspect = aspect(); camera.updateProjectionMatrix();
     },
     // 画像を読む（顔の画像を o.face などに渡すため）
     img(url) { return new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = url; }); },
@@ -54,7 +57,15 @@ export function labScene() {
       scene.add(p); api.player = p; return p;
     },
     speed(v) { speed = v; },
-    update(dt) { p.userData.anim.update(dt, speed); },
+    // move(true)：選手を前（−z）へ進め、カメラもついていく。蹴るときに足が地面をすべらないかを、地面の線と見比べるため
+    move(on = true) { moving = on; },
+    update(dt) {
+      const a = p.userData.anim;
+      if (!moving) { a.update(dt, speed); return; }
+      const x0 = p.position.x, z0 = p.position.z;
+      p.position.z -= speed * dt; a.update(dt, speed); p.position.sub(a.slide);
+      camera.position.x += p.position.x - x0; camera.position.z += p.position.z - z0;
+    },
   };
   api.spawn(); api.view();
   return api;

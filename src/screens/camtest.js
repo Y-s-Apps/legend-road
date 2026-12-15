@@ -10,7 +10,7 @@ export function showCameraTest({ onBack, onRestart }) {
     <canvas class="minimap" width="124" height="192" aria-label="ミニマップ"></canvas>
     <p class="fps" aria-live="off"></p>
     <div class="nameplate"><p><b>30</b> ゆうてぃー <span>OMF</span></p><div class="stam"><i></i></div></div>
-    <p class="note">試作：ドリブルからシュートまで。画面をタップすると最初から</p>
+    <p class="note"><span class="tag">試作</span>タップで最初から</p>
   </section>`);
   root.append(el);
   audio.crowdBed(0.45);

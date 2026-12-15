@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { settings } from '../settings.js';
 import { setAniso } from './util.js';
+import { appSize } from '../viewport.js';
 
 const LEVELS = { high: { dpr: 2, shadow: true }, mid: { dpr: 1.5, shadow: true }, low: { dpr: 1, shadow: false } };
 
@@ -32,7 +33,7 @@ export class Stage {
     this.resize();
   }
   resize() {
-    const w = innerWidth, h = innerHeight;
+    const { w, h } = appSize();
     this.renderer.setSize(w, h, false);
     if (this.camera) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   }

@@ -1,8 +1,10 @@
 // 3Dの場面：タイトルの背景と、ビハインドカメラの試作
 import * as THREE from 'three';
+import { appSize } from '../viewport.js';
 import { buildStadium } from './stadium.js';
 import { makePlayer, KITS } from './player.js';
 import { reseed, rnd, canvas2d, canvasTex } from './util.js';
+const aspect = () => { const { w, h } = appSize(); return w / h; };
 
 const LIME = 0xc8ff2e;
 const overlayMat = (c, o = 0.95) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false });
@@ -45,7 +47,7 @@ export function titleScene(quality) {
   face(me, 0, -1);
   const ball = makeBall(scene); ball.position.set(0.3, 0.11, 5.45);
   st.aimLight(0, 0);
-  const cam = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.3, 600);
+  const cam = new THREE.PerspectiveCamera(66, aspect(), 0.3, 600);
   const update = (dt, t) => {
     me.userData.anim.update(dt, 0);
     // 選手の右後ろ・腰の高さから、スタジアムを見上げる
@@ -67,15 +69,16 @@ export function cameraTestScene(quality, minimap, onEvent) {
   const opps = [[-3, -8], [-7, -28], [7, -29], [-19, -24], [19, -22], [-11, -14], [11, -12], [0, -2], [-15, 4], [15, 6]].map(([x, z], i) => addPlayer(scene, KITS.red, [6, 4, 5, 2, 3, 8, 14, 10, 7, 11][i], x, z));
   const gk = addPlayer(scene, KITS.keeper, 1, 0, -50.5, { height: 1.88 }); face(gk, 0, 1); gk.userData.anim.mode = 'gk';
   const myGk = addPlayer(scene, KITS.keeper2, 1, 0, 50, { height: 1.88 }); face(myGk, 0, -1);
-  const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.3, 600);
+  const cam = new THREE.PerspectiveCamera(70, aspect(), 0.3, 600);
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   const people = [...mates, ...opps];
   const base = people.map((p) => ({ x: p.position.x, z: p.position.z, v: 0 }));
   const SPEED = 6.6, LEN = 45.5, G = 9.8;
   const path = (d) => { const k = 1 - Math.min(1, Math.max(0, (d - 26) / 18)) ** 2; return { x: Math.sin(d * 0.09) * 6 * k - 2, z: 10 - d }; }; // 前へ、左右にゆれながら。最後はゴールへまっすぐ
   let dist, v, state, wait, bv, shot;   // state: run → shoot → after
+  const off = new THREE.Vector3();       // 蹴るときに軸足を地面に固定したぶん、道すじからずらす量
   const reset = () => {
-    dist = 0; v = 0; state = 'run'; wait = 0; bv = null; shot = null; camPos.set(0, 0, 0); camLook.set(0, 0, 0);
+    dist = 0; v = 0; state = 'run'; wait = 0; bv = null; shot = null; off.set(0, 0, 0); camPos.set(0, 0, 0); camLook.set(0, 0, 0);
     people.forEach((o, i) => { o.position.set(base[i].x, 0, base[i].z); base[i].v = 0; });
     const p = path(0); me.position.set(p.x, 0, p.z); face(me, 0, -1);
   };
@@ -84,21 +87,29 @@ export function cameraTestScene(quality, minimap, onEvent) {
     const A = me.userData.anim;
     // --- 自分 ---
     if (state === 'run') { v = Math.min(SPEED, v + 5.5 * dt); if (dist >= LEN) { state = 'shoot'; const hit = A.kick({ type: 'shot', foot: 'R', power: 1 }); shot = { t: 0, hit, from: ball.position.clone() }; } }
-    else if (state === 'shoot') v = Math.max(3.2, v - 9 * dt);
+    else if (state === 'shoot') v = Math.max(2.4, v - 7 * dt);
     else { v = Math.max(0, v - 8 * dt); wait += dt; if (wait > 3.4) reset(); }
     dist += v * dt;
     const p = path(dist), q = path(dist + 0.5), dx = q.x - p.x, dz = q.z - p.z, len = Math.hypot(dx, dz) || 1, fx = dx / len, fz = dz / len;
+    p.x += off.x; p.z += off.z;
     me.position.x = p.x; me.position.z = p.z; turnTo(me, yawTo(dx, dz), dt, 9);
     A.update(dt, v);
+    // 蹴っているあいだ、地面に着いた足がすべらないよう、体をその分だけ戻す（anim.js の slide）
+    if (A.slide.x || A.slide.z) { off.x -= A.slide.x; off.z -= A.slide.z; p.x -= A.slide.x; p.z -= A.slide.z; me.position.x = p.x; me.position.z = p.z; }
     // --- ボール ---
     if (state === 'run') {       // 2歩ごとに前へ押し出す
       const touch = (dist % 2.9) / 2.9, ahead = 0.6 + 0.95 * Math.sin(Math.min(1, touch * 1.4) * Math.PI / 2) - 0.3 * touch;
       ball.position.set(p.x + fx * ahead - fz * 0.12, 0.11, p.z + fz * ahead + fx * 0.12);
       ball.rotation.x -= (v * dt) / 0.11;
-    } else if (state === 'shoot') {   // 蹴り足に合う位置へ転がし、当たった瞬間に飛ばす
+    } else if (state === 'shoot') {   // 軸足を踏み込むまでは前へ転がし、踏み込んだら軸足の横（足の甲が当たる所）へ寄せて、当たった瞬間に飛ばす
       shot.t += dt;
-      const k = Math.min(1, shot.t / shot.hit), tx = p.x + fx * 0.5 - fz * 0.13, tz = p.z + fz * 0.5 + fx * 0.13;
-      ball.position.set(shot.from.x + (tx - shot.from.x) * k, 0.11, shot.from.z + (tz - shot.from.z) * k);
+      const lock = A.lock, remain = shot.hit - shot.t;
+      if (lock && lock.side === 'L') {
+        const yaw = me.rotation.y, ox = -Math.sin(yaw), oz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+        const tx = lock.x + ox * 0.18 + rx * 0.2, tz = lock.z + oz * 0.18 + rz * 0.2, k = remain > dt ? dt / remain : 1;   // 軸足の母指球から前 18cm・右 20cm（tests/kick.py で測った足の甲の位置＋ボールの半径）
+        ball.position.x += (tx - ball.position.x) * k; ball.position.z += (tz - ball.position.z) * k;
+      } else { ball.position.x += fx * v * 0.9 * dt; ball.position.z += fz * v * 0.9 * dt; }
+      ball.rotation.x -= (v * dt) / 0.11;
       if (shot.t >= shot.hit) {
         const gx = 2.9, gy = 1.75, gz = -52.9, T = Math.hypot(gx - ball.position.x, gz - ball.position.z) / 27;
         bv = new THREE.Vector3((gx - ball.position.x) / T, (gy - 0.11) / T + 0.5 * G * T, (gz - ball.position.z) / T);

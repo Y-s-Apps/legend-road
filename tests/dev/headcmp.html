@@ -1,0 +1,25 @@
+<!doctype html><html><body style="margin:0;background:#1a2738">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// 開発用：GLB を形だけ（肌色1色）で、頭のアップを同じ光で撮る。window.shoot(url, view) → dataURL
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(360, 420); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2738);
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x3a3028, 0.9));
+const key = new THREE.DirectionalLight(0xfff1e2, 2.4); key.position.set(-3, 4.5, -5); scene.add(key);
+const rim = new THREE.DirectionalLight(0xcfe0ff, 1.2); rim.position.set(4, 3, 6); scene.add(rim);
+const cam = new THREE.PerspectiveCamera(30, 360 / 420, 0.05, 50);
+const mat = new THREE.MeshStandardMaterial({ color: 0xd9a77f, roughness: 0.6, side: THREE.DoubleSide });
+let cur = null;
+window.shoot = async (url, view, only) => {
+  if (cur) scene.remove(cur);
+  const g = await new GLTFLoader().loadAsync(url); cur = g.scene;
+  cur.traverse((m) => { if (m.isMesh) { m.material = mat; m.geometry.computeVertexNormals(); if (only && !only.includes(m.name)) m.visible = false; } });
+  scene.add(cur);
+  const a = { front: [0, -1], qf: [0.6, -0.8], side: [1, 0] }[view], d = 0.75, h = 1.66;
+  cam.position.set(a[0] * d, h + d * 0.08, a[1] * d); cam.lookAt(0, h, 0);
+  r.render(scene, cam); return r.domElement.toDataURL('image/png');
+};
+window.ready = true;
+</script></body></html>

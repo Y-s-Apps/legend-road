@@ -1,6 +1,7 @@
 import '@fontsource/oswald/latin-500.css';
 import '@fontsource/oswald/latin-700.css';
 import './style.css';
+import { fitViewport } from './viewport.js';
 import { Stage } from './three/stage.js';
 import { titleScene, cameraTestScene } from './three/scenes.js';
 import { labScene } from './three/lab.js';
@@ -10,6 +11,7 @@ import { showCameraTest } from './screens/camtest.js';
 import { initPWA } from './pwa.js';
 import { h, toast } from './ui.js';
 
+fitViewport();   // 画面の高さ（iPhone のホーム画面アプリの下の黒い帯をなくす）。Stage より先に
 const stage = new Stage(document.getElementById('stage'));
 const quality = () => (stage.level === 'low' ? 'low' : 'high');
 
