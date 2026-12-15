@@ -1,17 +1,17 @@
 // LEGEND ROAD の Service Worker（版とファイル一覧は vite.config.js がビルド時に埋める）
-const VERSION = '25822bde9d';
+const VERSION = '71e1396700';
 const CACHE = 'legend-road-' + VERSION;
 const FILES = [
  "./",
- "./assets/RoomEnvironment-CNFr0U-b.js",
- "./assets/career-Bzeo_C2a.js",
- "./assets/career-C0jZC6Jz.js",
- "./assets/create-B6ZX5LPJ.js",
- "./assets/cutil-BzfdyZuk.js",
- "./assets/gltfPlayer-BV1Kso-_.js",
- "./assets/index-CucrLuB6.js",
+ "./assets/RoomEnvironment-fxgFB8KQ.js",
+ "./assets/career-CqUrcSbV.js",
+ "./assets/career-DRS4Yrsf.js",
+ "./assets/create-DGeNkLzt.js",
+ "./assets/cutil-GF_FeyeH.js",
+ "./assets/gltfPlayer-BGwXsFgr.js",
+ "./assets/index-C0DWwr60.js",
  "./assets/index-DZ09Iof8.css",
- "./assets/offers-Cg8rd5Rb.js",
+ "./assets/offers-CIjJvbLw.js",
  "./assets/oswald-latin-500-normal-B-eyT0Dw.woff2",
  "./assets/oswald-latin-500-normal-DM85Di4w.woff",
  "./assets/oswald-latin-700-normal-UmC9Ev9x.woff",
