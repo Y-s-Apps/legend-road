@@ -59,8 +59,8 @@ export function paintKit(c, o) {
   const hx0 = 0, hy0 = S / 2, hw = S / 2, hh = S / 4, fx = hx0 + hw / 2;
   const hy = (m) => hy0 + M + (hh - 2 * M) * (1 - (m - HEAD_Y[0]) / (HEAD_Y[1] - HEAD_Y[0]));
   const ax = (a) => fx + (a / (Math.PI * 2)) * (hw - 2 * M);                     // 正面からの角度 → x
+  // 地の肌は首（色見本の肌）と同じ色のまま。あごの下に影の帯を描くと、首とのさかい目が「お面のふち」に見えるので描かない（影は形と光で出す）
   g.fillStyle = o.skin; g.fillRect(hx0, hy0, hw, hh);
-  { const gr = g.createLinearGradient(0, hy(1.66), 0, hy(1.572)); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(60,20,10,0.22)'); g.fillStyle = gr; g.fillRect(hx0, hy(1.66), hw, hy(1.572) - hy(1.66)); }
   // 顔の描き込み：外で作った画像（o.headDetail＝凹凸の明暗をソフトライトで、o.face＝目・まゆ・唇、o.beard＝ひげ）があればそれを重ねる。
   // なければ簡単な目・まゆ・口を描く（遠目でも顔に見える程度）。画像は頭の区画（すき間も含む）にそのまま重なる大きさで作ってある
   const layer = (img, op) => { if (!img) return; g.save(); g.globalCompositeOperation = op; g.drawImage(img, hx0, hy0, hw, hh); g.restore(); };

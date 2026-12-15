@@ -194,7 +194,7 @@ im = Image.new('RGB', (390 * 3, 844)); [im.paste(x, (i * 390, 0)) for i, x in en
 
 # ---------- 6) zip ----------
 DIST = os.path.join(ROOT, 'dist'); os.makedirs(DIST, exist_ok=True)
-order = [('00_修正のお願い_1回目.md', 'FIX_round1.md'), ('09_指摘_首と顔.png', 'feedback/round1_neck_face.png'), ('10_ゲームでの見え方.jpg', 'feedback/round1_in_game.jpg'), ('00_GPTへの指示.md', 'PROMPT.md'), ('01_3Dモデル仕様書.md', 'SPEC.md'), ('02_uv_template.png', 'uv_template.png'), ('03_texture_example.png', 'texture_example.png'),
+order = [('00_修正のお願い_1回目.md', 'FIX_round1.md'), ('09_指摘_首と顔.png', 'feedback/round1_neck_face.png'), ('10_ゲームでの見え方.jpg', 'feedback/round1_in_game.jpg'), ('11_断面_首と頭.png', 'feedback/round1_neck_section.png'), ('00_GPTへの指示.md', 'PROMPT.md'), ('01_3Dモデル仕様書.md', 'SPEC.md'), ('02_uv_template.png', 'uv_template.png'), ('03_texture_example.png', 'texture_example.png'),
          ('04_reference_player.glb', 'reference_player.glb'), ('05_skeleton.json', 'skeleton.json'), ('06_ref_current_model.jpg', 'ref_current_model.jpg'),
          ('07_ref_game_camera.jpg', 'ref_game_camera.jpg'), ('08_check_model.py', 'check_model.py')]
 zp = os.path.join(DIST, 'legend-road_3dmodel_order_v1.1.zip')

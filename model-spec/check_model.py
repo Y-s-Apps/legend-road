@@ -128,6 +128,34 @@ def head_neck(P, T):
         return None
     def back(y0, y1):
         c = [p[2] for p in mid if y0 <= p[1] <= y1 and p[2] > 0]; return max(c) if c else None
+    # 一続きの皮膚か（v1.1 追加）：頭を底のふさがった別の殻にして首の筒を差し込むと、フィギュアの首のように見える
+    key, wid = {}, []
+    for p in P: wid.append(key.setdefault((round(p[0], 4), round(p[1], 4), round(p[2], 4)), len(key)))
+    par = list(range(len(key)))
+    def root(a):
+        while par[a] != a: par[a] = par[par[a]]; a = par[a]
+        return a
+    nb = [set() for _ in key]
+    for t in T:
+        w = [wid[k] for k in t]
+        for a, c in ((w[0], w[1]), (w[1], w[2]), (w[2], w[0])):
+            nb[a].add(c); nb[c].add(a); ra, rc = root(a), root(c)
+            if ra != rc: par[ra] = rc
+    def nearest(x, y, z):
+        return min(range(len(P)), key=lambda i: (P[i][0] - x) ** 2 + (P[i][1] - y) ** 2 + (P[i][2] - z) ** 2)
+    fi, ni = nearest(0, 1.70, -0.10), nearest(0, 1.515, -0.06)
+    rf_, rn_ = root(wid[fi]), root(wid[ni])
+    if rf_ == rn_: ok('首と頭が一続きの皮膚（えりの中から頭のてっぺんまで、つながった1つの面）')
+    else:
+        hy = [P[i][1] for i in range(len(P)) if root(wid[i]) == rf_]
+        ny = [P[i][1] for i in range(len(P)) if root(wid[i]) == rn_ and abs(P[i][0]) < 0.09 and P[i][1] > 1.45]
+        into = (max(ny) - min(hy)) if ny and hy else 0
+        ng('首と頭が別々の部品になっている（頭が底のふさがった殻で、首の筒が' + (f'その中へ {into * 100:.1f}cm 刺さっている' if into > 0 else 'その下に置かれている') +
+           '。フィギュアの首のように見える）。えりの中から頭のてっぺんまで、つながった1つの面にする（耳・鼻・髪は別でよい）')
+    pole = [k for k, (x, y, z) in enumerate(key) if 1.50 < y < 1.62 and abs(x) < 0.1 and len(nb[k]) >= 12]
+    if pole:
+        k = max(pole, key=lambda k: len(nb[k])); x, y, z = list(key)[k]
+        warn(f'あごの下・首で、1つの頂点に {len(nb[k])} 本の辺が集まっている（高さ {y:.3f}m、z={z:+.3f}。頭の底をふたでふさいだ形）。輪をつなぐ流れにする')
     n = ring(1.55, 0.11)
     if n:
         w, dz, nc = n
