@@ -106,9 +106,11 @@ scripts/model_spec/mpfb_pure.py  MPFB2 の素体に係数をそのまま当て�
 scripts/model_mpfb/       選手モデルを MPFB2 の素体（CC0）から作る：fetch_mpfb.sh（素材を取る）→ assemble.py --tex --hi（public/models/ に書く）
                           mpfb.py（素体・係数・関節・重みを読む）、pose.py（気をつけの姿勢・指・17本の骨）、build.py（足を外す・軽くする・部位に切る）、
                           assemble.py（服の殻とふちの段・スパイク・UV・陰・GLB）、head.py（目・髪・顔と生え際の画像）、meshops.py（切る・ならす・軽くする・陰）、
-                          dbg.py＋tests/dev/meshview.html（形だけを撮る）、assets/boots.npz（スパイク。GPT の1回目の形）
-public/models/            選手モデル：player.glb（試合用）、player_hi.glb（アップ用）、face_01.png、head_detail.png、scalp_*.png、hair_strands.png
+                          faces.py（顔のパターン＝MPFB の顔の係数の組）、dbg.py＋tests/dev/meshview.html（形だけを撮る）、assets/boots.npz（スパイク。GPT の1回目の形）
+public/models/            選手モデル：player.glb（試合用）、player_hi.glb（アップ用）、face_01.png、head_detail.png、scalp_full／fade／buzz.png（地肌に見える髪）、hair_strands.png・hair_strands_curly.png（毛流れ）
 src/three/models.js       モデルと画像を読みこむ。spawnPlayer(o, 'hi'|'game'|'far')。読めないときは手作りの体（makePlayer）
+src/three/looks.js        見た目の選択肢（three.js なし。画面の選択肢にもそのまま使える）：HAIR_STYLES 8・HAIR_COLORS 7・FACES 6・SKINS 6、randomLook(rnd)＝選手ごとの決まった見た目
+tests/variety.py          髪型・髪色・顔を、ゲームと同じ読みこみで並べて撮る（styles|colors|faces|face|parts|mouth|mix。--models DIR で public に置く前のモデルを見る）→ tests/out/variety_*.jpg
 tests/closeup.py          GLB の選手の顔・上半身・全身を、アップ用の光で大きく撮る
 docs/                     ビルドの出力（GitHub Pages がここを配信する。手で編集しない）
 ```
@@ -181,6 +183,27 @@ python3 tests/glb.py player.glb          # 届いた選手モデルを調べて�
 - UI（2026-12-15）：ペナルティアークが離れていた（角度 0.93 → asin(5.5/9.15)）。ピッチの寸法を競技規則どおりに。iPhone のホーム画面アプリで下に黒い帯（viewport.js）。試合画面の説明文がカードに重なり変な所で改行（1行に）。使えないボタンの透け。スコアと戻るボタン、説明文とカードの高さをそろえた。
 - 描き方（2026-12-15）：部位ごとの粗さ（kit.js の roughnessTexture。肌 0.58・髪 0.5・目 0.1・布 0.74〜0.9）を手作りモデルと GLB の両方に。GLB は法線マップ（o.normalMap。glTF の UV に合わせて縦を反転して読む）、映り込み（o.envMap）、髪の毛流れ（o.hairStrands → 色は kit の hairtex、透けは strandAlpha の alphaMap、両面）、目（o.eyes）。lab.look({env, closeup}) でアップ用の光、tests/look.py で描き方を並べて撮る。
 - 顔の画像：kit.js は o.headDetail（ソフトライト）・o.face・o.beard・o.scalp（髪型ごとの地肌の髪。白＝髪の色）を受け取って「肌 → 明暗 → 顔 → ひげ → 地肌の髪」の順に描く。なければ今の簡単な顔と決め打ちの生え際。tests/face.py で頭のアップと試合カメラを撮る。
-- 次：選手モデルの仕上げ（ゆうてぃーの感想を聞いて）→ フェーズ3（試合エンジン）。どちらも Claude Fable 5.2（high）がおすすめ（3Dの作り込み）。
+- 選手モデルの仕上げ・髪型・髪色・顔（2026-12-15、ブランチ model-polish。ゆうてぃー「粗いところは直そう」「髪型は何パターンか」「髪色と顔のパターンも数個」）：
+  - 髪型 8：short・volume（アップバング）・fade・twoblock・mash・curly（パーマ）・mohawk（ソフト）・buzz。head.py の STYLES（lift＝浮かせる厚み、slide＝たれる長さ、edge＝刈り上げ）。GLB に hair_<id>。
+  - 髪の描き方：髪だけ別の材質（色＝髪の色×毛流れの画像の明るさ、透明で切り抜き）。毛流れの画像は 1024px をそのままの細かさで使う（UV を 4 倍して 2 引く。以前は色の画像の 256px の区画に縮めていて、まだらだった）。髪色は o.hair に色を渡すだけ。
+  - 毛の流れ：地肌に沿ってすべり、髪の束のふちをこえたら真下へたれる（前髪・耳にかかる髪）。髪の殻は粗いので、弦のたるみぶんは必ず浮かせる（浮かせないと地肌がのぞいて、はげて見える）。
+  - 顔 6：a（素体）・b シャープ・c やわらか・d がっしり・e 彫りが深い・f 厚いくちびる。faces.py（MPFB の顔の係数。CC0）。body・body_lod1・eyes のモーフ face_b〜f（動く頂点だけ＝sparse）。
+    ゲームは読みこむときにモーフを形へ焼きこむ（gltfPlayer.js の faceGeometry。o.faceShape：'b' か { b: 0.5, d: 0.3 } のようにまぜる）。髪の下の頭と、えりより下は変えない（髪・服は共通のまま）。人種の係数は頭ごと動くので、髪の下の頭の平均の動きを引く。
+  - 直したところ：えり・そで・すその線が波うつ（布のならしが面に沿って頂点を動かしていた → 面に垂直な向きだけ）、そでとえりの線は もとの細かさの場で二分法（slice_mesh の refine）、
+    試合用の顔の角ばり（肌の法線は もとの細かさの素体から）、口が開いて見える（くちびるの合わせ目の法線を前へ向ける＋陰を浅く）、まゆ（やわらかい形＋毛の線。位置は直線補間で写す）、目の光、手の指（曲げを浅く）、耳（軽くするときに残す）、パンツ（おしりから まっすぐ下がる）。
+  - 大きさ：player.glb 760KB、player_hi.glb 1.55MB、docs 全体 4.2MB（前は 3.1MB）。三角形：試合用 1人 8,200、アップ用 19,800。重みは 0〜255 の整数。
+  - 確かめたこと：tests/smoke.py（ALL OK）、tests/camshots.py（タイトルと試合カメラで表示）、tests/variety.py の一覧（髪型・髪色・顔）。
+  - まだ確かめていない・残り：実機の fps（三角形と材質が増えた）、tests/kick.py・anim.py・uishots.py の回し直し（動きのコードは変えていないが、手の形と骨は作り直した）、
+    試合用の耳が角ばる、volume と short が似ている、e・f の鼻が少し長い、まゆは髪色に合わせていない（黒のまま）、ひげ、体格の作り分け、法線マップ。
+  - ゆうてぃーの感想（2026-12-15、一覧を見て。Fable 5.2 に戻ってから直す）：
+    - 短い髪ばかり → ひたいに前髪がおりる髪型（三笘薫・中村俊輔のような、眉にかかる長めの前髪）と、センターパート（真ん中で分けて左右へ流す）を足す。
+      作り方のめど：slide を前だけ長く（生え際をこえて眉の上まで）、分け目は q.x で左右へ流す向きを変え、分け目の地肌を scalp に描く。毛束が板に見えないよう、前髪は殻を多めに。
+    - 髪のまだらがまだ残る（とくに試合用。透明の切り抜きで殻どうしのすき間が見える）。
+    - 顔のパターンが少ない。顔がつぶれて見える（横に広く平たい感じ）。全体に似ている。
+      調べること：アップの撮り方（距離 0.62m・fov 28 のゆがみ）か、素体（asian-male-young）の頭の幅か。mpfb_pure.py の形と並べて測る。
+      直し方のめど：係数をもっと強く・組み合わせを増やす（目の大きさと形・鼻の高さと幅・口・あご・ほお骨・頭の縦横・年齢感）、顔を 12 くらいに、体格（やせ・がっしり・背）も作り分ける。
+- 次（2026-12-15、ゆうてぃー：Fable 5.2 の週の上限が近いので、Opus 5.5 で進められるところを先に）：
+  - Opus 5.5（high）で進められる：選手作成の画面（名前・ポジション・利き足・見た目。looks.js の選択肢と spawnPlayer のアップ表示）、キャリアのロジック（日程・他会場・評価点・成長・移籍。仕様書どおり）、セーブと書き出し。
+  - Fable 5.2（high）に戻ってから：フェーズ3（試合エンジン）、選手モデルの残り（上の「残り」）。
 - 更新の知らせ：iPhone はアプリが裏で閉じられると、次に開いたとき案内なしで新しい版になる。そのときは「新しい版になりました」を出す（pwa.js の gotVersion）。設定の「アプリの版」で版の番号と「更新を確かめる」。
 - 選手モデルでまだやっていないこと：GKのダイブ、ヘディング、スライディング、トラップ、倒れる・喜ぶ動き、顔の作り分け、長袖インナー、クラブごとのユニフォーム（フェーズ3〜4で必要になったら足す）。

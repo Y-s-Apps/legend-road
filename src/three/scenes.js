@@ -4,16 +4,14 @@ import { appSize } from '../viewport.js';
 import { buildStadium } from './stadium.js';
 import { KITS } from './player.js';
 import { spawnPlayer } from './models.js';
+import { randomLook } from './looks.js';
 import { reseed, rnd, canvas2d, canvasTex } from './util.js';
 const aspect = () => { const { w, h } = appSize(); return w / h; };
 
 const LIME = 0xc8ff2e;
 const overlayMat = (c, o = 0.95) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false });
-const skins = ['#d9a77f', '#e2b48e', '#c99672', '#8d5a3c', '#e8c4a0'], hairs = ['#1c1612', '#2a1d14', '#0f0f10', '#5b4326', '#c9b27a'];
-
-const styles = ['short', 'short', 'volume', 'buzz'];
 function addPlayer(scene, kit, num, x, z, extra = {}, detail = 'far') {
-  const p = spawnPlayer({ ...kit, num, x, z, skin: skins[(rnd() * 5) | 0], hair: hairs[(rnd() * 5) | 0], hairStyle: styles[(rnd() * 4) | 0], boots: ['#e9e9e9', '#f5c451', '#30d5c8', '#111111'][(rnd() * 4) | 0], height: 1.72 + rnd() * 0.16, build: 0.96 + rnd() * 0.09, ...extra }, detail);
+  const p = spawnPlayer({ ...kit, num, x, z, ...randomLook(rnd), boots: ['#e9e9e9', '#f5c451', '#30d5c8', '#111111'][(rnd() * 4) | 0], height: 1.72 + rnd() * 0.16, build: 0.96 + rnd() * 0.09, ...extra }, detail);
   scene.add(p); return p;
 }
 const face = (p, dx, dz) => { p.rotation.y = Math.atan2(-dx, -dz); };
@@ -38,7 +36,7 @@ function footGuide(scene) {
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 // 向きをなめらかに変える（急に向きが飛ぶと、体の傾きの計算が暴れるため）
 function turnTo(p, yaw, dt, rate = 7) { let d = yaw - p.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); p.rotation.y += d * Math.min(1, dt * rate); }
-const ME = { name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', hairStyle: 'short', boots: '#f2f2f2', height: 1.8, build: 1, res: 1024 };
+const ME = { name: 'YUTY', skin: '#d9a77f', hair: '#17130f', hairStyle: 'short', faceShape: 'a', boots: '#f2f2f2', height: 1.8, build: 1, res: 1024 };
 
 export function titleScene(quality) {
   reseed(12345);

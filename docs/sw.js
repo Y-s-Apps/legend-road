@@ -1,12 +1,12 @@
 // LEGEND ROAD の Service Worker（版とファイル一覧は vite.config.js がビルド時に埋める）
-const VERSION = 'd03a03e1a3';
+const VERSION = '2408a0cd11';
 const CACHE = 'legend-road-' + VERSION;
 const FILES = [
  "./",
- "./assets/RoomEnvironment-BPD8-eyj.js",
- "./assets/gltfPlayer-CSZDZw3p.js",
+ "./assets/RoomEnvironment-pptI4NQ5.js",
+ "./assets/gltfPlayer-C6YHP0jz.js",
+ "./assets/index-B5nAEzD_.js",
  "./assets/index-DpdGm7vc.css",
- "./assets/index-LhxPNiO3.js",
  "./assets/oswald-latin-500-normal-B-eyT0Dw.woff2",
  "./assets/oswald-latin-500-normal-DM85Di4w.woff",
  "./assets/oswald-latin-700-normal-UmC9Ev9x.woff",
@@ -27,12 +27,13 @@ const FILES = [
  "./manifest.webmanifest",
  "./models/face_01.png",
  "./models/hair_strands.png",
+ "./models/hair_strands_curly.png",
  "./models/head_detail.png",
  "./models/player.glb",
  "./models/player_hi.glb",
  "./models/scalp_buzz.png",
- "./models/scalp_short.png",
- "./models/scalp_volume.png"
+ "./models/scalp_fade.png",
+ "./models/scalp_full.png"
 ];
 
 self.addEventListener('install', (e) => {

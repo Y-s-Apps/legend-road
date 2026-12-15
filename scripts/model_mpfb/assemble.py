@@ -10,7 +10,7 @@ G = 8 / 1024
 SHIRT_Y = (0.875, 1.535); HEAD_Y = (1.572, 1.803)
 SHELL = {SHIRT: 'top', COLLAR: 'top', SLEEVE: 'top', CUFF: 'top', SHORTS: 'bot', SHORTS_TRIM: 'bot', SOCKS: 'sock', SOCK_TRIM: 'sock'}
 def pal_uv(name): i = PAL.index(name); return np.array([((i % 8) + 0.5) / 8, 0.75 + (i // 8 + 0.5) / 8])
-sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
+sm = mo.sm
 
 def shells(M, L):
     """服の殻の位置：shell 名 → 頂点ごとの位置（体の表面から外へ）"""
@@ -33,8 +33,19 @@ def shells(M, L):
             g = vs[armw[vs] < 0.5] if name == 'top' else vs
             amount = (0.35 + 0.55 * sm(1.40, 1.25, y)) if name == 'top' else np.full(len(P), 0.92)
             X[g] += tent(P, g, L['crotch'] + 0.012 if name == 'bot' else -1) * amount[g, None]
-        for _ in range(it):       # 布はくぼみに沿わない：ならして、体の内側へ入ったぶんは外へ戻す
-            X = mo.smooth(X, A, 1, 0.5); t = ((X - P) * Ns).sum(1); X += Ns * np.maximum(0, 0.7 * d[name] - t)[:, None]
+        # 布はくぼみに沿わない：ならして、体の内側へ入ったぶんは外へ戻す。ならすのは面に垂直な向きだけ（面に沿って動かすと、えり・そで・すその線が波うつ）
+        def relax(X, n, lam):
+            for _ in range(n):
+                X = X + Ns * (((mo.smooth(X, A, 1, lam) - X) * Ns).sum(1))[:, None]; t = ((X - P) * Ns).sum(1); X = X + Ns * np.maximum(0, 0.7 * d[name] - t)[:, None]
+            return X
+        X = relax(X, it, 0.5)
+        if name == 'bot':
+            # パンツは おしりのいちばん出たところから、まっすぐ下がる（おしりの下のくぼみに沿わせない）
+            back = vs[(Ns[vs, 2] > 0.25)]; xb = np.round(P[back, 0] / 0.025).astype(int)
+            for b in np.unique(xb):
+                col = back[xb == b]; col = col[np.argsort(-P[col, 1])]; zmax = -9.0
+                for i in col: zmax = max(zmax - 0.0006, X[i, 2]); X[i, 2] = zmax
+            X = relax(X, 2, 0.4)
         # すそ・そで口の線をまっすぐに保つ：布は水平にだけ動かす（肩の上だけは上へも）
         ky = sm(1.30, 1.40, y) * (1 - sm(0.3, 0.7, armw)) if name == 'top' else 0.0
         X[:, 1] = P[:, 1] + (X[:, 1] - P[:, 1]) * ky
@@ -101,15 +112,15 @@ def build_body(M, L, boots_glb, boots_target=None):
             f += round(fc - f)
             return np.array([G + (0.5 - 2 * G) * np.clip(f, 0, 1), np.clip(0.5 + G + (0.25 - 2 * G) * (HEAD_Y[1] - p[1]) / (HEAD_Y[1] - HEAD_Y[0]), 0.5 + G, 0.75 - G)])
         return pal_uv(LABELS[l])
-    V, idx = dict(pos=[], uv=[], w=[], nk=[]), {}
-    def vert(key, pos, uv, w, nk):
+    V, idx = dict(pos=[], uv=[], w=[], nk=[], sv=[]), {}
+    def vert(key, pos, uv, w, nk, sv=-1):
         k = (key, round(float(uv[0]) * 8192), round(float(uv[1]) * 8192))
-        if k not in idx: idx[k] = len(V['pos']); V['pos'].append(pos); V['uv'].append(uv); V['w'].append(w); V['nk'].append(nk)
+        if k not in idx: idx[k] = len(V['pos']); V['pos'].append(pos); V['uv'].append(uv); V['w'].append(w); V['nk'].append(nk); V['sv'].append(sv)
         return idx[k]
     tris = []
     for t in range(len(T)):
         l, sh = int(lab[t]), shell_of[t]
-        tris.append([vert((int(v), l), S[sh][v], uv_corner(S[sh][v], l, S[sh][T[t]].mean(0), int(v)), W[v], (int(v), sh)) for v in T[t]])
+        tris.append([vert((int(v), l), S[sh][v], uv_corner(S[sh][v], l, S[sh][T[t]].mean(0), int(v)), W[v], (int(v), sh), int(v) if sh == 'skin' else -1) for v in T[t]])
     # ふちの段：となりの三角形と殻がちがう辺で、外側の殻のふちから内側の殻（または肌）へ面を張る
     edge = {}
     for t in range(len(T)):
@@ -130,11 +141,18 @@ def build_body(M, L, boots_glb, boots_target=None):
         row = []
         for v in bT[t]:
             k = (int(v), bl[t])
-            if k not in bidx: bidx[k] = len(V['pos']); V['pos'].append(bP[v]); V['uv'].append(pal_uv(bl[t])); V['w'].append(bW[v]); V['nk'].append(('boot', tuple(np.round(bP[v], 4))))
+            if k not in bidx: bidx[k] = len(V['pos']); V['pos'].append(bP[v]); V['uv'].append(pal_uv(bl[t])); V['w'].append(bW[v]); V['nk'].append(('boot', tuple(np.round(bP[v], 4)))); V['sv'].append(-1)
             row.append(bidx[k])
         tris.append(row)
     out = dict(P=np.array(V['pos']), UV=np.array(V['uv']), W=np.array(V['w']), T=np.array(tris), nk=V['nk'])
     out['N'] = group_normals(out['P'], out['T'], out['nk'])
+    sv = np.array(V['sv']); ok = sv >= 0; out['N'][ok] = M['N0'][sv[ok]]          # 肌は、もとの細かさの法線
+    # 顔のパターン：肌の頂点の位置と法線の差（モーフ）。ほとんどの頂点は 0
+    out['morph'] = {}; out['sv'] = sv
+    for k, nm in enumerate(M['faces']):
+        dP = np.zeros_like(out['P']); dN = np.zeros_like(out['P']); dP[ok] = M['dF'][sv[ok], 3 * k:3 * k + 3]; dN[ok] = M['NF'][sv[ok], 3 * k:3 * k + 3] - M['N0'][sv[ok]]
+        dN[(np.linalg.norm(dP, axis=1) < 2e-5) & (np.linalg.norm(dN, axis=1) < 0.03)] = 0
+        out['morph']['face_' + nm] = (dP, dN)
     print(f'body：三角形 {len(tris)}（うち ふちの段 {nled}、スパイク {len(bT)}）、頂点 {len(out["P"])}')
     return out
 
@@ -158,16 +176,31 @@ def write_glb(path, meshes, J, generator='LEGEND ROAD scripts/model_mpfb'):
         if mm: a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
         if norm: a['normalized'] = True
         accs.append(a); return len(accs) - 1
+    def raw(arr):
+        while len(bin_) % 4: bin_.append(0)
+        b = arr.tobytes(); views.append({'buffer': 0, 'byteOffset': len(bin_), 'byteLength': len(b)}); bin_.extend(b); return len(views) - 1
     nodes = [{'name': 'player', 'children': []}]; ms = []
     for name, d in meshes:
         W = d['W']; order = np.argsort(-W, axis=1)[:, :4]; w4 = np.take_along_axis(W, order, 1); w4 = w4 / w4.sum(1, keepdims=True); order = np.where(w4 > 0, order, 0)
         at = {'POSITION': add(d['P'].astype(np.float32), 5126, 'VEC3', 34962, True), 'NORMAL': add(d['N'].astype(np.float32), 5126, 'VEC3', 34962), 'TEXCOORD_0': add(d['UV'].astype(np.float32), 5126, 'VEC2', 34962),
-              'JOINTS_0': add(order.astype(np.uint8), 5121, 'VEC4', 34962), 'WEIGHTS_0': add(w4.astype(np.float32), 5126, 'VEC4', 34962)}
+              'JOINTS_0': add(order.astype(np.uint8), 5121, 'VEC4', 34962)}
+        w8 = np.round(w4 * 255).astype(int); w8[:, 0] += 255 - w8.sum(1)          # 重みは 0〜255 の整数で（合計がちょうど 255。ファイルが小さくなる）
+        at['WEIGHTS_0'] = add(w8.astype(np.uint8), 5121, 'VEC4', 34962, norm=True)
         if d.get('C') is not None:
             c = np.clip(d['C'], 0, 1); c = np.repeat(c[:, None], 3, 1) if c.ndim == 1 else c
             at['COLOR_0'] = add((c * 255 + 0.5).astype(np.uint8).reshape(-1, 3), 5121, 'VEC3', 34962, norm=True)
         T = d['T'].ravel(); small = len(d['P']) < 65536
-        ms.append({'name': name, 'primitives': [{'attributes': at, 'indices': add(T.astype(np.uint16 if small else np.uint32), 5123 if small else 5125, 'SCALAR', 34963), 'material': 0}]})
+        prim = {'attributes': at, 'indices': add(T.astype(np.uint16 if small else np.uint32), 5123 if small else 5125, 'SCALAR', 34963), 'material': 0}; mesh = {'name': name, 'primitives': [prim]}
+        if d.get('morph'):          # モーフ：動く頂点だけを書く（sparse）
+            def sparse(arr, mm):
+                nz = np.nonzero(np.abs(arr).max(1) > 1e-7)[0]; nz = nz if len(nz) else np.array([0])
+                vi = raw(nz.astype(np.uint16 if small else np.uint32)); vv = raw(arr[nz].astype(np.float32))
+                a = {'componentType': 5126, 'count': len(arr), 'type': 'VEC3', 'sparse': {'count': len(nz), 'indices': {'bufferView': vi, 'componentType': 5123 if small else 5125}, 'values': {'bufferView': vv}}}
+                if mm: a['min'] = arr.min(0).astype(np.float32).tolist(); a['max'] = arr.max(0).astype(np.float32).tolist()
+                accs.append(a); return len(accs) - 1
+            prim['targets'] = [{'POSITION': sparse(dP, True), 'NORMAL': sparse(dN, False)} for dP, dN in d['morph'].values()]
+            mesh['weights'] = [0.0] * len(d['morph']); mesh['extras'] = {'targetNames': list(d['morph'])}
+        ms.append(mesh)
         nodes.append({'name': name, 'mesh': len(ms) - 1, 'skin': 0}); nodes[0]['children'].append(len(nodes) - 1)
     jn = []
     for b in BONES:
@@ -192,19 +225,25 @@ def bake_ao(meshes, rays=96):
         a = mo.ao(d['P'], d['T'], d['N'], allP, allT, rays=rays)
         d['C'] = np.clip(0.42 + 0.62 * a ** 0.8, 0, 1)
 
+def face_light(body, M):
+    """顔の頂点の陰は浅くする：細かいくぼみ（鼻の穴・くちびるの合わせ目）は顔の画像が受けもつ。頂点の陰は三角形が粗く、黒い穴に見える"""
+    sv = body['sv']; ok = sv >= 0; i = sv[ok]
+    lips = np.maximum(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV'][i]), 0); face = sample_mask(mask_image('mpfb_face.jpg'), M['mpfbUV'][i]) * M['W'][i, bi['head']]
+    lo = np.maximum(0.70 * np.clip(face * 2, 0, 1), 0.72 * (lips > 0.3)); C = body['C']; C[ok] = np.maximum(C[ok], lo)
+
 def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, **kw):
     import head
-    M0 = cut_feet(prepare()); L = landmarks(M0); zh = float(M0['J']['head'][2])
+    M0 = cut_feet(prepare()); L = landmarks(M0); face_variants(M0, L); zh = float(M0['J']['head'][2])
     M = regions(reduce(dict(M0), target, **kw), L)
     body = build_body(M, L, boots_glb); ey, einfo = head.eyes(M)
     if tex:
-        head.textures(M0, einfo, outdir, zh); head.strands_texture(os.path.join(outdir, 'hair_strands.png')); print('顔と髪の画像を書いた')
+        head.textures(M0, einfo, outdir, zh); head.strands_texture(os.path.join(outdir, 'hair_strands.png')); head.strands_texture(os.path.join(outdir, 'hair_strands_curly.png'), 'curly', 11); print('顔と髪の画像を書いた')
     meshes = [('body', body), ('eyes', ey)]
-    bake_ao(meshes); ey['C'][:] = np.maximum(ey['C'], 0.85)
-    for st in ('short', 'volume'):
+    bake_ao(meshes); ey['C'][:] = np.maximum(ey['C'], 0.85); face_light(body, M)
+    for st in head.STYLES:
         h = head.hair(M, st, hair_layers, hair_target); meshes.append(('hair_' + st, h)); print(f'hair_{st}：三角形 {len(h["T"])}')
     if lod:                         # 遠くの選手用の軽い体（同じ骨・同じ UV）
-        M2 = regions(reduce(dict(M0), lod, face_w=2.0, hand_w=0.1), L); b2 = build_body(M2, L, boots_glb, 220); m2 = [('body_lod1', b2)]; bake_ao(m2, 64); meshes += m2
+        M2 = regions(reduce(dict(M0), lod, face_w=2.0, hand_w=0.1), L); b2 = build_body(M2, L, boots_glb, 220); m2 = [('body_lod1', b2)]; bake_ao(m2, 64); face_light(b2, M2); meshes += m2
     out = os.path.join(outdir, name); write_glb(out, meshes, M['J'])
     tot = len(body['T']) + len(ey['T']) + max(len(d['T']) for n, d in meshes if n.startswith('hair_'))
     print(f'{name}：{os.path.getsize(out) // 1024} KB、1人ぶん {tot} 三角形（body {len(body["T"])}・目 {len(ey["T"])}）')
@@ -212,5 +251,5 @@ def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=Fal
 
 if __name__ == '__main__':
     outdir = next((a for a in sys.argv[1:] if not a.startswith('--')), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'models')); os.makedirs(outdir, exist_ok=True)
-    build_all(4000, outdir, 'player.glb', [(0.5, 0), (0.78, 1), (1.0, 2)], 200, 'game', tex='--tex' in sys.argv, lod=1250, face_w=9.0, hand_w=0.4)
-    if '--hi' in sys.argv: build_all(12000, outdir, 'player_hi.glb', [(0.42, 0), (0.6, 1), (0.74, 1), (0.88, 2), (1.0, 3)], 640, 'hi', face_w=10.0, hand_w=0.6)
+    build_all(4400, outdir, 'player.glb', [(0.5, 0), (0.78, 1), (1.0, 2)], 250, 'game', tex='--tex' in sys.argv, lod=1250, face_w=10.0, hand_w=1.2, ear_w=3.5)
+    if '--hi' in sys.argv: build_all(12000, outdir, 'player_hi.glb', [(0.42, 0), (0.6, 1), (0.74, 1), (0.88, 2), (1.0, 3)], 640, 'hi', face_w=10.0, hand_w=0.6, ear_w=5.0)

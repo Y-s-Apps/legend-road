@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { kitTexture, roughnessTexture, strandAlpha } from './kit.js';
+import { kitTexture, roughnessTexture } from './kit.js';
 import { Anim } from './anim.js';
 import { blobShadow } from './player.js';
 
@@ -21,12 +21,45 @@ function normalTexture(img) {
   return t;
 }
 
+// 髪の毛流れの画像（グレー＝髪の色に掛ける明るさ、透明＝毛のすき間）を、髪の材質の色の画像として使う。全選手で共有。
+// 髪のメッシュの UV は色の画像の「毛流れの区画」（u・v とも 0.5〜0.75）なので、その区画が画像いっぱいになるように UV を 4 倍して 2 引く
+const strandTex = new WeakMap();
+function strandTexture(img) {
+  let t = strandTex.get(img);
+  if (!t) {
+    t = new THREE.Texture(img); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(4, 4); t.offset.set(-2, -2);
+    t.anisotropy = 4; t.needsUpdate = true; strandTex.set(img, t);
+  }
+  return t;
+}
+
+// 顔のパターン：GLB のモーフ（face_b など）を、形に焼きこんだジオメトリにする（描くときにモーフの計算をしない）。同じ顔の選手は同じジオメトリを使う。
+// face：'a'（素体のまま）| 'b' … | { b: 0.5, d: 0.3 }（まぜる）
+const baked = new WeakMap();
+function faceGeometry(mesh, face) {
+  const g = mesh.geometry, mp = g.morphAttributes.position;
+  if (!mp) return g;
+  const mix = !face || face === 'a' ? {} : typeof face === 'string' ? { [face]: 1 } : face;
+  const key = Object.keys(mix).sort().map((k) => k + ':' + mix[k]).join(',');
+  let by = baked.get(g); if (!by) baked.set(g, (by = new Map()));
+  if (by.has(key)) return by.get(key);
+  const out = g.clone(), pos = out.attributes.position, nor = out.attributes.normal, dict = mesh.morphTargetDictionary || {};
+  for (const k in mix) {
+    const i = dict['face_' + k]; if (i == null) continue;
+    const dp = mp[i].array, dn = g.morphAttributes.normal?.[i]?.array, w = mix[k];
+    for (let j = 0; j < dp.length; j++) { pos.array[j] += dp[j] * w; if (dn) nor.array[j] += dn[j] * w; }
+  }
+  for (let j = 0; j < nor.count; j++) { const x = nor.getX(j), y = nor.getY(j), z = nor.getZ(j), l = Math.hypot(x, y, z) || 1; nor.setXYZ(j, x / l, y / l, z / l); }
+  out.morphAttributes = {}; out.morphTargetsRelative = false;
+  by.set(key, out); return out;
+}
+
 // gltf: loadPlayerModel の結果。o: makePlayer と同じ（ユニフォームの色、num、name、skin、hair、hairStyle、height、build、res）
-// ＋外で作った画像：face, headDetail, beard, scalp, hairStrands, eyes（kit.js）、normalMap。player_hi.glb（アップ用）も同じ関数で読む
+// ＋ faceShape（顔のパターン）、画像：face, headDetail, beard, scalp, eyes（kit.js）、hairStrands（毛流れ）、normalMap。player_hi.glb（アップ用）も同じ関数で読む
 export function playerFromGLTF(gltf, o) {
   const scene = cloneSkinned(gltf.scene);
   const root = new THREE.Group();
-  const tex = kitTexture(o, o.res || 512); tex.flipY = false;    // glTF の UV は画像の左上が原点
+  const tex = kitTexture({ ...o, hairStrands: null }, o.res || 512); tex.flipY = false;    // glTF の UV は画像の左上が原点
   // 光り方：部位ごとの粗さ（肌・髪・布）と、映り込み（o.envMap か scene.environment があるとき）。法線マップ（o.normalMap：画像）は全選手で共有できる
   const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0, roughness: o.flatLook ? 0.82 : 1, envMapIntensity: o.envIntensity ?? 0.45 });
   if (o.envMap) mat.envMap = o.envMap;
@@ -36,10 +69,13 @@ export function playerFromGLTF(gltf, o) {
     // glTF の UV は v が画像の下向き、法線マップは OpenGL 形式（緑＝画像の上）なので、縦の向きを反転して読む（--flipy の撮り比べで確認）
     mat.normalMap = normalTexture(o.normalMap); mat.normalScale.set(k, o.normalFlipY === false ? k : -k);
   }
-  const want = { short: 'hair_short', volume: 'hair_volume', curly: 'hair_curly', long: 'hair_long', mohawk: 'hair_mohawk', buzz: null }[o.hairStyle || 'short'];
-  // 髪：毛流れの画像（o.hairStrands）があれば、透けるところを切り抜き、裏からも見えるように（髪の束は板なので）
-  const hairMat = o.hairStrands ? mat.clone() : mat;
-  if (o.hairStrands) { hairMat.alphaMap = strandAlpha(o.hairStrands, { flipY: false }); hairMat.alphaTest = 0.5; hairMat.side = THREE.DoubleSide; }
+  const want = o.hairStyle === 'buzz' ? null : 'hair_' + (o.hairStyle || 'short');
+  // 髪：毛流れの画像（o.hairStrands）があれば、髪だけ別の材質にする。色＝髪の色×毛流れの明るさ、透けるところは切り抜き、裏からも見える（髪の束は板なので）
+  let hairMat = mat;
+  if (o.hairStrands) {
+    hairMat = new THREE.MeshStandardMaterial({ map: strandTexture(o.hairStrands), color: new THREE.Color(o.hair || '#1c1612').multiplyScalar(1.55), metalness: 0, roughness: 0.74, envMapIntensity: (o.envIntensity ?? 0.45) * 0.6, alphaTest: 0.5, side: THREE.DoubleSide });
+    if (o.envMap) hairMat.envMap = o.envMap;
+  }
   let bones = null, body = null;
   const has = { lod: false }; scene.traverse((m) => { if (m.isSkinnedMesh && (m.name || m.parent?.name) === 'body_lod1') has.lod = true; });   // o.lod：遠くの選手用の軽い体（あれば）
   scene.traverse((m) => {
@@ -47,6 +83,7 @@ export function playerFromGLTF(gltf, o) {
     const name = m.name || m.parent?.name || '';
     m.material = name.startsWith('hair_') ? hairMat : mat; m.castShadow = true; m.frustumCulled = false;
     if (m.geometry.attributes.color) mat.vertexColors = hairMat.vertexColors = true;      // 頂点カラーの陰（あれば）
+    if (m.geometry.morphAttributes.position) { m.geometry = faceGeometry(m, o.faceShape); m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; }
     if (name.startsWith('hair_')) m.visible = name === want;
     else if (name === 'gloves') m.visible = !!o.gk;
     else if (name === 'body_lod1') { m.visible = !!o.lod && has.lod; if (m.visible) body = m; }

@@ -4,6 +4,7 @@ import './style.css';
 import { fitViewport } from './viewport.js';
 import { Stage } from './three/stage.js';
 import { titleScene, cameraTestScene } from './three/scenes.js';
+import { randomLook } from './three/looks.js';
 import { labScene } from './three/lab.js';
 import { loadModels } from './three/models.js';
 import * as BODY from './three/body.js';
@@ -50,5 +51,7 @@ Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読�
 window.__LR = {
   stage, goTitle, goCameraTest,
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
+  // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）
+  looks(n, seed = 7) { let x = seed >>> 0; const rnd = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); return Array.from({ length: n }, () => randomLook(rnd)); },
   lab() { const s = labScene(); document.getElementById('ui').innerHTML = ''; stage.paused = true; stage.show(s.scene, s.camera, s.update); return (window.__lab = s); },
 };
