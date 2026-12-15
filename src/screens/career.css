@@ -55,6 +55,9 @@
 .vs .team { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .vs .team.r { justify-content: flex-end; }
 .vs .team p { font-size: 17px; font-weight: 900; white-space: nowrap; }
+.vs .team p.long { font-size: 14px; }
+.vs .team p.long2 { font-size: 13px; line-height: 1.25; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.vs .team.r p.long2 { text-align: right; }
 .crest { display: inline-block; flex: none; width: 40px; height: 40px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.14); }
 .vs .mid { font-family: var(--num); font-size: 20px; color: var(--muted); text-align: center; }
 .vs .mid.score { font-size: 30px; color: var(--text); }
@@ -203,9 +206,9 @@
 /* セーブの枠 */
 .slots { display: flex; flex-direction: column; gap: 8px; }
 .slot { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 12px 14px; min-height: 64px; border-radius: 14px; border: 1px solid var(--line); background: #0a101c; text-align: left; width: 100%; }
-.slot .t { font-size: 15px; font-weight: 900; }
-.slot .s { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
-.slot .n { font-family: var(--num); font-size: 13px; color: var(--muted); }
+.slot .t { margin: 0; font-size: 15px; font-weight: 900; }
+.slot .s { margin: 2px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.slot .n { margin: 0; font-family: var(--num); font-size: 13px; color: var(--muted); }
 .slot.empty .t { color: var(--sub); font-weight: 700; }
 .sheet-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 
@@ -217,3 +220,35 @@
 .cup-tie .w { font-weight: 900; }
 .cup-tie.mine { background: rgba(200,255,46,0.08); border-radius: 8px; }
 .tabs button { font-size: 12px; padding: 0 2px; }
+
+/* エディット */
+.edit-lead { font-size: 13px; line-height: 1.6; margin: 0 0 12px; word-break: keep-all; }
+.edit .tabs { margin-bottom: 4px; }
+.edit-view { padding-top: 6px; }
+.edit .set-note { line-height: 1.6; word-break: keep-all; }
+.edit-item .t { display: flex; align-items: center; gap: 8px; }
+.edit-item { min-height: 58px; padding: 10px 14px; }
+.edit-item .n { font-size: 20px; }
+.dot { width: 10px; height: 10px; border-radius: 3px; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,0.25); }
+.sel { margin: 8px 0 10px; appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%); background-position: calc(100% - 20px) 21px, calc(100% - 15px) 21px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 36px; }
+.edit-players { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.edit-row { display: grid; grid-template-columns: 34px 1fr 36px 44px 14px; align-items: center; gap: 6px; min-height: 52px; padding: 6px 12px; background: #0a101c; text-align: left; border: 0; border-bottom: 1px solid #1a2438; color: var(--text); }
+.edit-row:last-child { border-bottom: 0; }
+.edit-row .no { font-family: var(--num); font-size: 17px; color: var(--sub); text-align: center; }
+.edit-row .nm { display: flex; flex-direction: column; min-width: 0; }
+.edit-row .nm b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.edit-row .nm small { font-size: 11px; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; }
+.edit-row .ps, .edit-row .ft { font-size: 12px; color: var(--muted); text-align: center; }
+.edit-row .ft.lime { color: var(--lime); }
+.edit-row .ar { color: var(--muted); font-size: 18px; }
+.edit-form .set-label { margin-bottom: 6px; }
+.edit-form .set-note { margin-top: 12px; line-height: 1.6; word-break: keep-all; }
+.edit-form .foot .seg button { font-size: 14px; }
+.edit-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+
+/* 遊び方 */
+.howto section { padding: 12px 0; border-bottom: 1px solid #1e2a40; }
+.howto section:first-child { padding-top: 0; }
+.howto section:last-child { border-bottom: 0; }
+.howto h3 { margin: 0 0 6px; font-size: 15px; font-weight: 900; color: var(--lime); }
+.howto p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--sub); word-break: keep-all; overflow-wrap: anywhere; }

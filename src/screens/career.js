@@ -56,6 +56,7 @@ export function showCareer({ onTitle }) {
     if (['seasonEnd', 'offseason'].includes(s0.phase)) add('現役を引退する', async () => { close(); if (await ask('引退の確認', '現役を引退して、殿堂に入ります。<wbr>このセーブでは、もう試合に出られません。', '引退する', true)) { session.act(C.retire); await S.addHall(st().hall); session.save(); home(); } });
     add('セーブをファイルに書き出す', () => { const n = S.exportFile(st()); toast(`${n} を保存しました`); });
     add('設定', () => { close(); openSettings(); });
+    add('遊び方', () => { close(); import('./howto.js').then((m) => m.openHowto()); });
     add('タイトルにもどる', async () => { close(); await session.save(); session.close(); onTitle(); });
     const close = sheet('メニュー', body);
   }
@@ -94,6 +95,15 @@ export function showCareer({ onTitle }) {
       foot = h('<button class="btn primary">オフシーズンへ</button>'); foot.addEventListener('click', () => { session.act(C.offseason); home(); });
     } else {
       if (['week', 'done'].includes(s.phase)) body.push(...pendingCards(s));   // 週のはじめと終わりだけ（メンバー発表のあとに移籍しないように）
+      // はじめてのシーズンの最初の数週：遊び方の案内（閉じるか、2週たつと出さない）
+      if (!s.howtoSeen && s.me.history.length === 0 && s.wk <= 1) {
+        const card = h(`<article class="card pad"><p class="tag">はじめに</p><p style="font-size:14px;margin-top:8px;line-height:1.7;word-break:keep-all">練習で監督の信頼度を上げて、先発をつかみましょう。<wbr>成長ポイントは選手タブで能力に振ります。</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button class="btn small">閉じる</button><button class="btn small primary">遊び方を見る</button></div></article>`);
+        const [no, yes] = card.querySelectorAll('button');
+        no.addEventListener('click', () => { session.act((x) => { x.howtoSeen = true; }); home(); });
+        yes.addEventListener('click', () => { session.act((x) => { x.howtoSeen = true; }); import('./howto.js').then((m) => m.openHowto()); home(); });
+        body.push(card);
+      }
       body.push(nextCard(s), daysStrip(s));
       if (s.news.length) { body.push(h('<p class="sec">ニュース</p>')); for (const n of s.news.slice(0, 2)) body.push(h(`<div class="news"><span class="dt">${fmtDate(n.date)}</span>${esc(n.text)}</div>`)); }
       const m = s.week.cur, wd = m ? weekday(C.today({ ...s, phase: 'trained' })) : '';
@@ -169,6 +179,8 @@ export function showCareer({ onTitle }) {
     const foot = h('<button class="btn primary">タイトルにもどる</button>'); foot.addEventListener('click', async () => { await session.save(); session.close(); onTitle(); });
     frame({ title: '殿堂入り', sub: 'おつかれさまでした', body, foot, nav: false });
   }
+  // 対戦カードのクラブ名：長い名前（カップ戦の仮名クラブ・エディットした名前）は小さく、地名と呼び名のあいだで折り返す
+  const tn = (id) => { const t = club(id).short, L = [...t].length; return L <= 4 ? `<p>${esc(t)}</p>` : `<p class="${L >= 7 ? 'long2' : 'long'}">${esc(t).replace(/^([\u3005\u30F6\u30CE\u4E00-\u9FFF]+)(?=[^\u4E00-\u9FFF])/, '$1<wbr>')}</p>`; };
   const weekday = (iso) => '日月火水木金土'[new Date(...iso.split('-').map((x, i) => (i === 1 ? x - 1 : +x))).getDay()];
   // 次の試合（試合のあとはその結果）のカード
   function nextCard(s) {
@@ -178,7 +190,7 @@ export function showCareer({ onTitle }) {
     const note = r ? (r.min ? `${r.min}分出場・評価点 <b class="gold">${rating(r.rating)}</b>${r.g ? `・${r.g}ゴール` : ''}${r.a ? `・${r.a}アシスト` : ''}` : C.ROLE[r.role] === 'メンバー外' ? '出場なし' : C.ROLE[r.role]) + tieNote(r)
       : { week: me.inj > 0 ? 'けがのため欠場します。' : '練習のあと、試合の前の日にメンバー発表。', trained: 'メンバー発表を待っています。', announced: `メンバー発表：<b class="${ROLE_COLOR[m.role] || 'down'}">${C.ROLE[m.role]}</b>`, done: '' }[s.phase] || '';
     return h(`<article class="card next"><div class="top"><p class="lime" style="font-weight:700">${played ? '試合結果' : '次の試合'}・${esc(label)}</p><p class="muted">${m?.comp && m.comp !== 'j1' && s.cups[m.comp].stages[m.si].final ? '国立競技場' : home ? 'ホーム' : 'アウェイ'}・${fmtDate(date)}</p></div>
-      <div class="vs"><div class="team">${crest(hId)}<p>${esc(club(hId).short)}</p></div><p class="mid ${played ? 'score' : ''}">${played ? `${r.hg} - ${r.ag}` : 'VS'}</p><div class="team r"><p>${esc(club(aId).short)}</p>${crest(aId)}</div></div>
+      <div class="vs"><div class="team">${crest(hId)}${tn(hId)}</div><p class="mid ${played ? 'score' : ''}">${played ? `${r.hg} - ${r.ag}` : 'VS'}</p><div class="team r">${tn(aId)}${crest(aId)}</div></div>
       <p class="foot">${note}</p></article>`);
   }
   const tieNote = (r) => (!r?.tie ? '' : `<br>${r.tie.et ? '延長' : ''}${r.tie.pk ? `PK ${r.tie.pk[r.home ? 0 : 1] ?? ''}` : ''}${r.tie.et || r.tie.pk ? 'の末、' : ''}<b class="${r.tie.won ? 'lime' : 'down'}">${r.tie.won ? (r.tie.final ? '優勝！' : '勝ち抜け') : '敗退'}</b>`);
@@ -246,7 +258,7 @@ export function showCareer({ onTitle }) {
     ev.sort((a, b) => a.m - b.m || (a.end ? 1 : 0) - (b.end ? 1 : 0) || (a.goal ? 1 : 0) - (b.goal ? 1 : 0));
     const feed = h('<div class="feed" aria-live="polite"></div>');
     const head = h(`<article class="card next"><div class="top"><p class="lime" style="font-weight:700">${esc(r.label)}</p><p class="tag dim">簡易試合・仮</p></div>
-      <div class="vs"><div class="team">${crest(r.hid)}<p>${esc(club(r.hid).short)}</p></div><p class="mid score" id="sc">0 - 0</p><div class="team r"><p>${esc(club(r.aid).short)}</p>${crest(r.aid)}</div></div><p class="clock" id="clk">0'</p></article>`);
+      <div class="vs"><div class="team">${crest(r.hid)}${tn(r.hid)}</div><p class="mid score" id="sc">0 - 0</p><div class="team r">${tn(r.aid)}${crest(r.aid)}</div></div><p class="clock" id="clk">0'</p></article>`);
     const foot = h('<button class="btn">とばす</button>');
     const el = frame({ title: '試合', sub: `${fmtDate(r.date)}・${r.role === 'out' ? 'スタンドで観戦' : C.ROLE[r.role]}`, nav: false, foot, body: [head, feed] });
     $('.cv-head .icon-btn', el).remove();
@@ -271,7 +283,7 @@ export function showCareer({ onTitle }) {
     const s = st(), my = r.home ? [r.hg, r.ag] : [r.ag, r.hg];
     const res = r.tie ? (r.tie.won ? (r.tie.final ? '優勝' : '勝ち抜け') : '敗退') : my[0] > my[1] ? '勝ち' : my[0] < my[1] ? '負け' : '引き分け';
     const body = [h(`<article class="card next"><div class="top"><p class="lime" style="font-weight:700">${esc(r.label)}・${res}</p><p class="muted">${r.home ? 'ホーム' : 'アウェイ'}</p></div>
-      <div class="vs"><div class="team">${crest(r.hid)}<p>${esc(club(r.hid).short)}</p></div><p class="mid score">${r.hg} - ${r.ag}</p><div class="team r"><p>${esc(club(r.aid).short)}</p>${crest(r.aid)}</div></div>${r.tie ? `<p class="foot">${tieNote(r).replace('<br>', '')}</p>` : ''}</article>`)];
+      <div class="vs"><div class="team">${crest(r.hid)}${tn(r.hid)}</div><p class="mid score">${r.hg} - ${r.ag}</p><div class="team r">${tn(r.aid)}${crest(r.aid)}</div></div>${r.tie ? `<p class="foot">${tieNote(r).replace('<br>', '')}</p>` : ''}</article>`)];
     if (r.min > 0) {
       body.push(h(`<article class="card res-big"><div><p class="rl">評価点</p><p class="rt">${rating(r.rating)}</p></div><div><p style="font-size:15px;font-weight:900">${r.rating == null ? '出場が短いので評価なし' : r.rating >= 7.5 ? 'すばらしい出来' : r.rating >= 6.5 ? '良い出来' : r.rating >= 5.8 ? 'まずまず' : '悔しい出来'}</p><p class="muted" style="font-size:12px;margin-top:4px">${C.ROLE[r.role]}・${r.min}分出場</p></div></article>`));
     } else body.push(h(`<article class="card pad"><p style="font-weight:900">${r.role === 'bench' ? 'ベンチから見守った（出場なし）' : r.role === 'inj' ? 'けがで欠場した' : r.role === 'susp' ? '出場停止で欠場した' : 'スタンドから見守った'}</p></article>`));
