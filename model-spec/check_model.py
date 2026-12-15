@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# LEGEND ROAD 選手モデルの検査：python3 check_model.py player.glb
+# LEGEND ROAD 選手モデルの検査（v1.1）：python3 check_model.py player.glb [head_detail.png face_01.png ...]
 # 標準ライブラリだけで動く（numpy などは不要）。仕様（骨・向き・大きさ・UV の割り付け・ポリゴン数）に合っているかを調べ、
 # 「NG」が1つもなければ合格。「注意」は直したほうがよいが、ゲームには入る。
 # 同じフォルダに skeleton.json（05_skeleton.json でも可）があればその数値を使う。なければ下の既定値を使う。
@@ -15,7 +15,7 @@ BONES = [  # 名前, 親, 立った姿勢での位置（m）。正面は -Z、�
 ]
 PALETTE = ['skin', 'hair', 'shorts', 'socks', 'boots', 'sleeve', 'cuff', 'upperArm', 'forearm', 'hand', 'shortsTrim', 'sockTrim', 'ear', 'bootSole', 'bootAccent', 'spare']
 SHIRT_Y = (0.875, 1.535); HEAD_Y = (1.572, 1.803)
-BUDGET = {'body': 5000, 'hair': 900, 'gloves': 600, 'body_lod1': 1800, 'total': 6000}
+BUDGET = {'body': 5800, 'hair': 900, 'gloves': 600, 'body_lod1': 1800, 'total': 6600}   # v1.1
 REQUIRED = ['body', 'hair_short', 'hair_volume']; OPTIONAL = ['hair_curly', 'hair_long', 'hair_mohawk', 'gloves', 'body_lod1']
 CLIPS = ['gk_dive_low_L', 'gk_dive_low_R', 'gk_dive_high_L', 'gk_dive_high_R', 'gk_catch_chest', 'gk_punch', 'header_jump', 'slide_tackle',
          'fall_forward', 'get_up', 'trap_chest', 'throw_in', 'celebrate_run', 'celebrate_fist', 'celebrate_knee_slide', 'disappointed']
@@ -102,6 +102,100 @@ def inside_cell(u, v, name):
     return x0 + MARGIN <= u <= x0 + 1 / 8 - MARGIN and y0 + MARGIN <= v <= y0 + 1 / 8 - MARGIN
 
 def circ(d): d = abs(d) % 1; return min(d, 1 - d)
+
+def head_neck(P, T):
+    # 頭と首の目安（v1.1）。形の好みもあるので「注意」だけ出す。断面は三角形を平面で切って求める
+    def cut(axis, val, keep):
+        pts = []
+        for t in T:
+            q = [P[k] for k in t]
+            for a, c in ((q[0], q[1]), (q[1], q[2]), (q[2], q[0])):
+                if (a[axis] - val) * (c[axis] - val) < 0:
+                    s = (val - a[axis]) / (c[axis] - a[axis]); p = tuple(a[i] + (c[i] - a[i]) * s for i in range(3))
+                    if keep(p): pts.append(p)
+        return pts
+    def ring(y, xmax):
+        pts = cut(1, y, lambda p: abs(p[0]) <= xmax)
+        if not pts: return None
+        xs, zs = [p[0] for p in pts], [p[2] for p in pts]
+        return max(xs) - min(xs), max(zs) - min(zs), (max(zs) + min(zs)) / 2
+    mid = cut(0, 0.0007, lambda p: 1.45 < p[1] < 1.82)         # 真ん中で縦に切った横顔（真ん中ちょうどの頂点を避けて少しずらす）
+    fr = [(p[1], p[2]) for p in mid if p[2] < -0.02]
+    def front(y):   # その高さの顔のいちばん前（あごの下やのどは後ろなので、いちばん前を取れば顔になる）
+        for band in (0.006, 0.012):
+            c = [z for yy, z in fr if abs(yy - y) <= band]
+            if c: return min(c)
+        return None
+    def back(y0, y1):
+        c = [p[2] for p in mid if y0 <= p[1] <= y1 and p[2] > 0]; return max(c) if c else None
+    # 一続きの皮膚か（v1.1 追加）：頭を底のふさがった別の殻にして首の筒を差し込むと、フィギュアの首のように見える
+    key, wid = {}, []
+    for p in P: wid.append(key.setdefault((round(p[0], 4), round(p[1], 4), round(p[2], 4)), len(key)))
+    par = list(range(len(key)))
+    def root(a):
+        while par[a] != a: par[a] = par[par[a]]; a = par[a]
+        return a
+    nb = [set() for _ in key]
+    for t in T:
+        w = [wid[k] for k in t]
+        for a, c in ((w[0], w[1]), (w[1], w[2]), (w[2], w[0])):
+            nb[a].add(c); nb[c].add(a); ra, rc = root(a), root(c)
+            if ra != rc: par[ra] = rc
+    def nearest(x, y, z):
+        return min(range(len(P)), key=lambda i: (P[i][0] - x) ** 2 + (P[i][1] - y) ** 2 + (P[i][2] - z) ** 2)
+    fi, ni = nearest(0, 1.70, -0.10), nearest(0, 1.515, -0.06)
+    rf_, rn_ = root(wid[fi]), root(wid[ni])
+    if rf_ == rn_: ok('首と頭が一続きの皮膚（えりの中から頭のてっぺんまで、つながった1つの面）')
+    else:
+        hy = [P[i][1] for i in range(len(P)) if root(wid[i]) == rf_]
+        ny = [P[i][1] for i in range(len(P)) if root(wid[i]) == rn_ and abs(P[i][0]) < 0.09 and P[i][1] > 1.45]
+        into = (max(ny) - min(hy)) if ny and hy else 0
+        ng('首と頭が別々の部品になっている（頭が底のふさがった殻で、首の筒が' + (f'その中へ {into * 100:.1f}cm 刺さっている' if into > 0 else 'その下に置かれている') +
+           '。フィギュアの首のように見える）。えりの中から頭のてっぺんまで、つながった1つの面にする（耳・鼻・髪は別でよい）')
+    pole = [k for k, (x, y, z) in enumerate(key) if 1.50 < y < 1.62 and abs(x) < 0.1 and len(nb[k]) >= 12]
+    if pole:
+        k = max(pole, key=lambda k: len(nb[k])); x, y, z = list(key)[k]
+        warn(f'あごの下・首で、1つの頂点に {len(nb[k])} 本の辺が集まっている（高さ {y:.3f}m、z={z:+.3f}。頭の底をふたでふさいだ形）。輪をつなぐ流れにする')
+    n = ring(1.55, 0.11)
+    if n:
+        w, dz, nc = n
+        (ok if 0.11 <= w <= 0.145 and 0.108 <= dz <= 0.135 else warn)(f'首の太さ（高さ 1.55m）幅 {w:.3f}・前後 {dz:.3f} m（目安：幅 0.115〜0.13、前後 0.11〜0.125）')
+        h = ring(1.70, 0.09)
+        if h: (ok if abs(h[2] - nc) <= 0.03 else warn)(f'頭が首の上に乗っている（高さ 1.70m の頭の前後の中心 {h[2]:+.3f}、首の中心 {nc:+.3f}。差は 3cm まで）')
+    nape, skull = back(1.585, 1.615), back(1.65, 1.75)
+    if nape and skull:
+        (ok if skull - nape <= 0.04 else warn)(f'うなじ（高さ 1.60m の首の後ろ z={nape:+.3f}）と後頭部（z={skull:+.3f}）の差 {(skull - nape) * 100:.1f}cm（4cm まで。大きいと頭が首から突き出て見える）')
+    for y, lab, lo, hi in ((1.715, '眉の骨', -0.102, -0.092), (1.66, '鼻先', -0.120, -0.106), (1.628, 'くちびる', -0.099, -0.089), (1.585, 'あご先', -0.095, -0.083)):
+        z = front(y)
+        if z is not None: (ok if lo <= z <= hi else warn)(f'横顔：{lab}（高さ {y}m）z={z:+.3f}（目安 {lo:+.3f}〜{hi:+.3f}。小さいほど前に出ている）')
+    zn, zb, zr = front(1.698), front(1.718), front(1.678)
+    if zn is not None and zb is not None and zr is not None:
+        d = zn - min(zb, zr)
+        (ok if d >= 0.004 else warn)(f'横顔：鼻のつけ根のくぼみ {d * 1000:.0f}mm（眉の骨と鼻すじより奥へ 4mm 以上。ないと横顔が平らに見える）')
+    nose, eye, brow = [p for p in P if 1.65 <= p[1] <= 1.67 and abs(p[0]) <= 0.008], [p for p in P if 1.695 <= p[1] <= 1.705 and 0.022 <= abs(p[0]) <= 0.042], [p for p in P if 1.71 <= p[1] <= 1.72 and abs(p[0]) <= 0.03]
+    if nose and eye:
+        d = min(p[2] for p in eye) - min(p[2] for p in nose)
+        (ok if d >= 0.02 else warn)(f'鼻の高さ（目の位置より {d * 100:.1f}cm 前。目安 2.5〜3cm）')
+    if brow and eye:
+        d = min(p[2] for p in eye) - min(p[2] for p in brow)
+        (ok if d >= 0.004 else warn)(f'目のくぼみ（眉の骨が目より {d * 1000:.0f}mm 前。目安 6〜8mm）')
+
+def png_info(path):
+    b = open(path, 'rb').read(33)
+    if b[:8] != b'\x89PNG\r\n\x1a\n': return None
+    w, h, depth, ctype = struct.unpack('>IIBB', b[16:26]); return w, h, depth, ctype
+
+def check_png(path):
+    name = os.path.basename(path); info = png_info(path)
+    if not info: ng(f'{name}：PNG ではない'); return
+    w, h, depth, ctype = info; kind = {0: 'グレー', 2: 'RGB', 4: 'グレー＋透明', 6: 'RGBA'}.get(ctype, f'type{ctype}')
+    want = (2048, 2048) if 'normal' in name else (1024, 512)   # face・beard・head_detail・scalp は頭の区画の 2 倍
+    (ok if (w, h) == want else ng)(f'{name}：大きさ {w}×{h}（{want[0]}×{want[1]}）')
+    if 'head_detail' in name: (ok if ctype in (0, 4) else warn)(f'{name}：{kind}（グレーで。128 が「変えない」）')
+    elif 'scalp' in name: (ok if ctype in (0, 4, 6) else warn)(f'{name}：{kind}（グレーか透明つきで。白＝髪の色を塗る）')
+    elif 'normal' in name: (ok if ctype in (2, 6) else ng)(f'{name}：{kind}（RGB で）')
+    else: (ok if ctype in (4, 6) else ng)(f'{name}：{kind}（透明つきの RGBA で。肌は描かず背景は透明）')
+    if depth != 8: warn(f'{name}：{depth}bit（8bit に）')
 
 def check(path):
     try:
@@ -212,6 +306,10 @@ def check(path):
             face = [p for p, d in zip(P, dom) if d == head_j and 1.64 < p[1] < 1.69]
             if face:
                 zf = min(p[2] for p in face); (ok if zf < -0.085 else ng)(f'{name}：顔が -Z を向いている（鼻先 z={zf:.3f}）')
+            if name == 'body': head_neck(P, T)
+        has_col = any('COLOR_0' in pr['attributes'] for pr in prims)
+        if name in ('body', 'body_lod1') or name.startswith('hair_'):
+            (ok if has_col else warn)(f'{name}：頂点カラーの陰（COLOR_0）' + ('あり' if has_col else 'がない（v1.1 で必須。見本モデルには入っていない）'))
         if name.startswith('hair_'):
             nh = sum(1 for j, w in JW if max(w) < 0.99 or j[max(range(4), key=lambda k: w[k])] != head_j)
             (ok if nh == 0 else ng)(f'{name}：すべて head の骨に 100%（違う頂点 {nh} 個）')
@@ -286,12 +384,14 @@ def check(path):
         (ng(f'動き「{nm}」：' + '、'.join(sorted(set(bad)))) if bad else ok(f'動き「{nm}」{dur:.2f} 秒'))
 
 if __name__ == '__main__':
-    if len(sys.argv) < 2: print(__doc__ or '使い方：python3 check_model.py player.glb'); sys.exit(2)
+    if len(sys.argv) < 2: print('使い方：python3 check_model.py player.glb [head_detail.png face_01.png ...]'); sys.exit(2)
+    bad = False
     for path in sys.argv[1:]:
         res = {'NG': [], '注意': [], 'OK': []}; globals()['res'] = res
-        check(path)
+        (check_png if path.lower().endswith('.png') else check)(path)
         print(f'==== {os.path.basename(path)}')
         for k in ('NG', '注意', 'OK'):
             for m in res[k]: print(f'{k:<3} {m}')
         print('結果：' + ('合格' if not res['NG'] else f'不合格（NG {len(res["NG"])} 件）') + (f'、注意 {len(res["注意"])} 件' if res['注意'] else ''))
-    sys.exit(1 if res['NG'] else 0)
+        bad = bad or bool(res['NG'])
+    sys.exit(1 if bad else 0)

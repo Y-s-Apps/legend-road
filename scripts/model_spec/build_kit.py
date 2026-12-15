@@ -52,7 +52,7 @@ spec = {
         'mapping': {'shirt_v': [0, 0.5 - 8 / 1024], 'head_v': [0.5 + 8 / 1024, 0.75 - 8 / 1024], 'head_u': [8 / 1024, 0.5 - 8 / 1024]},
         'palette': {'x': 0, 'y': 0.75, 'w': 1, 'h': 0.25, 'cells': cells, 'margin_px_at_1024': 8},
     },
-    'budget_tris': {'body': 5000, 'hair_each': 900, 'gloves': 600, 'total_per_variant': 6000},
+    'budget_tris': {'body': 5800, 'hair_each': 900, 'gloves': 600, 'total_per_variant': 6600},   # v1.1
     'objects': {'required': ['body', 'hair_short', 'hair_volume'], 'optional': ['hair_curly', 'hair_long', 'hair_mohawk', 'gloves', 'body_lod1']},
     'max_influences': 4, 'file_size_max_mb': 2.0,
 }
@@ -194,10 +194,10 @@ im = Image.new('RGB', (390 * 3, 844)); [im.paste(x, (i * 390, 0)) for i, x in en
 
 # ---------- 6) zip ----------
 DIST = os.path.join(ROOT, 'dist'); os.makedirs(DIST, exist_ok=True)
-order = [('00_GPTへの指示.md', 'PROMPT.md'), ('01_3Dモデル仕様書.md', 'SPEC.md'), ('02_uv_template.png', 'uv_template.png'), ('03_texture_example.png', 'texture_example.png'),
+order = [('00_修正のお願い_1回目.md', 'FIX_round1.md'), ('09_指摘_首と顔.png', 'feedback/round1_neck_face.png'), ('10_ゲームでの見え方.jpg', 'feedback/round1_in_game.jpg'), ('11_断面_首と頭.png', 'feedback/round1_neck_section.png'), ('00_GPTへの指示.md', 'PROMPT.md'), ('01_3Dモデル仕様書.md', 'SPEC.md'), ('02_uv_template.png', 'uv_template.png'), ('03_texture_example.png', 'texture_example.png'),
          ('04_reference_player.glb', 'reference_player.glb'), ('05_skeleton.json', 'skeleton.json'), ('06_ref_current_model.jpg', 'ref_current_model.jpg'),
          ('07_ref_game_camera.jpg', 'ref_game_camera.jpg'), ('08_check_model.py', 'check_model.py')]
-zp = os.path.join(DIST, 'legend-road_3dmodel_order.zip')
+zp = os.path.join(DIST, 'legend-road_3dmodel_order_v1.1.zip')
 with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED) as z:
     for arc, src in order:
         f = os.path.join(OUT, src)

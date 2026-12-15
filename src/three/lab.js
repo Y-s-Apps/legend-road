@@ -21,11 +21,18 @@ export function labScene() {
     scene, camera,
     spawn(o = {}) { if (p) scene.remove(p); p = makePlayer({ ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, ...o }); scene.add(p); api.player = p; return p; },
     // 視点：side（右から）, back, front, q（斜め後ろ）, qf（斜め前）。d＝距離、h＝注視点の高さ
-    view(name = 'side', d = 6.2, h = 0.95) {
-      const a = { side: [1, 0], back: [0, 1], front: [0, -1], q: [0.55, 0.84], qf: [0.6, -0.8], left: [-1, 0] }[name];
+    view(name = 'side', d = 6.2, h = 0.95, fov = 30) {
+      camera.fov = fov;
+      if (name === 'game') {   // 試合のカメラ：選手の後ろ6.5m・高さ3.4m・縦の視野角70°
+        camera.fov = 70; camera.position.set(0.35, 3.4, 6.5); camera.lookAt(0, 1.7, -26);
+        camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); return;
+      }
+      const a = { side: [1, 0], back: [0, 1], front: [0, -1], q: [0.55, 0.84], qf: [0.6, -0.8], qfl: [-0.6, -0.8], left: [-1, 0], qb: [-0.6, 0.8] }[name];
       camera.position.set(a[0] * d, h + d * 0.08, a[1] * d); camera.lookAt(0, h, 0);
       camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     },
+    // 画像を読む（顔の画像を o.face などに渡すため）
+    img(url) { return new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = url; }); },
     // 外部で作った GLB を読んで出す（src は URL か ArrayBuffer）
     async spawnGLB(src, o = {}) {
       const { loadPlayerModel, playerFromGLTF } = await import('./gltfPlayer.js');
