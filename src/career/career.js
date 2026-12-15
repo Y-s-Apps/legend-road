@@ -41,7 +41,7 @@ const emptyStats = () => ({ apps: 0, starts: 0, min: 0, g: 0, a: 0, rsum: 0, rn:
 // 中位〜下位は、自分のポジションが手薄なクラブほど声をかけてくる（同じ枠を争う選手のうち、自分より上の人数が少ないほど）
 export function makeOffers(r, me) {
   const by = [...D.clubs].sort((a, b) => b.strength - a.strength);
-  const need = (c) => { const { rank, slots } = depth(c.id, { ...me, club: c.id, trust: 30, cond: 3 }, null); return Math.exp(-Math.max(0, rank - slots) / 2.5); };
+  const need = (c) => { const { rank, slots } = depth(c.id, { ...me, club: c.id, trust: 30, cond: 3 }, null); return Math.exp(-Math.max(0, rank - slots) / 2.5); };   // 手薄なクラブほど
   const rest = [], pool = by.slice(7);
   while (rest.length < 2) { const c = pickWeighted(r, pool.filter((x) => !rest.includes(x)), need); rest.push(c); }
   const top = shuffle(r, by.slice(0, 6))[0];
@@ -55,8 +55,8 @@ function offerFor(r, clubId, me) {
 }
 // 出場の見込み：今の力で、同じポジションの何番手か
 export function outlook(clubId, me) {
-  const { rank, slots } = depth(clubId, me, null);
-  return rank < slots ? 'start' : rank < slots + benchSlots(slots) ? 'bench' : rank < slots + benchSlots(slots) + 2 ? 'squad' : 'hard';
+  const { rank, slots, bench } = depth(clubId, me, null);
+  return rank < slots ? 'start' : rank < slots + bench ? 'bench' : rank < slots + bench + 2 ? 'squad' : 'hard';
 }
 export const OUTLOOK = { start: '先発を争える', bench: 'ベンチ入りを狙える', squad: 'まずはメンバー入りから', hard: '出場はかなり難しい' };
 
@@ -69,29 +69,42 @@ const SLOTS = {
   '3-4-2-1': { GK: 1, CB: 3, SB: 2, CM: 2, AM: 2, WG: 0, CF: 1 },
 };
 const GROUP = { GK: 'GK', CB: 'CB', SB: 'SB', DMF: 'CM', CMF: 'CM', OMF: 'AM', SS: 'AM', WG: 'WG', CF: 'CF' };
-const FALLBACK = { WG: ['WG', 'AM', 'SB'], OMF: ['AM', 'CM'], SS: ['AM', 'CF'], CF: ['CF', 'AM'] };
-const benchSlots = (slots) => (slots >= 2 ? 2 : 1);
-// 自分のポジションの枠（布陣にその枠がなければ近い枠）と、その枠を争う選手
-function groupFor(clubId, pos) {
+// 自分が入れる枠：本来の枠と、近い枠（差し引きつき）。布陣にない枠はとばす
+// 中盤の真ん中は1クラブ平均 8.4 人と層が厚い（ほかは 3〜7 人）ので、守備的MF はセンターバック、セントラルMF は2列目にも入れる。
+// 守備的MF は中盤の真ん中の「守りの1枠」に向いているので、そこでは +1.5
+const ALT = {
+  GK: [['GK', 0]], CB: [['CB', 0]], SB: [['SB', 0], ['WG', -3]],
+  DMF: [['CM', 1.5], ['CB', -1.5]], CMF: [['CM', 0], ['AM', -2]], OMF: [['AM', 0], ['CM', -2], ['WG', -2]],
+  WG: [['WG', 0], ['AM', -1], ['SB', -3]], SS: [['AM', 0], ['CF', -1]], CF: [['CF', 0], ['AM', -2]],
+};
+// ベンチの枠（J1 のベンチは9人）：人数の多い中盤の真ん中は3人
+const benchSlots = (slots, g) => (g === 'CM' ? 3 : slots >= 2 ? 2 : 1);
+function groupsFor(clubId, pos) {
   const sl = SLOTS[club(clubId).formation] || SLOTS['4-4-2'];
-  const g = (FALLBACK[pos] || [GROUP[pos]]).find((x) => sl[x] > 0) || GROUP[pos];
-  return { g, slots: sl[g] || 1 };
+  const out = ALT[pos].filter(([g]) => sl[g] > 0).map(([g, pen]) => ({ g, pen, slots: sl[g] }));
+  return out.length ? out : [{ g: GROUP[pos], pen: 0, slots: 1 }];
 }
 // 序列：総合力＋信頼度＋コンディション（＋週ごとの少しのゆらぎ）。ほかの選手の信頼度は出場時間の割合から（いちばん出ている選手で 80）
 const score = (ovr, trust, cond) => ovr + 0.3 * (trust - 50) + (cond - 3) * 1.5;
+// 入れる枠のうち、いちばん出番に近いもの（先発 → ベンチ → 何番手か）を返す
 function depth(clubId, me, r) {
-  const { g, slots } = groupFor(clubId, me.pos);
-  const jit = () => (r ? normal(r) * 1.2 : 0);
-  const peers = roster(clubId).filter((p) => GROUP[p.pos_detail] === g).map((p) => score(p.ovr, 35 + 45 * p.share, 3) + jit());
-  const mine = score(me.ovr, me.trust, me.cond) + jit();
-  return { rank: peers.filter((x) => x > mine).length, slots, g };
+  const jit = () => (r ? normal(r) * 1.2 : 0), base = score(me.ovr, me.trust, me.cond);
+  let best = null;
+  for (const { g, pen, slots } of groupsFor(clubId, me.pos)) {
+    const peers = roster(clubId).filter((p) => GROUP[p.pos_detail] === g).map((p) => score(p.ovr, 35 + 45 * p.share, 3) + jit());
+    const mine = base + pen + jit(), rank = peers.filter((x) => x > mine).length, bench = benchSlots(slots, g);
+    const key = rank < slots ? 0 : rank < slots + bench ? 1 : 2;   // 先発 → ベンチ → それ以外
+    const v = { rank, slots, bench, g, key };
+    if (!best || key < best.key || (key === best.key && rank - slots < best.rank - best.slots)) best = v;
+  }
+  return best;
 }
 export function announce(s) {
   if (s.phase !== 'trained') return s.week.role;
   withRng(s, (r) => {
-    const { rank, slots } = depth(s.me.club, s.me, r);
-    s.week.role = rank < slots ? 'start' : rank < slots + benchSlots(slots) ? 'bench' : 'out';
-    s.week.rank = rank + 1; s.week.slots = slots;
+    const { rank, slots, bench, g } = depth(s.me.club, s.me, r);
+    s.week.role = rank < slots ? 'start' : rank < slots + bench ? 'bench' : 'out';
+    s.week.rank = rank + 1; s.week.slots = slots; s.week.group = g;
   });
   s.phase = 'announced';
   if (s.week.role === 'start' && !s.me.career.starts) news(s, 'はじめての先発に選ばれました');
