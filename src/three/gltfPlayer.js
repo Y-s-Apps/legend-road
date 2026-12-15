@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { kitTexture } from './kit.js';
+import { kitTexture, roughnessTexture, strandAlpha } from './kit.js';
 import { Anim } from './anim.js';
 import { blobShadow } from './player.js';
 
@@ -13,19 +13,39 @@ export async function loadPlayerModel(src) {
   return src instanceof ArrayBuffer ? loader.parseAsync(src, '') : loader.loadAsync(src);
 }
 
+const normals = new WeakMap();
+function normalTexture(img) {
+  if (img.isTexture) return img;
+  let t = normals.get(img);
+  if (!t) { t = new THREE.Texture(img); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; normals.set(img, t); }
+  return t;
+}
+
 // gltf: loadPlayerModel の結果。o: makePlayer と同じ（ユニフォームの色、num、name、skin、hair、hairStyle、height、build、res）
+// ＋外で作った画像：face, headDetail, beard, scalp, hairStrands, eyes（kit.js）、normalMap。player_hi.glb（アップ用）も同じ関数で読む
 export function playerFromGLTF(gltf, o) {
   const scene = cloneSkinned(gltf.scene);
   const root = new THREE.Group();
   const tex = kitTexture(o, o.res || 512); tex.flipY = false;    // glTF の UV は画像の左上が原点
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0 });
+  // 光り方：部位ごとの粗さ（肌・髪・布）と、映り込み（o.envMap か scene.environment があるとき）。法線マップ（o.normalMap：画像）は全選手で共有できる
+  const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0, roughness: o.flatLook ? 0.82 : 1, envMapIntensity: o.envIntensity ?? 0.45 });
+  if (o.envMap) mat.envMap = o.envMap;
+  if (!o.flatLook) mat.roughnessMap = roughnessTexture({ flipY: false, gk: !!o.gk, longSleeve: !!o.longSleeve });
+  if (o.normalMap) {
+    const k = o.normalScale ?? 1;
+    // glTF の UV は v が画像の下向き、法線マップは OpenGL 形式（緑＝画像の上）なので、縦の向きを反転して読む（--flipy の撮り比べで確認）
+    mat.normalMap = normalTexture(o.normalMap); mat.normalScale.set(k, o.normalFlipY === false ? k : -k);
+  }
   const want = { short: 'hair_short', volume: 'hair_volume', curly: 'hair_curly', long: 'hair_long', mohawk: 'hair_mohawk', buzz: null }[o.hairStyle || 'short'];
+  // 髪：毛流れの画像（o.hairStrands）があれば、透けるところを切り抜き、裏からも見えるように（髪の束は板なので）
+  const hairMat = o.hairStrands ? mat.clone() : mat;
+  if (o.hairStrands) { hairMat.alphaMap = strandAlpha(o.hairStrands, { flipY: false }); hairMat.alphaTest = 0.5; hairMat.side = THREE.DoubleSide; }
   let bones = null, body = null;
   scene.traverse((m) => {
     if (!m.isSkinnedMesh) return;
     const name = m.name || m.parent?.name || '';
-    m.material = mat; m.castShadow = true; m.frustumCulled = false;
-    if (m.geometry.attributes.color) mat.vertexColors = true;      // 頂点カラーの陰（あれば）
+    m.material = name.startsWith('hair_') ? hairMat : mat; m.castShadow = true; m.frustumCulled = false;
+    if (m.geometry.attributes.color) mat.vertexColors = hairMat.vertexColors = true;      // 頂点カラーの陰（あれば）
     if (name.startsWith('hair_')) m.visible = name === want;
     else if (name === 'gloves') m.visible = !!o.gk;
     else if (name === 'body_lod1') m.visible = false;

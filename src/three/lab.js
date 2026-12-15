@@ -15,10 +15,22 @@ export function labScene() {
   sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 40 }); sun.shadow.bias = -0.0005;
   scene.add(sun, sun.target);
   const fill = new THREE.DirectionalLight(0xdfe8ff, 0.7); fill.position.set(40, 50, -30); scene.add(fill);
+  // アップ用の光（顔の凹凸を見るため）：斜め上前の主光、後ろからのふちの光。ふだんは消しておく
+  const key = new THREE.DirectionalLight(0xfff1e2, 0), rim = new THREE.DirectionalLight(0xcfe0ff, 0);
+  key.position.set(-3, 4.5, -5); rim.position.set(4, 3, 6); scene.add(key, rim);
   const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.2, 100);
-  let p = null, speed = 0;
+  let p = null, speed = 0, envTex = null;
   const api = {
     scene, camera,
+    // 見え方の切り替え：env＝映り込み（部屋の光）、closeup＝アップ用の光
+    async look({ env = false, closeup = false } = {}) {
+      if (env && !envTex) {
+        const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
+        const pm = new THREE.PMREMGenerator(window.__LR.stage.renderer); envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
+      }
+      api.env = env ? envTex : null;      // 映り込みは選手だけに（地面まで明るくしない）
+      key.intensity = closeup ? 2.2 : 0; rim.intensity = closeup ? 1.4 : 0; sun.intensity = closeup ? 0.9 : 2.1;
+    },
     spawn(o = {}) { if (p) scene.remove(p); p = makePlayer({ ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, ...o }); scene.add(p); api.player = p; return p; },
     // 視点：side（右から）, back, front, q（斜め後ろ）, qf（斜め前）。d＝距離、h＝注視点の高さ
     view(name = 'side', d = 6.2, h = 0.95, fov = 30) {
@@ -38,7 +50,7 @@ export function labScene() {
       const { loadPlayerModel, playerFromGLTF } = await import('./gltfPlayer.js');
       const gltf = await loadPlayerModel(src);
       if (p) scene.remove(p);
-      p = playerFromGLTF(gltf, { ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, ...o });
+      p = playerFromGLTF(gltf, { ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, envMap: api.env, ...o });
       scene.add(p); api.player = p; return p;
     },
     speed(v) { speed = v; },
