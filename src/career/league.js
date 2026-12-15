@@ -8,6 +8,7 @@ export const K = 0.045, HOME = 1.38, AWAY = 1.13, FORM_SD = 1.5;
 
 // 戦力：上位14人の平均。自分の選手（me）がそのクラブにいれば、いっしょに並べる
 export function strengthOf(clubId, me) {
+  if (!D.byClub.has(clubId)) return D.clubById.get(clubId)?.strength ?? 60;   // 仮名クラブ（カップ戦）
   const o = roster(clubId).map((p) => p.ovr);
   if (me && me.club === clubId) o.push(me.ovr);
   o.sort((a, b) => b - a);
@@ -37,7 +38,7 @@ export function pickScorers(r, clubId, n, except = null) {
   return out;
 }
 
-export function addStat(stats, id, k) { if (!id) return; const s = (stats[id] ||= [0, 0]); s[k]++; }
+export function addStat(stats, id, k, n = 1) { if (!id) return; const s = (stats[id] ||= [0, 0]); s[k] += n; }
 
 // 順位表：勝点 → 得失点差 → 総得点 → クラブの並び
 export function standings(fixtures) {

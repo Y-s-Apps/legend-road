@@ -211,3 +211,9 @@
 
 .mk input[type=range] { margin: 0; }
 .nb { white-space: nowrap; }
+.cup-tie { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #141d2e; font-size: 13px; }
+.cup-tie span:first-child { text-align: right; }
+.cup-tie .s { font-family: var(--num); font-weight: 700; color: var(--sub); text-align: center; min-width: 64px; }
+.cup-tie .w { font-weight: 900; }
+.cup-tie.mine { background: rgba(200,255,46,0.08); border-radius: 8px; }
+.tabs button { font-size: 12px; padding: 0 2px; }

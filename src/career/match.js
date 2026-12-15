@@ -35,10 +35,10 @@ export const LABEL = {
 };
 
 // me：自分の選手（attrs, ovr, pos, cond）。role：'start' | 'bench' | 'out'。戻り値は結果画面と記録に使う
-export function playOwnMatch(r, { me, fx, myStr, oppStr, role, trust }) {
+export function playOwnMatch(r, { me, fx, myStr, oppStr, role, trust, neutral = false }) {
   const home = fx.h === me.club, opp = home ? fx.a : fx.h;
-  const d = (home ? myStr - oppStr : oppStr - myStr) + normal(r) * FORM_SD;
-  const hg = poisson(r, HOME * Math.exp(K * d)), ag = poisson(r, AWAY * Math.exp(-K * d));
+  const d = (home ? myStr - oppStr : oppStr - myStr) + normal(r) * FORM_SD, hm = neutral ? (HOME + AWAY) / 2 : HOME, am = neutral ? (HOME + AWAY) / 2 : AWAY;
+  const hg = poisson(r, hm * Math.exp(K * d)), ag = poisson(r, am * Math.exp(-K * d));
   const myG = home ? hg : ag, opG = home ? ag : hg;
 
   // 出場時間：先発は 90 分（交代で下がることも）、ベンチは途中出場することがある

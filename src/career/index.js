@@ -2,11 +2,12 @@
 // 画面（src/screens/career*.js）はここ経由で状態を変える。データ（選手 731 人）は重いので、キャリアを開くときだけ読む
 import clubs from '../data/clubs.json';
 import players from '../data/players.json';
+import cup from '../data/cup_clubs.json';
 import { setData } from './data.js';
 import * as C from './career.js';
 import * as S from './save.js';
 
-setData({ clubs, players });
+setData({ clubs, players, cup });
 export { C, S };
 
 let state = null, slot = null, timer = 0;

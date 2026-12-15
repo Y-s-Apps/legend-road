@@ -58,15 +58,17 @@ try:
             click('.cv-foot .btn'); pg.wait_for_timeout(300); snap('match_end')
             click('.cv-foot .btn'); pg.wait_for_selector('.res-big, .others'); snap('result'); snap('result_bottom', '.cv-body')
             primary(); snap('home_played')
+            primary(); pg.wait_for_timeout(200); snap('home_done')
             primary(); pg.wait_for_timeout(200)
             # 14週ぶん早送り（自動で練習・発表・試合・成長はしない）
             pg.evaluate("""(() => { const K = window.__LR.career(), C = K.C, s = K.session.state;
-              for (let i = 0; i < 14; i++) { C.train(s, 'pass'); C.announce(s); C.playRound(s); C.nextWeek(s); } K.session.save(); })()""")
+              for (let i = 0; i < 16; i++) { C.train(s, 'pass'); while (s.phase === 'trained') { C.announce(s); C.playRound(s); C.next(s); } C.nextWeek(s); } K.session.save(); })()""")
             click('.cv-nav button:nth-child(2)'); snap('player'); snap('player_bottom', '.cv-body')
             click('.attr .grow:not([disabled])') if pg.query_selector('.attr .grow:not([disabled])') else None
             click('.cv-nav button:nth-child(3)'); snap('table'); snap('table_bottom', '.cv-body')
             click('.tabs button:nth-child(2)'); snap('goals')
-            click('.tabs button:nth-child(4)'); snap('fixtures')
+            click('.tabs button:nth-child(4)'); snap('cups'); snap('cups_bottom', '.cv-body')
+            click('.tabs button:nth-child(5)'); snap('fixtures')
             click('.cv-nav button:nth-child(4)'); snap('news')
             click('.cv-nav button:nth-child(5)'); snap('record'); snap('record_bottom', '.cv-body')
             click('.cv-nav button:nth-child(1)'); snap('home_w16')
