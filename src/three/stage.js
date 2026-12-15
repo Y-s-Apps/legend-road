@@ -41,9 +41,11 @@ export class Stage {
     this.scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; });
     this.resize();
   }
+  // テスト用：自動の描画を止めて、1コマずつ進める
+  frame(dt) { this.update?.(dt, 0); this.resize(); this.renderer.render(this.scene, this.camera); return this.renderer.domElement; }
   clear() { this.scene = null; this.camera = null; this.update = null; }
   tick(t) {
-    if (document.hidden || !this.scene) return;
+    if (document.hidden || !this.scene || this.paused) return;
     const dt = Math.min(0.05, (t - this._last) / 1000); this._last = t;
     this._frames.push(dt); if (this._frames.length > 60) this._frames.shift();
     this.fps = this._frames.length / this._frames.reduce((a, b) => a + b, 0.0001);

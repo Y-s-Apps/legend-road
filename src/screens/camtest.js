@@ -1,4 +1,4 @@
-// 試合カメラの試作：ビハインドカメラ、足元のガイド、右端のミニマップ、滑らかさ（fps）の表示
+// 試合カメラの試作：ビハインドカメラ、足元のガイド、右端のミニマップ、滑らかさ（fps）の表示。選手の走り・シュート・止まる動きもここで見る
 import { h, ui, $ } from '../ui.js';
 import { audio } from '../audio.js';
 
@@ -10,7 +10,7 @@ export function showCameraTest({ onBack, onRestart }) {
     <canvas class="minimap" width="124" height="192" aria-label="ミニマップ"></canvas>
     <p class="fps" aria-live="off"></p>
     <div class="nameplate"><p><b>30</b> ゆうてぃー <span>OMF</span></p><div class="stam"><i></i></div></div>
-    <p class="note">ビハインドカメラの試作です。画面をタップすると最初から</p>
+    <p class="note">試作：ドリブルからシュートまで。画面をタップすると最初から</p>
   </section>`);
   root.append(el);
   audio.crowdBed(0.45);
@@ -30,6 +30,7 @@ export function showCameraTest({ onBack, onRestart }) {
       s.mates.forEach((p) => dot(p, '#F4F6FA', 3.2)); s.opps.forEach((p) => dot(p, '#E60012', 3.2));
       dot(s.ball, '#FFFFFF', 2); dot(s.me, '#C8FF2E', 4.6);
     },
+    event(ev) { if (ev === 'shot') audio.play('swell', 0.5); if (ev === 'goal') audio.play('roar', 0.9); },   // シュートでどよめき、ゴールで歓声
     fps(v, level) { fpsEl.textContent = `${Math.round(v)} fps ・ 画質 ${{ high: '高', mid: '中', low: '低' }[level]}`; },
   };
 }
