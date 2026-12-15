@@ -134,6 +134,6 @@ if (mode === 'multi') {
     if (s.phase === 'retired') { console.log('引退', s.hall.grade, s.hall.pts, '点'); break; }
     C.startSeason(s);
   }
-  console.log('通算', s.me.career.apps, '試合', s.me.career.g, 'G', s.me.career.a, 'A', 'レジェンド度', C.legend(s.me));
+  console.log('通算', s.me.career.apps, '試合', s.me.career.g, 'G', s.me.career.a, 'A', 'レジェンド度', C.legend(s.me), 'スキル', s.me.skills.join(','), s.news.filter((n) => n.text.startsWith('スキル')).map((n) => n.date).join(' '));
   console.log('JSON の大きさ', Math.round(JSON.stringify(s).length / 1024), 'KB', Object.entries(s).map(([k, v]) => [k, Math.round(JSON.stringify(v ?? null).length / 1024)]).filter((x) => x[1] >= 2).map((x) => x.join(':')).join(' '), 'world.p', Math.round(JSON.stringify(s.world.p).length / 1024), 'add', s.world.add.length, Math.round(JSON.stringify(s.world.add).length / 1024));
 }

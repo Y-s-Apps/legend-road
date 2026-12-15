@@ -52,7 +52,7 @@ export async function latestSlot() { const l = (await listSlots()).filter((x) =>
 function upgrade(s) {
   if (!s || typeof s !== 'object' || !s.me) throw new Error('セーブデータの形がちがいます');
   const me = s.me;
-  me.awards ||= []; me.history ||= []; me.cup ||= { apps: 0, starts: 0, min: 0, g: 0, a: 0, rsum: 0, rn: 0, motm: 0, yellow: 0 };
+  me.awards ||= []; me.history ||= []; me.skills ||= []; me.cup ||= { apps: 0, starts: 0, min: 0, g: 0, a: 0, rsum: 0, rn: 0, motm: 0, yellow: 0 };
   me.contract ||= { years: 3, salary: 500 }; s.pending ||= []; s.world ||= null;
   return s;
 }

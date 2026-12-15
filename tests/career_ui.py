@@ -97,6 +97,8 @@ try:
             # 31歳にして、上げられない能力を見る
             pg.evaluate("(() => { const K = window.__LR.career(); K.session.state.me.age = 31; K.session.state.me.gp = 300; })()")
             click('.cv-nav button:nth-child(1)'); click('.cv-nav button:nth-child(2)'); snap('player_31')
+            pg.evaluate("(() => { const K = window.__LR.career(); K.session.state.me.skills = ['cut', 'through']; })()")
+            click('.cv-nav button:nth-child(1)'); click('.cv-nav button:nth-child(2)'); snap('player_skills', '.cv-body')
             pg.evaluate("""(() => { const K = window.__LR.career(), C = K.C, s = K.session.state;
               while (s.phase !== 'seasonEnd') { if (s.phase === 'week') C.train(s, 'pass'); while (s.phase === 'trained') { C.announce(s); C.playRound(s); C.next(s); } if (s.phase === 'done' || s.phase === 'week') C.nextWeek(s); } C.offseason(s); s.pending = []; K.session.save(); })()""")
             click('.cv-nav button:nth-child(2)'); click('.cv-nav button:nth-child(1)')

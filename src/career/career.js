@@ -4,6 +4,7 @@
 // phase：'offers' | 'week'（練習の前）| 'trained'（発表の前。week.cur が次の試合）| 'announced'（試合の前）| 'played'（結果を見たあと）| 'done'（週の試合が終わった）| 'seasonEnd'
 import { makeRng, normal, chance, shuffle, pickWeighted, pick, clamp } from './rng.js';
 import { overall, makeAttrs, costFor, ageMult, lineOf } from './attrs.js';
+import * as SK from './skills.js';
 import { D, club, roster, player, isJ1, applyWorld } from './data.js';
 import * as SEASON from './season.js';
 import { leagueSchedule, addDays, parse } from './schedule.js';
@@ -33,7 +34,7 @@ export function newCareer(profile, seed = Date.now() >>> 0) {
   const me = {
     last: profile.last, first: profile.first, back: profile.back, pos: profile.pos, foot: profile.foot, height: profile.height,
     origin: profile.origin, age: o.age, look: profile.look, attrs, ovr: overall(attrs, profile.pos), ovr0: 0,
-    club: null, num: null, trust: 30, cond: 3, gp: 0, gpTotal: 0, inj: 0, susp: 0, suspC: 0, yellows: 0, awards: [], history: [],
+    club: null, num: null, trust: 30, cond: 3, gp: 0, gpTotal: 0, inj: 0, susp: 0, suspC: 0, yellows: 0, awards: [], history: [], skills: [],
     season: emptyStats(), cup: emptyStats(), career: emptyStats(),
   };
   me.ovr0 = me.ovr;
@@ -279,7 +280,7 @@ export function playRound(s) {
   if (res.inj) { me.inj = res.inj; news(s, `${res.label}でけが。全治${res.inj}週間`); }
   me.trust = clamp(me.trust + dTrust, 0, 100); me.gp += gp; me.gpTotal += gp;
   withRng(s, (r) => { const p = r(); me.cond = clamp(me.cond + (p < 0.22 ? -1 : p > 0.8 ? 1 : 0) - (res.min >= 85 && chance(r, 0.2) ? 1 : 0), 1, 5); });
-  res.dTrust = dTrust; res.gp = gp; res.year = s.year;
+  res.dTrust = dTrust; res.gp = gp; res.year = s.year; res.skills = SK.learn(s, news).map((x) => x.name);
   s.week.results.push(res); s.log.push(res); s.phase = 'played';
   if (res.g > 0 && me.career.g === res.g) news(s, `プロ初ゴール！ ${club(res.opp).short}戦`);
   if (res.rating != null && res.rating >= 8) news(s, `${club(res.opp).short}戦で評価点 ${res.rating.toFixed(1)}。チームの勝利に大きく貢献`);
@@ -340,6 +341,7 @@ export function grow(s, key) {
   const me = s.me, v = me.attrs[key]; if (v == null || v >= 99 || locked(me, key)) return false;
   const c = costFor(key, v, me.pos); if (me.gp < c) return false;
   me.gp -= c; me.attrs[key] = v + 1; me.ovr = overall(me.attrs, me.pos);
+  SK.learn(s, news);
   return true;
 }
 
