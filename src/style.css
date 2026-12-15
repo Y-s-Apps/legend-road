@@ -48,6 +48,9 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .set-row { padding: 12px 0; border-bottom: 1px solid #1e2a40; }
 .set-label { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--sub); }
 .set-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.ver-row { display: flex; align-items: center; gap: 10px; }
+.ver-row p { margin: 0; flex: 1; font-size: 13px; color: var(--muted); }
+.ver-row b { color: var(--text, #fff); font-weight: 700; }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg button { flex: 1; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: #0a101c; font-size: 13px; font-weight: 700; color: var(--sub); }
 .seg button[aria-checked="true"] { background: var(--lime); border-color: var(--lime); color: #0a1406; }

@@ -54,8 +54,12 @@ try:
         pg.click('.back'); pg.wait_for_selector('.title h1')
 
         # 新しい版：sw.js を書き換えて更新を検知させる
-        with open(os.path.join(site, 'sw.js'), 'a') as f: f.write('\n// test update\n')
-        with open(os.path.join(site, 'version.json'), 'w') as f: json.dump({'version': 'test-new'}, f)
+        def new_version(v, old):
+            sw = os.path.join(site, 'sw.js'); t = open(sw).read()
+            assert old in t, 'sw.js に版がない'
+            open(sw, 'w').write(t.replace(old, v))
+            with open(os.path.join(site, 'version.json'), 'w') as f: json.dump({'version': v}, f)
+        new_version('test-new', ver)
         pg.evaluate("navigator.serviceWorker.getRegistration().then(r=>r.update())")
         pg.wait_for_selector('.update', timeout=30000)
         check('新しい版の案内が出る', pg.locator('.update').count() == 1)
@@ -64,6 +68,24 @@ try:
             pg.click('.update button')
         pg.wait_for_selector('.title h1', timeout=30000)
         check('「更新する」で新しい版に切り替わる', pg.locator('.update').count() == 0)
+        has_toast = lambda page, t: page.wait_for_function(f"(document.querySelector('#toast')?.textContent || '').includes('{t}')", timeout=15000) and True
+        check('切り替わったら「新しい版になりました」が出る', has_toast(pg, '新しい版になりました'))
+        pg.wait_for_function("document.querySelector('.ver').textContent.includes('test-new')", timeout=15000)
+        check('タイトルの下に新しい版の番号が出る', 'test-new' in pg.locator('.ver').inner_text(), pg.locator('.ver').inner_text())
+
+        # 設定の「更新を確かめる」：最新なら「最新です」
+        pg.click('#set'); pg.click('.ver-row button')
+        check('設定の「更新を確かめる」で最新とわかる', has_toast(pg, '最新です'))
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+
+        # iPhone でよくある流れ：新しい版が届いたあと、アプリが閉じられて、次に開いたら新しい版
+        new_version('test-new2', 'test-new')
+        pg.evaluate("navigator.serviceWorker.getRegistration().then(r=>r.update())")
+        pg.wait_for_selector('.update', timeout=30000)
+        pg.close(); pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(URL); pg.wait_for_selector('.title h1', timeout=30000)
+        check('閉じて開き直すと新しい版になり、そのことが出る', has_toast(pg, '新しい版になりました'))
+        pg.wait_for_function("document.querySelector('.ver').textContent.includes('test-new2')", timeout=15000)
 
         real = [e for e in errs if 'favicon' not in e]
         check('コンソールにエラーがない', not real, '; '.join(real[:3]))
