@@ -321,10 +321,10 @@
   }
  },
  "budget_tris": {
-  "body": 5000,
+  "body": 5800,
   "hair_each": 900,
   "gloves": 600,
-  "total_per_variant": 6000
+  "total_per_variant": 6600
  },
  "objects": {
   "required": [
