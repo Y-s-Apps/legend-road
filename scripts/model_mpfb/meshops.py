@@ -1,8 +1,11 @@
 # メッシュの道具：等値線で切る、法線、ならす、軽くする（pymeshlab）、陰（embree）
 import numpy as np
 
-def slice_mesh(P, T, f, attrs, lab, mask=None):
+sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
+
+def slice_mesh(P, T, f, attrs, lab, mask=None, refine=None):
     """f=0 の線で三角形を切る。mask（三角形ごと）のどれかに属する辺だけを切る。attrs は頂点ごとの配列の辞書（線形に補間）。
+    refine（位置 → f）を渡すと、辺の上で f=0 になる点を二分法で探す（f が位置について直線的でないとき、線がギザギザにならない）。
     戻り値：P, T, f, attrs, lab（子は親のラベルを受けつぐ）"""
     f = np.where(np.abs(f) < 1e-7, 1e-7, f).astype(np.float64)
     sgn = f > 0
@@ -17,6 +20,12 @@ def slice_mesh(P, T, f, attrs, lab, mask=None):
     edges = sorted(want); new = {}
     a = np.array([e[0] for e in edges]); b = np.array([e[1] for e in edges])
     s = (f[a] / (f[a] - f[b]))[:, None]
+    if refine is not None:
+        lo, hi, pa = np.zeros(len(a)), np.ones(len(a)), f[a] > 0
+        for _ in range(12):
+            mid = (lo + hi) / 2; same = (refine(P[a] + (P[b] - P[a]) * mid[:, None]) > 0) == pa
+            lo = np.where(same, mid, lo); hi = np.where(same, hi, mid)
+        s = np.clip((lo + hi) / 2, 0.02, 0.98)[:, None]
     P2 = np.vstack([P, P[a] + (P[b] - P[a]) * s]); f2 = np.concatenate([f, np.zeros(len(edges))])
     attrs2 = {k: np.vstack([v, v[a] + (v[b] - v[a]) * s]) if v.ndim == 2 else np.concatenate([v, v[a] + (v[b] - v[a]) * s[:, 0]]) for k, v in attrs.items()}
     for i, e in enumerate(edges): new[e] = len(P) + i

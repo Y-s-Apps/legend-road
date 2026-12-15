@@ -13,6 +13,8 @@ TARGETS = [
     ('macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions', 0.22),
     ('macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions', 0.18),
 ]
+import os, json
+if os.environ.get('LR_EXTRA'): TARGETS = TARGETS + [tuple(t) for t in json.loads(os.environ['LR_EXTRA'])]      # 試すとき用：LR_EXTRA='[["mouth/mouth-scale-vert-decr", 0.5]]'
 # MPFB の骨（game_engine）→ ゲームの骨
 MAP = {'Root': 'hips', 'pelvis': 'hips', 'spine_01': 'spine', 'spine_02': 'spine', 'spine_03': 'chest', 'clavicle_l': 'chest', 'clavicle_r': 'chest', 'neck_01': 'neck', 'head': 'head',
        'upperarm': 'arm', 'lowerarm': 'fore', 'hand': 'hand', 'thigh': 'leg', 'calf': 'shin', 'foot': 'foot', 'ball': 'foot'}
@@ -61,7 +63,7 @@ def build(stance_x=0.098):
             if b.endswith('_' + s) and game_bone(b) == 'hand' + ('L' if s == 'l' else 'R') and b != 'hand_' + s: Rg[b] = Rg['hand_' + s]
         # 指：力を抜いた手の形に、手のひら側へ軽く曲げる（小指ほど深く）。手のひらは体のほうを向いている
         npalm = np.array([-sgn, 0.0, 0.0])
-        for f, angs in (('index', (20, 24, 14)), ('middle', (24, 27, 16)), ('ring', (29, 30, 18)), ('pinky', (33, 30, 18)), ('thumb', (6, 10, 8))):
+        for f, angs in (('index', (11, 15, 9)), ('middle', (14, 18, 10)), ('ring', (17, 20, 12)), ('pinky', (21, 21, 12)), ('thumb', (4, 7, 5))):
             acc = Rg['hand_' + s]
             dfin = Rg['hand_' + s] @ (H[f'{f}_02_{s}'] - H[f'{f}_01_{s}']); ax = np.cross(dfin, npalm); ax /= np.linalg.norm(ax)
             K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])

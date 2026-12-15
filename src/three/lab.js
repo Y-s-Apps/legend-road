@@ -34,9 +34,9 @@ export function labScene() {
       key.intensity = closeup ? 2.2 : 0; rim.intensity = closeup ? 1.4 : 0; sun.intensity = closeup ? 0.9 : 2.1;
     },
     spawn(o = {}) { if (p) scene.remove(p); p = makePlayer({ ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, ...o }); scene.add(p); api.player = p; return p; },
-    // 視点：side（右から）, back, front, q（斜め後ろ）, qf（斜め前）。d＝距離、h＝注視点の高さ
-    view(name = 'side', d = 6.2, h = 0.95, fov = 30) {
-      const px = p ? p.position.x : 0, pz = p ? p.position.z : 0;   // 選手のいるところを写す（move で進んだあとでも）
+    // 視点：side（右から）, back, front, q（斜め後ろ）, qf（斜め前）。d＝距離、h＝注視点の高さ、ox＝注視点を横へずらす（手などを見るとき）
+    view(name = 'side', d = 6.2, h = 0.95, fov = 30, ox = 0) {
+      const px = (p ? p.position.x : 0) + ox, pz = p ? p.position.z : 0;   // 選手のいるところを写す（move で進んだあとでも）
       camera.fov = fov;
       if (name === 'game') {   // 試合のカメラ：選手の後ろ6.5m・高さ3.4m・縦の視野角70°
         camera.fov = 70; camera.position.set(px + 0.35, 3.4, pz + 6.5); camera.lookAt(px, 1.7, pz - 26);
@@ -54,6 +54,13 @@ export function labScene() {
       const gltf = await loadPlayerModel(src);
       if (p) scene.remove(p);
       p = playerFromGLTF(gltf, { ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#1c1612', boots: '#f2f2f2', res: 1024, envMap: api.env, ...o });
+      scene.add(p); api.player = p; return p;
+    },
+    // ゲームと同じ読みこみ（models.js）で選手を出す。髪型・髪色・顔を見比べるため。o は spawnPlayer と同じ
+    async spawnModel(o = {}, detail = 'game') {
+      const { loadModels, spawnPlayer } = await import('./models.js'); await loadModels();
+      if (p) scene.remove(p);
+      p = spawnPlayer({ ...KITS[o.kit || 'white'], num: 30, name: 'YUTY', skin: '#d9a77f', hair: '#17130f', boots: '#f2f2f2', res: 1024, envMap: api.env, ...o }, detail);
       scene.add(p); api.player = p; return p;
     },
     speed(v) { speed = v; },

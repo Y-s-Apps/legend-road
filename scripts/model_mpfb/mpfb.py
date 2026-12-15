@@ -6,6 +6,17 @@ import numpy as np
 
 DATA = os.environ.get('MPFB_DATA') or next((p for p in (os.path.expanduser('~/.cache/legend-road/mpfb2/src/mpfb/data'), '/tmp/lr/mpfb/repo/src/mpfb/data') if os.path.isdir(p)), None)
 
+def target_delta(n, targets):
+    """係数の組 [(名前, 重み)] → 頂点ごとの移動（n×3。メートル、正面 −Z・右 +X）。重みは負でもよい（逆向きに当てる）"""
+    D = np.zeros((n, 3))
+    for name, w in targets:
+        idx, d = [], []
+        for t in gzip.open(os.path.join(DATA, 'targets', name + '.target.gz'), 'rt'):
+            if t.startswith('#') or not t.strip(): continue
+            a = t.split(); idx.append(int(a[0])); d.append([float(a[1]), float(a[2]), float(a[3])])
+        if idx: D[idx] += w * np.array(d)
+    return D * [-0.1, 0.1, -0.1]
+
 class Base:
     def __init__(self, targets):
         V, VT, faces, grp = [], [], {}, None
@@ -17,13 +28,7 @@ class Base:
                 c = [t.split('/') for t in line.split()[1:]]
                 faces.setdefault(grp, []).append(([int(t[0]) - 1 for t in c], [int(t[1]) - 1 for t in c]))
         V = np.array(V)
-        for name, w in targets:
-            idx, d = [], []
-            for t in gzip.open(os.path.join(DATA, 'targets', name + '.target.gz'), 'rt'):
-                if t.startswith('#') or not t.strip(): continue
-                a = t.split(); idx.append(int(a[0])); d.append([float(a[1]), float(a[2]), float(a[3])])
-            if idx: V[idx] += w * np.array(d)
-        self.V = V * [-0.1, 0.1, -0.1]          # → メートル、正面 −Z、右 +X
+        self.V = V * [-0.1, 0.1, -0.1] + target_delta(len(V), targets)          # → メートル、正面 −Z、右 +X
         self.VT = np.array(VT); self.faces = faces
         self.groups = json.load(open(os.path.join(DATA, 'mesh_metadata/basemesh_vertex_groups.json')))
         self.rig = json.load(open(os.path.join(DATA, 'rigs/standard/rig.game_engine.json')))

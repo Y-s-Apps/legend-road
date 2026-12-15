@@ -21,6 +21,9 @@ def prepare():
     P = P * s + off; J = {k: v * s + off for k, v in J.items()}
     remap = -np.ones(len(P), int); remap[used] = np.arange(len(used))
     M = dict(P=P[used], T=remap[T], W=W[used], src=used, J=J, B=B, scale=s, off=off, Pall=P)
+    # 顔のパターン：素体の顔からの差（頭は回していないので、大きさを合わせるだけ）。頂点ごとに 3×K 個の数
+    import mpfb; from faces import FACES
+    M['faces'] = list(FACES); M['dFall'] = np.concatenate([mpfb.target_delta(len(P), t) * s for t in FACES.values()], 1); M['dF'] = M['dFall'][used]
     # MPFB の UV（素材のマスク画像を頂点へ写すため）：頂点ごとに1つ（どれでもよい）
     uv = np.zeros((len(P), 2)); uv[T.ravel()] = B.VT[TT.ravel()]; M['mpfbUV'] = uv[used]
     return M
@@ -28,11 +31,12 @@ def prepare():
 def cut_feet(M):
     P, T, W = M['P'], M['T'], M['W']
     lab = np.zeros(len(T), int)
-    P2, T2, f, at, lab = mo.slice_mesh(P, T, P[:, 1] - LEG_CUT, dict(W=W, uv=M['mpfbUV'], src=M['src'].astype(float)), lab)
+    N0 = mo.vnormals(P, T)                     # もとの細かさの法線。軽くしたあとも肌はこの法線で光を当てる（角ばって見えない）
+    P2, T2, f, at, lab = mo.slice_mesh(P, T, P[:, 1] - LEG_CUT, dict(W=W, uv=M['mpfbUV'], N0=N0, dF=M['dF']), lab)
     keep = f[T2].mean(1) > 0
     T2 = T2[keep]; used = np.unique(T2); remap = -np.ones(len(P2), int); remap[used] = np.arange(len(used))
     W2 = at['W'][used]; W2 /= W2.sum(1, keepdims=True)
-    M.update(P=P2[used], T=remap[T2], W=W2, mpfbUV=at['uv'][used]); M.pop('src')
+    M.update(P=P2[used], T=remap[T2], W=W2, mpfbUV=at['uv'][used], N0=at['N0'][used], dF=at['dF'][used]); M.pop('src')
     return M
 
 def mask_image(name):
@@ -61,30 +65,54 @@ def landmarks(M):
     L['headcut'] = (J['head'][1] - 0.062, J['head'][2], np.tan(np.radians(20)))    # 頭の区画の下の面（あごの下〜うなじ）
     return L
 
-def weights_quality(M, face_w=6.0, hand_w=0.25):
+def face_variants(M, L):
+    """顔のパターンの差を、顔の皮膚だけに限る：生え際より上（髪の下の頭の形）と、えりの近くでは 0 にする。法線もパターンごとに作る"""
+    import head
+    P, T = M['P'], M['T']; y0, z0, k = L['collar']
+    m = (1 - mo.sm(-0.008, 0.008, head.hair_field(P, float(M['J']['head'][2])))) * mo.sm(0.012, 0.045, P[:, 1] - (y0 + k * (P[:, 2] - z0)))
+    # 係数によっては頭ごと上下・前後に動く（人種の係数は体つきも変える）。髪の下の頭（動かさないところ）の平均の動きを引いて、顔の形の差だけにする
+    sc = head.hair_field(P, float(M['J']['head'][2])) > 0.015; K = M['dF'].shape[1] // 3; t = M['dF'][sc].mean(0)
+    M['dF'] = M['dF'] - t; M['dFall'] = M['dFall'] - t
+    dF = M['dF'] * m[:, None]
+    # くちびるの合わせ目は、法線を前へ向ける：上くちびるの下面が真下を向いていて、上からの光では黒い すき間（口が開いている）に見えるため
+    A = mo.adjacency(len(P), T); lw = np.clip(mo.smooth(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV']).astype(np.float64), A, 2) * 1.3, 0, 1)[:, None] * 0.9
+    def soft(N):                # 上下の向きを弱め、前（−Z）へ向ける
+        Nt = N * [1, 0.3, 1] + [0, 0, -0.9]; Nt /= np.maximum(np.linalg.norm(Nt, axis=1, keepdims=True), 1e-9); N = N * (1 - lw) + Nt * lw; return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    M['N0'] = soft(M['N0'] / np.maximum(np.linalg.norm(M['N0'], axis=1, keepdims=True), 1e-9))
+    M['dF'] = dF; M['NF'] = np.concatenate([soft(mo.vnormals(P + dF[:, 3 * i:3 * i + 3], T)) for i in range(K)], 1)
+    # そでの線を決める場（腕の骨の重みをならしたもの）。軽くしたあとの粗い三角形でも、もとの細かさで線を引けるように
+    from scipy.spatial import cKDTree
+    aw = M['W'][:, [bi[b] for b in ('armL', 'foreL', 'handL', 'armR', 'foreR', 'handR')]].sum(1)
+    M['armfield'] = (cKDTree(P), mo.smooth(aw.astype(np.float64), mo.adjacency(len(P), T), 10, 0.5))
+    return M
+
+def weights_quality(M, face_w=6.0, hand_w=0.25, ear_w=0.0):
     """軽くするときの大事さ（大きいほど残す）"""
     P, W = M['P'], M['W']
     q = np.ones(len(P))
     hd = W[:, bi['head']]; q += 2.0 * hd
     q += face_w * sample_mask(mask_image('mpfb_face.jpg'), M['mpfbUV']) * hd
     q += 6.0 * np.maximum(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV']), sample_mask(mask_image('mpfb_eyelids.jpg'), M['mpfbUV']))
+    q += ear_w * sample_mask(mask_image('mpfb_ears.jpg'), M['mpfbUV'])
     hands = W[:, bi['handL']] + W[:, bi['handR']]; q = q * (1 - hands) + hand_w * hands
     return q
 
 def regions(M, L):
     """部位に切り分ける。M の P, T, 頂点の属性を更新し、三角形ごとの lab を足す"""
     P, T = M['P'], M['T']
-    at = dict(W=M['W'], uv=M['mpfbUV'])
+    at = dict(W=M['W'], uv=M['mpfbUV'], N0=M['N0'], dF=M['dF'], NF=M['NF'])
     lab = np.zeros(len(T), int)
-    def cut(field, mask, pos=None, neg=None):
+    def cut(field, mask, pos=None, neg=None, exact=None):
         nonlocal P, T, at, lab
-        f = field(P, at); m = mask(lab) if callable(mask) else np.isin(lab, mask)
-        P, T, f2, at, lab = mo.slice_mesh(P, T, f, at, lab, m)
+        f = exact(P) if exact else field(P, at); m = mask(lab) if callable(mask) else np.isin(lab, mask)
+        P, T, f2, at, lab = mo.slice_mesh(P, T, f, at, lab, m, refine=exact)
         m = mask(lab) if callable(mask) else np.isin(lab, mask); side = f2[T].mean(1) > 0
         if pos is not None: lab[m & side] = pos
         if neg is not None: lab[m & ~side] = neg
-    arm = lambda P, at: at['W'][:, [bi[b] for b in ('armL', 'foreL', 'handL', 'armR', 'foreR', 'handR')]].sum(1) - 0.5
-    cut(arm, [SKIN], pos=ARM_)
+    atree, aw = M['armfield']
+    def arm(Q):                     # そでの付け根：もとの細かさの頂点から、近い4つの重みを距離でならす
+        d, i = atree.query(Q, k=4); w = 1 / (d + 1e-4) ** 2; return (aw[i] * w).sum(1) / w.sum(1) - 0.5
+    cut(None, [SKIN], pos=ARM_, exact=arm)
     cut(lambda P, at: P[:, 1] - L['sleeve'], [ARM_], pos=SLEEVE)
     cut(lambda P, at: P[:, 1] - (L['sleeve'] + 0.018), [SLEEVE], neg=CUFF)
     cut(lambda P, at: P[:, 1] - M['J']['foreL'][1], [ARM_], pos=UPPER)
@@ -97,9 +125,9 @@ def regions(M, L):
         for k_ in range(3):
             a_, b_ = int(T[t, k_]), int(T[t, (k_ + 1) % 3]); e.setdefault((min(a_, b_), max(a_, b_)), set()).add(int(lab[t]))
     ring = np.array([k_ for k_, v_ in e.items() if v_ == {NH_, SKIN}])
-    pts = np.vstack([P[ring[:, 0]] + (P[ring[:, 1]] - P[ring[:, 0]]) * t_ for t_ in np.linspace(0, 1, 6)])
-    at['dc'] = cKDTree(pts).query(P)[0]
-    cut(lambda P, at: COLLAR_W - at['dc'], [SKIN], pos=COLLAR)
+    pts = np.vstack([P[ring[:, 0]] + (P[ring[:, 1]] - P[ring[:, 0]]) * t_ for t_ in np.linspace(0, 1, 16)])
+    rtree = cKDTree(pts)
+    cut(None, [SKIN], pos=COLLAR, exact=lambda Q: COLLAR_W - rtree.query(Q)[0])
     y0, z0, k = L['headcut']; cut(lambda P, at: P[:, 1] - (y0 + k * (P[:, 2] - z0)), [NH_], pos=HEAD, neg=SKIN + 100)      # 首は一時的に 100
     cut(lambda P, at: P[:, 1] - L['hem'], [SKIN], pos=SHIRT)
 
@@ -116,13 +144,14 @@ def regions(M, L):
     ear = sample_mask(mask_image('mpfb_ears.jpg'), at['uv']) > 0.5
     lab[(lab == HEAD) & ear[T].all(1)] = EAR
     W = at['W']; W = np.maximum(W, 0); W /= W.sum(1, keepdims=True)
-    M.update(P=P, T=T, W=W, mpfbUV=at['uv'], lab=lab, dc=at['dc'])
+    unit = lambda a: (a.reshape(len(a), -1, 3) / np.maximum(np.linalg.norm(a.reshape(len(a), -1, 3), axis=2, keepdims=True), 1e-9)).reshape(a.shape)
+    M.update(P=P, T=T, W=W, mpfbUV=at['uv'], lab=lab, dc=rtree.query(P)[0], N0=unit(at['N0']), dF=at['dF'], NF=unit(at['NF']))
     return M
 
 def reduce(M, target, **kw):
     q = weights_quality(M, **kw)
     P, T, src = mo.decimate(M['P'], M['T'], target, quality=q)
-    M.update(P=P, T=T, W=M['W'][src], mpfbUV=M['mpfbUV'][src])
+    M.update(P=P, T=T, W=M['W'][src], mpfbUV=M['mpfbUV'][src], N0=M['N0'][src], dF=M['dF'][src], NF=M['NF'][src])
     return M
 
 COLORS = np.array([[0.85, 0.65, 0.5], [0.95, 0.75, 0.6], [0.9, 0.5, 0.4], [0.95, 0.95, 0.97], [0.56, 0.06, 0.14], [0.2, 0.2, 0.25], [0.8, 0.6, 0.45], [0.75, 0.55, 0.4], [0.7, 0.5, 0.38],
@@ -131,7 +160,7 @@ COLORS = np.array([[0.85, 0.65, 0.5], [0.95, 0.75, 0.6], [0.9, 0.5, 0.4], [0.95,
 if __name__ == '__main__':
     import dbg
     target = int(sys.argv[1]) if len(sys.argv) > 1 else 3600
-    M = cut_feet(prepare()); L = landmarks(M); print({k: (round(v, 3) if isinstance(v, float) else tuple(round(float(x), 3) for x in v)) for k, v in L.items()})
+    M = cut_feet(prepare()); L = landmarks(M); face_variants(M, L); print({k: (round(v, 3) if isinstance(v, float) else tuple(round(float(x), 3) for x in v)) for k, v in L.items()})
     M = reduce(M, target); print('軽くした後', len(M['T']))
     M = regions(M, L); P, T, lab = M['P'], M['T'], M['lab']
     print('切り分け後', len(T), {LABELS[i]: int((lab == i).sum()) for i in range(13)}, 'ほか', int((lab >= 13).sum()))
