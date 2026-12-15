@@ -4,7 +4,8 @@
 // phase：'offers' | 'week'（練習の前）| 'trained'（発表の前。week.cur が次の試合）| 'announced'（試合の前）| 'played'（結果を見たあと）| 'done'（週の試合が終わった）| 'seasonEnd'
 import { makeRng, normal, chance, shuffle, pickWeighted, pick, clamp } from './rng.js';
 import { overall, makeAttrs, costFor, ageMult, lineOf } from './attrs.js';
-import { D, club, roster, player, isJ1 } from './data.js';
+import { D, club, roster, player, isJ1, applyWorld } from './data.js';
+import * as SEASON from './season.js';
 import { leagueSchedule, addDays, parse } from './schedule.js';
 import { strengthOf, simScore, pickScorers, addStat, standings, ranking } from './league.js';
 import { makeCups, simLeg, resolveTie, advance, CUP } from './cups.js';
@@ -17,6 +18,7 @@ export const COMP = { j1: 'J1', levain: 'ルヴァンカップ', emperor: '天�
 
 // 乱数を使う処理は、状態の乱数の位置から始めて、終わったら位置を戻す
 function withRng(s, fn) { const r = makeRng(s.rng); const out = fn(r); s.rng = r.state(); return out; }
+export const withRngPublic = withRng;
 
 // ---- 選手作成 ----
 // profile：{ last, first, back, pos, foot('R'|'L'), height, origin('hs'|'univ'), look:{...}, bonus:{能力:+n}（自由に振る10ポイント） }
@@ -24,6 +26,7 @@ export const ORIGIN = { hs: { age: 18, base: 52, name: '高卒' }, univ: { age: 
 export const FREE_POINTS = 10, FREE_MAX = 4;     // 1つの能力に振れるのは +4 まで
 
 export function newCareer(profile, seed = Date.now() >>> 0) {
+  applyWorld(null);   // ほかの選手は 26/27 の姿から
   const o = ORIGIN[profile.origin] || ORIGIN.hs;
   const attrs = makeAttrs(profile.pos, o.base, profile.height);
   for (const [k, v] of Object.entries(profile.bonus || {})) attrs[k] = clamp(attrs[k] + clamp(v, 0, FREE_MAX), 1, 99);
@@ -34,7 +37,7 @@ export function newCareer(profile, seed = Date.now() >>> 0) {
     season: emptyStats(), cup: emptyStats(), career: emptyStats(),
   };
   me.ovr0 = me.ovr;
-  const s = { v: VERSION, rng: seed >>> 0, year: 2026, phase: 'offers', round: 1, me, profile: structuredClone(profile), offers: [], fixtures: [], stats: {}, log: [], news: [], week: null, createdAt: Date.now() };
+  const s = { v: VERSION, rng: seed >>> 0, year: 2026, phase: 'offers', round: 1, me, profile: structuredClone(profile), offers: [], pending: [], world: null, fixtures: [], stats: {}, log: [], news: [], week: null, createdAt: Date.now() };
   s.offers = withRng(s, (r) => makeOffers(r, me));
   return s;
 }
@@ -124,7 +127,7 @@ export function announce(s) {
 
 // ---- 入団・シーズンの準備 ----
 export function join(s, clubId, num) {
-  const me = s.me; me.club = clubId; me.num = num; me.trust = 30;
+  const me = s.me; me.club = clubId; me.num = num; me.trust = 30; me.contract = { years: 3, salary: SEASON.salaryOf(me.ovr, me.age) };
   setupSeason(s, [...D.clubs].sort((a, b) => b.strength - a.strength).slice(0, 2).map((c) => c.id));
   s.offers = []; delete s.profile;
   news(s, `${club(clubId).name}に入団しました。背番号は${num}`);
@@ -296,6 +299,9 @@ export function nextWeek(s) {
   if (s.wk >= s.weeks.length) { monthMVP(s, prev); s.phase = 'seasonEnd'; seasonEnd(s); return; }
   startWeek(s); s.phase = 'week';
   if (s.week.mon.slice(0, 7) !== prev.slice(0, 7)) monthMVP(s, prev);
+  // 冬の移籍の窓：J1 の後半戦の最初の週。決めごと（オファー）は4週で消える
+  s.pending = (s.pending || []).filter((p) => p.until == null || p.until > s.wk);
+  if (s.weeks[s.wk].items.some((i) => i.comp === 'j1' && i.r === 20)) { const n = s.pending.length; SEASON.winterWindow(s); s.pending.slice(n).forEach((p) => { p.until = s.wk + 4; }); }
   if (s.round === 20 && s.weeks[s.wk].items.some((i) => i.comp === 'j1' && i.r === 20)) news(s, 'ウインターブレークが明けました。J1の後半戦がはじまります');
 }
 // 月間MVP：その月の J1 の得点・アシスト。自分は3試合以上出て、平均評価点も見る
@@ -314,12 +320,24 @@ function monthMVP(s, mon) {
 }
 function seasonEnd(s) {
   const t = standings(s.fixtures), mine = t.find((x) => x.id === s.me.club);
-  news(s, `シーズン終了。${club(s.me.club).short}は ${mine.rank}位（勝点${mine.pts}）`);
+  s.pending = [];
+  news(s, `シーズン終了。${club(s.me.club).short}は ${mine.rank}位（勝点${mine.pts}）。優勝は${club(t[0].id).short}`);
+  const a = (s.lastAwards = SEASON.seasonAwards(s));
+  for (const m of a.mine) news(s, `表彰：${m}`);
 }
+// シーズン終了 → オフシーズン（決めごと）→ 次のシーズン。引退は decide か retire
+export const offseason = (s) => { if (s.phase === 'seasonEnd') SEASON.offseason(s); };
+export const decide = (s, i, choice) => SEASON.decide(s, i, choice);
+export const startSeason = (s) => SEASON.startSeason(s);
+export const retire = (s) => SEASON.retire(s);
+export const legend = (me) => SEASON.legend(me);
+export function requestMove(s) { if (s.me.wantMove) return false; s.me.wantMove = true; s.me.trust = clamp(s.me.trust - 10, 0, 100); news(s, '移籍希望を出しました。次の移籍の窓でオファーが増えます'); return true; }
 
 // ---- 成長：成長ポイントで能力を 1 上げる ----
+export const AGE_LOCK = 31, LOCKED = ['spd', 'acc', 'sta', 'jmp'];  // 31歳からは速さ・スタミナ・ジャンプは上げられない（衰えるだけ）
+export const locked = (me, key) => me.age >= AGE_LOCK && LOCKED.includes(key);
 export function grow(s, key) {
-  const me = s.me, v = me.attrs[key]; if (v == null || v >= 99) return false;
+  const me = s.me, v = me.attrs[key]; if (v == null || v >= 99 || locked(me, key)) return false;
   const c = costFor(key, v, me.pos); if (me.gp < c) return false;
   me.gp -= c; me.attrs[key] = v + 1; me.ovr = overall(me.attrs, me.pos);
   return true;

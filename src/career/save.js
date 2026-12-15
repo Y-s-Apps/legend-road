@@ -51,8 +51,15 @@ export async function latestSlot() { const l = (await listSlots()).filter((x) =>
 // 古い版のセーブを今の形に直す（版が上がったときにここへ足す）
 function upgrade(s) {
   if (!s || typeof s !== 'object' || !s.me) throw new Error('セーブデータの形がちがいます');
+  const me = s.me;
+  me.awards ||= []; me.history ||= []; me.cup ||= { apps: 0, starts: 0, min: 0, g: 0, a: 0, rsum: 0, rn: 0, motm: 0, yellow: 0 };
+  me.contract ||= { years: 3, salary: 500 }; s.pending ||= []; s.world ||= null;
   return s;
 }
+
+// ---- 殿堂（引退した選手）。枠とは別に残す ----
+export async function addHall(entry) { const l = await listHall(); l.unshift(entry); await put('hall', l.slice(0, 50)); }
+export async function listHall() { return (await get('hall')) || []; }
 
 // ---- 書き出し・読み込み ----
 export function exportText(s) { return JSON.stringify({ app: 'legend-road', v: VERSION, at: new Date().toISOString(), state: s }); }

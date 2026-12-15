@@ -3,7 +3,7 @@
 import clubs from '../data/clubs.json';
 import players from '../data/players.json';
 import cup from '../data/cup_clubs.json';
-import { setData } from './data.js';
+import { setData, applyWorld } from './data.js';
 import * as C from './career.js';
 import * as S from './save.js';
 
@@ -14,8 +14,8 @@ let state = null, slot = null, timer = 0;
 export const session = {
   get state() { return state; },
   get slot() { return slot; },
-  start(s, n) { state = s; slot = n; return session.save(); },
-  async load(n) { state = await S.loadSlot(n); slot = state ? n : null; return state; },
+  start(s, n) { state = s; slot = n; applyWorld(s.world || null); return session.save(); },
+  async load(n) { state = await S.loadSlot(n); slot = state ? n : null; if (state) applyWorld(state.world || null); return state; },
   // 状態を変える操作はこれを通す（終わったらセーブ）
   act(fn) { const out = fn(state); session.saveSoon(); return out; },
   save() { clearTimeout(timer); return slot ? S.saveSlot(slot, state).catch((e) => console.warn('セーブできなかった', e)) : Promise.resolve(); },

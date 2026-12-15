@@ -21,6 +21,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .btn.small { min-height: 44px; font-size: 14px; padding: 6px 12px; }
 /* 使えないボタン：地は不透明のまま、文字とふちだけ暗く（全体を薄くすると、後ろの3Dが透けて散らかって見える） */
 .btn:disabled { cursor: default; color: rgba(233, 238, 246, 0.4); border-color: rgba(255, 255, 255, 0.07); }
+.btn.primary:disabled { border: 1px solid rgba(200, 255, 46, 0.22); background: #18240c; color: rgba(200, 255, 46, 0.5); }  /* 地は不透明のまま（後ろの3Dが透けない） */
 .btn:active:not(:disabled) { transform: scale(0.98); }
 .icon-btn { width: 44px; height: 44px; border: 0; border-radius: 12px; background: rgba(7, 11, 20, 0.78); display: flex; align-items: center; justify-content: center; flex: none; }
 
@@ -34,6 +35,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .title-menu { position: absolute; left: 28px; right: 28px; bottom: calc(var(--sb) + 64px); display: flex; flex-direction: column; gap: 10px; max-width: 420px; margin: 0 auto; }
 .title-menu .btn.primary { min-height: 64px; font-size: 18px; }
 .title-menu .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.title-menu .row.r3 { grid-template-columns: 1fr 1fr 1fr; }
 .tap-hint { position: absolute; left: 0; right: 0; bottom: calc(var(--sb) + 36px); margin: 0; text-align: center; font-size: 12px; color: var(--sub); transition: opacity 0.6s; }
 .tap-hint.gone { opacity: 0; }
 .ver { position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + 10px); margin: 0; text-align: center; font-size: 10px; color: #6f7b92; }
