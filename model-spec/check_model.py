@@ -103,23 +103,48 @@ def inside_cell(u, v, name):
 
 def circ(d): d = abs(d) % 1; return min(d, 1 - d)
 
-def head_neck(P):
-    # 頭と首の目安（v1.1）。形の好みもあるので「注意」だけ出す
-    def band(y0, y1, xmax=None, xmin=0):
-        return [p for p in P if y0 <= p[1] <= y1 and (xmax is None or xmin <= abs(p[0]) <= xmax)]
-    nk = band(1.545, 1.555, 0.11)
-    if nk:
-        w = max(p[0] for p in nk) - min(p[0] for p in nk); dz = max(p[2] for p in nk) - min(p[2] for p in nk)
-        (ok if 0.11 <= w <= 0.145 and 0.10 <= dz <= 0.135 else warn)(f'首の太さ（高さ 1.55m）幅 {w:.3f}・前後 {dz:.3f} m（目安：幅 0.115〜0.13、前後 0.11〜0.125）')
-        nc = (max(p[2] for p in nk) + min(p[2] for p in nk)) / 2
-        hd = band(1.695, 1.705, 0.09)
-        if hd:
-            hc = (max(p[2] for p in hd) + min(p[2] for p in hd)) / 2
-            (ok if abs(hc - nc) <= 0.03 else warn)(f'頭が首の上に乗っている（高さ 1.70m の頭の前後の中心 {hc:+.3f}、首の中心 {nc:+.3f}。差は 3cm まで）')
-    chin = band(1.58, 1.595, 0.02)
-    if chin:
-        cz = min(p[2] for p in chin); (ok if -0.10 <= cz <= -0.075 else warn)(f'あご先の前後 z={cz:.3f}（目安 −0.09。小さいほど前に出ている）')
-    nose, eye, brow = band(1.65, 1.67, 0.008), band(1.695, 1.705, 0.042, 0.022), band(1.71, 1.72, 0.03)
+def head_neck(P, T):
+    # 頭と首の目安（v1.1）。形の好みもあるので「注意」だけ出す。断面は三角形を平面で切って求める
+    def cut(axis, val, keep):
+        pts = []
+        for t in T:
+            q = [P[k] for k in t]
+            for a, c in ((q[0], q[1]), (q[1], q[2]), (q[2], q[0])):
+                if (a[axis] - val) * (c[axis] - val) < 0:
+                    s = (val - a[axis]) / (c[axis] - a[axis]); p = tuple(a[i] + (c[i] - a[i]) * s for i in range(3))
+                    if keep(p): pts.append(p)
+        return pts
+    def ring(y, xmax):
+        pts = cut(1, y, lambda p: abs(p[0]) <= xmax)
+        if not pts: return None
+        xs, zs = [p[0] for p in pts], [p[2] for p in pts]
+        return max(xs) - min(xs), max(zs) - min(zs), (max(zs) + min(zs)) / 2
+    mid = cut(0, 0.0007, lambda p: 1.45 < p[1] < 1.82)         # 真ん中で縦に切った横顔（真ん中ちょうどの頂点を避けて少しずらす）
+    fr = [(p[1], p[2]) for p in mid if p[2] < -0.02]
+    def front(y):   # その高さの顔のいちばん前（あごの下やのどは後ろなので、いちばん前を取れば顔になる）
+        for band in (0.006, 0.012):
+            c = [z for yy, z in fr if abs(yy - y) <= band]
+            if c: return min(c)
+        return None
+    def back(y0, y1):
+        c = [p[2] for p in mid if y0 <= p[1] <= y1 and p[2] > 0]; return max(c) if c else None
+    n = ring(1.55, 0.11)
+    if n:
+        w, dz, nc = n
+        (ok if 0.11 <= w <= 0.145 and 0.108 <= dz <= 0.135 else warn)(f'首の太さ（高さ 1.55m）幅 {w:.3f}・前後 {dz:.3f} m（目安：幅 0.115〜0.13、前後 0.11〜0.125）')
+        h = ring(1.70, 0.09)
+        if h: (ok if abs(h[2] - nc) <= 0.03 else warn)(f'頭が首の上に乗っている（高さ 1.70m の頭の前後の中心 {h[2]:+.3f}、首の中心 {nc:+.3f}。差は 3cm まで）')
+    nape, skull = back(1.585, 1.615), back(1.65, 1.75)
+    if nape and skull:
+        (ok if skull - nape <= 0.04 else warn)(f'うなじ（高さ 1.60m の首の後ろ z={nape:+.3f}）と後頭部（z={skull:+.3f}）の差 {(skull - nape) * 100:.1f}cm（4cm まで。大きいと頭が首から突き出て見える）')
+    for y, lab, lo, hi in ((1.715, '眉の骨', -0.102, -0.092), (1.66, '鼻先', -0.120, -0.106), (1.628, 'くちびる', -0.099, -0.089), (1.585, 'あご先', -0.095, -0.083)):
+        z = front(y)
+        if z is not None: (ok if lo <= z <= hi else warn)(f'横顔：{lab}（高さ {y}m）z={z:+.3f}（目安 {lo:+.3f}〜{hi:+.3f}。小さいほど前に出ている）')
+    zn, zb, zr = front(1.698), front(1.718), front(1.678)
+    if zn is not None and zb is not None and zr is not None:
+        d = zn - min(zb, zr)
+        (ok if d >= 0.004 else warn)(f'横顔：鼻のつけ根のくぼみ {d * 1000:.0f}mm（眉の骨と鼻すじより奥へ 4mm 以上。ないと横顔が平らに見える）')
+    nose, eye, brow = [p for p in P if 1.65 <= p[1] <= 1.67 and abs(p[0]) <= 0.008], [p for p in P if 1.695 <= p[1] <= 1.705 and 0.022 <= abs(p[0]) <= 0.042], [p for p in P if 1.71 <= p[1] <= 1.72 and abs(p[0]) <= 0.03]
     if nose and eye:
         d = min(p[2] for p in eye) - min(p[2] for p in nose)
         (ok if d >= 0.02 else warn)(f'鼻の高さ（目の位置より {d * 100:.1f}cm 前。目安 2.5〜3cm）')
@@ -136,9 +161,10 @@ def check_png(path):
     name = os.path.basename(path); info = png_info(path)
     if not info: ng(f'{name}：PNG ではない'); return
     w, h, depth, ctype = info; kind = {0: 'グレー', 2: 'RGB', 4: 'グレー＋透明', 6: 'RGBA'}.get(ctype, f'type{ctype}')
-    want = (2048, 2048) if 'normal' in name else (1024, 512)
+    want = (2048, 2048) if 'normal' in name else (1024, 512)   # face・beard・head_detail・scalp は頭の区画の 2 倍
     (ok if (w, h) == want else ng)(f'{name}：大きさ {w}×{h}（{want[0]}×{want[1]}）')
     if 'head_detail' in name: (ok if ctype in (0, 4) else warn)(f'{name}：{kind}（グレーで。128 が「変えない」）')
+    elif 'scalp' in name: (ok if ctype in (0, 4, 6) else warn)(f'{name}：{kind}（グレーか透明つきで。白＝髪の色を塗る）')
     elif 'normal' in name: (ok if ctype in (2, 6) else ng)(f'{name}：{kind}（RGB で）')
     else: (ok if ctype in (4, 6) else ng)(f'{name}：{kind}（透明つきの RGBA で。肌は描かず背景は透明）')
     if depth != 8: warn(f'{name}：{depth}bit（8bit に）')
@@ -252,7 +278,7 @@ def check(path):
             face = [p for p, d in zip(P, dom) if d == head_j and 1.64 < p[1] < 1.69]
             if face:
                 zf = min(p[2] for p in face); (ok if zf < -0.085 else ng)(f'{name}：顔が -Z を向いている（鼻先 z={zf:.3f}）')
-            if name == 'body': head_neck(P)
+            if name == 'body': head_neck(P, T)
         has_col = any('COLOR_0' in pr['attributes'] for pr in prims)
         if name in ('body', 'body_lod1') or name.startswith('hair_'):
             (ok if has_col else warn)(f'{name}：頂点カラーの陰（COLOR_0）' + ('あり' if has_col else 'がない（v1.1 で必須。見本モデルには入っていない）'))
