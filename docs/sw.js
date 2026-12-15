@@ -1,17 +1,18 @@
 // LEGEND ROAD の Service Worker（版とファイル一覧は vite.config.js がビルド時に埋める）
-const VERSION = '76a182a15e';
+const VERSION = 'af5793bdbe';
 const CACHE = 'legend-road-' + VERSION;
 const FILES = [
  "./",
- "./assets/RoomEnvironment-Bbmpurtt.js",
- "./assets/career-C8bsf5Wp.js",
- "./assets/career-CvD4XnuY.js",
- "./assets/create-CL5_5e1Z.js",
- "./assets/cutil-B_nfLhBS.js",
- "./assets/gltfPlayer-B8i-5FDp.js",
- "./assets/index-Bgtf_Uti.css",
- "./assets/index-DTdgtGqF.js",
- "./assets/offers-BI2r-Y9-.js",
+ "./assets/RoomEnvironment-BDVPmFAh.js",
+ "./assets/career-Btbw_uYu.js",
+ "./assets/career-CEwlYJ40.js",
+ "./assets/create-D4ZB3ACT.js",
+ "./assets/cutil-BM3nSxdW.js",
+ "./assets/gltfPlayer-BvyLXJcl.js",
+ "./assets/hall-nrmsuMKK.js",
+ "./assets/index-BiJFqIV0.js",
+ "./assets/index-CmsxMirP.css",
+ "./assets/offers-BD8C0f17.js",
  "./assets/oswald-latin-500-normal-B-eyT0Dw.woff2",
  "./assets/oswald-latin-500-normal-DM85Di4w.woff",
  "./assets/oswald-latin-700-normal-UmC9Ev9x.woff",

@@ -22,8 +22,9 @@ export function showTitle({ onCameraTest, onNew, onContinue, latest }) {
     <div class="title-menu">
       <button class="btn primary" id="new">新しく始める<span>選手を作ってJ1へ</span></button>
       <button class="btn" id="cont" disabled>続きから<span>セーブデータはまだありません</span></button>
-      <div class="row">
-        <button class="btn small" id="cam">試合カメラの試作</button>
+      <div class="row r3">
+        <button class="btn small" id="cam">カメラ試作</button>
+        <button class="btn small" id="hall">殿堂</button>
         <button class="btn small" id="set">設定</button>
       </div>
     </div>
@@ -56,6 +57,7 @@ export function showTitle({ onCameraTest, onNew, onContinue, latest }) {
   cont.addEventListener('click', () => onContinue());
   $('#cam', el).addEventListener('click', () => onCameraTest());
   $('#set', el).addEventListener('click', () => openSettings());
+  $('#hall', el).addEventListener('click', () => import('./hall.js').then((m) => m.openHall()));
 
   const ver = $('.ver', el);
   const drawVer = () => { ver.textContent = `v0.2 試作 ・ ${__BUILD_DATE__} ・ ${isStandalone() ? 'ホーム画面から起動中' : 'ブラウザで表示中'} ・ ${pwa.version}`; };

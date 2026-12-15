@@ -54,7 +54,7 @@ if (mode === 'offers') {
 function autoplay(s, verbose = false) {
   const me = s.me, rows = [];
   const pickTrain = () => Object.entries(C.TRAINING).filter(([k]) => (me.pos === 'GK') === (k === 'gk')).map(([k, t]) => [k, t.keys.reduce((a, x) => a + me.attrs[x], 0)]).sort((a, b) => b[1] - a[1])[0][0];
-  const growAll = () => { for (;;) { const ks = shownAttrs(me.pos).map((k) => [k, weightOf(k, me.pos) / costFor(k, me.attrs[k], me.pos)]).sort((a, b) => b[1] - a[1]); if (!C.grow(s, ks[0][0])) break; } };
+  const growAll = () => { for (;;) { const ks = shownAttrs(me.pos).filter((k) => me.attrs[k] < 99 && !C.locked(me, k)).map((k) => [k, weightOf(k, me.pos) / costFor(k, me.attrs[k], me.pos)]).sort((a, b) => b[1] - a[1]); if (!ks.length || !C.grow(s, ks[0][0])) break; } };
   while (s.phase !== 'seasonEnd') {
     C.train(s, pickTrain());
     while (s.phase === 'trained') {
@@ -94,4 +94,46 @@ if (mode === 'trace') {
   const s = C.newCareer(profile(process.argv[4] || 'OMF', process.argv[5] || 'hs'), 77); const off = s.offers[0]; C.join(s, off.club, off.nums[0]);
   console.log(D.clubById.get(off.club).name, '総合', s.me.ovr, '戦力', strengthOf(off.club, s.me).toFixed(1));
   for (const x of autoplay(s)) console.log(x.label.padEnd(16), C.ROLE[x.role].padEnd(5), `${x.min}分`, x.rating == null ? '  -' : x.rating.toFixed(1), x.g ? `${x.g}G` : '', x.a ? `${x.a}A` : '', '信頼度', x.trust, '総合', x.ovr, '調子', C.COND[x.cond]);
+}
+
+// 自分の伸び方：node tests/career_sim.mjs growth 年数（LR_COST=4,6,10,16,25 で必要なポイントを試せる）
+if (process.env.LR_COST) { const { COST } = await import('../src/career/attrs.js'); process.env.LR_COST.split(',').forEach((v, i) => (COST[i] = +v)); }
+if (mode === 'growth') {
+  const years = N || 14;
+  for (const [pos, org] of [['OMF', 'hs'], ['CF', 'univ'], ['CB', 'hs'], ['SB', 'univ'], ['GK', 'hs']]) {
+    const s = C.newCareer(profile(pos, org), 4242); const off = s.offers[0]; C.join(s, off.club, off.nums[0]); const row = [];
+    for (let y = 0; y < years && s.phase !== 'retired'; y++) {
+      autoplay(s); row.push(`${s.me.age}:${s.me.ovr}${s.me.season.apps < 15 ? '*' : ''}`);
+      C.offseason(s); while (s.pending.length) { const p = s.pending[0]; C.decide(s, 0, p.type === 'retire' ? false : p.type === 'renew' ? true : p.type === 'number' ? p.nums[0] : p.must ? { i: 0 } : null); }
+      C.startSeason(s);
+    }
+    console.log(pos.padEnd(4), org.padEnd(5), row.join(' '));
+  }
+}
+
+// 何シーズンも回す：node tests/career_sim.mjs multi 年数 ポジション 出身。決めごとは自動（更新は受ける、移籍は断る（出るしかないときは1つ目）、背番号は受ける、引退は打診で受ける）
+if (mode === 'multi') {
+  const years = N || 8, pos = process.argv[4] || 'OMF', org = process.argv[5] || 'hs';
+  const s = C.newCareer(profile(pos, org), 4242); const off = s.offers[0]; C.join(s, off.club, off.nums[0]);
+  const { strengthOf } = await import('../src/career/league.js');
+  for (let y = 0; y < years && s.phase !== 'retired'; y++) {
+    autoplay(s);
+    const a = s.lastAwards, t = C.table(s), str = D.clubs.map((c) => strengthOf(c.id, s.me)).sort((x, y2) => y2 - x);
+    const sc = a.scorer ? (a.scorer.id === 'me' ? '自分' : D.byId.get(a.scorer.id)?.name) : '-';
+    console.log(`${s.year}/${(s.year + 1) % 100}`, D.clubById.get(s.me.club).short.padEnd(5), `${s.me.age}歳 総合${s.me.ovr}`, `J1 ${s.me.season.apps}試合 ${s.me.season.g}G ${s.me.season.a}A 平均${(C.avgRating(s.me.season) ?? 0).toFixed(2)}`,
+      `カップ${s.me.cup.apps}`, `表彰[${a.mine.join('・')}]`, process.env.LR_B11 ? `B11[${a.best11.map((id) => id === 'me' ? '自分' : D.byId.get(id)?.name + D.byId.get(id)?.ovr).join(',')}]` : '', `優勝 ${D.clubById.get(t[0].id).short}(${t[0].pts})`, `得点王 ${sc} ${a.scorer?.g ?? ''}`, `戦力 ${str[0].toFixed(1)}〜${str[19].toFixed(1)}`, `選手 ${D.players.length}人`);
+    C.offseason(s);
+    while (s.pending.length) {
+      const p = s.pending[0];
+      if (p.type === 'retire') C.decide(s, 0, true);
+      else if (p.type === 'renew') C.decide(s, 0, true);
+      else if (p.type === 'number') C.decide(s, 0, p.nums[0]);
+      else C.decide(s, 0, p.must ? { i: 0 } : null);
+      if (s.phase === 'retired') break;
+    }
+    if (s.phase === 'retired') { console.log('引退', s.hall.grade, s.hall.pts, '点'); break; }
+    C.startSeason(s);
+  }
+  console.log('通算', s.me.career.apps, '試合', s.me.career.g, 'G', s.me.career.a, 'A', 'レジェンド度', C.legend(s.me));
+  console.log('JSON の大きさ', Math.round(JSON.stringify(s).length / 1024), 'KB', Object.entries(s).map(([k, v]) => [k, Math.round(JSON.stringify(v ?? null).length / 1024)]).filter((x) => x[1] >= 2).map((x) => x.join(':')).join(' '), 'world.p', Math.round(JSON.stringify(s.world.p).length / 1024), 'add', s.world.add.length, Math.round(JSON.stringify(s.world.add).length / 1024));
 }

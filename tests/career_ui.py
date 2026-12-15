@@ -73,8 +73,38 @@ try:
             click('.cv-nav button:nth-child(5)'); snap('record'); snap('record_bottom', '.cv-body')
             click('.cv-nav button:nth-child(1)'); snap('home_w16')
             click('.cv-head .icon-btn'); pg.wait_for_timeout(400); snap('menu')
-            click('.sheet-actions .btn:nth-child(4)'); pg.wait_for_selector('.title h1'); pg.wait_for_timeout(1200); snap('title_cont')
+            pg.click('.sheet-actions .btn:has-text("タイトルにもどる")'); pg.wait_for_selector('.title h1'); pg.wait_for_timeout(1200); snap('title_cont')
             click('#cont'); pg.wait_for_selector('.slot'); snap('load')
+            # 続きから → シーズンの最後まで早送り → シーズン終了・オフシーズン（決めごとを見せるため、オファー・更新・背番号・引退の打診を足す）→ 引退 → 殿堂
+            click('.slot'); pg.wait_for_selector('.me-card')
+            pg.evaluate("""(() => { const K = window.__LR.career(), C = K.C, s = K.session.state;
+              while (s.phase !== 'seasonEnd') { C.train(s, 'pass'); while (s.phase === 'trained') { C.announce(s); C.playRound(s); C.next(s); } C.nextWeek(s); } K.session.save(); })()""")
+            click('.cv-nav button:nth-child(2)'); click('.cv-nav button:nth-child(1)'); snap('season_end'); snap('season_end_bottom', '.cv-body')
+            primary(); pg.wait_for_timeout(300)
+            pg.evaluate("""(() => { const K = window.__LR.career(), s = K.session.state, me = s.me, other = ['urawa', 'kyoto'].find((c) => c !== me.club);
+              s.pending = [{ type: 'renew', years: 3, salary: 1200 }, { type: 'number', nums: [10, 7] }, { type: 'transfer', window: 'summer', offers: [{ club: other, kind: 'transfer', years: 3, salary: 1500, nums: [14, 17, 20, 23], outlook: 'bench', strength: 72.1 }] }, { type: 'retire', forced: false }]; })()""")
+            click('.cv-nav button:nth-child(2)'); click('.cv-nav button:nth-child(1)'); snap('offseason'); snap('offseason_bottom', '.cv-body')
+            click('.cv-head .icon-btn'); pg.wait_for_timeout(400); snap('menu_off')
+            pg.click('.sheet-head [data-close]'); pg.wait_for_timeout(400)
+            # 決めごとを片づけて 2シーズン目へ → 記録（シーズンごと）・メニュー（移籍希望）
+            pg.evaluate("(() => { window.__LR.career().session.state.pending = []; })()")
+            click('.cv-nav button:nth-child(2)'); click('.cv-nav button:nth-child(1)'); snap('offseason_empty')
+            primary(); pg.wait_for_selector('.me-card'); snap('season2')
+            click('.cv-nav button:nth-child(5)'); snap('record2'); snap('record2_bottom', '.cv-body')
+            click('.cv-nav button:nth-child(1)'); click('.cv-head .icon-btn'); pg.wait_for_timeout(400); snap('menu_season')
+            pg.click('.sheet-actions .btn:has-text("移籍希望を出す")'); pg.wait_for_timeout(700); snap('move_ask')
+            pg.click('.sheet .btn.primary'); pg.wait_for_timeout(600); click('.cv-nav button:nth-child(2)'); snap('player_move')
+            # 31歳にして、上げられない能力を見る
+            pg.evaluate("(() => { const K = window.__LR.career(); K.session.state.me.age = 31; K.session.state.me.gp = 300; })()")
+            click('.cv-nav button:nth-child(1)'); click('.cv-nav button:nth-child(2)'); snap('player_31')
+            pg.evaluate("""(() => { const K = window.__LR.career(), C = K.C, s = K.session.state;
+              while (s.phase !== 'seasonEnd') { if (s.phase === 'week') C.train(s, 'pass'); while (s.phase === 'trained') { C.announce(s); C.playRound(s); C.next(s); } if (s.phase === 'done' || s.phase === 'week') C.nextWeek(s); } C.offseason(s); s.pending = []; K.session.save(); })()""")
+            click('.cv-nav button:nth-child(2)'); click('.cv-nav button:nth-child(1)')
+            click('.cv-head .icon-btn'); pg.wait_for_timeout(400)
+            pg.click('.sheet-actions .btn:has-text("現役を引退する")'); pg.wait_for_timeout(700); snap('retire_ask')
+            click('.sheet .btn.primary'); pg.wait_for_timeout(600); snap('retired'); snap('retired_bottom', '.cv-body')
+            primary(); pg.wait_for_selector('.title h1'); pg.wait_for_timeout(800)
+            click('#hall'); pg.wait_for_timeout(500); snap('hall')
             if errs: print('  エラー：', errs[:5]); ok = False
             # 一覧
             f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 22)

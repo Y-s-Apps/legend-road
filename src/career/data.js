@@ -1,3 +1,4 @@
+import { FIELD, GKA, lineOf } from './attrs.js';
 // クラブと選手のデータ。ブラウザでは career/index.js が JSON を読みこんで渡し、テスト（node）では fs で読んで渡す
 // D.clubs：J1 20クラブ、D.cup：カップ戦用の仮名クラブ60、D.players：いまの選手（2シーズン目からは world で変わる）
 // world（キャリアの状態に入る。シーズンをまたぐと変わる）：{ p: { 選手id: { c: クラブ, n: 背番号, a: 年齢, o: 総合, t: 潜在, s: 出場の割合, x: 1＝引退 } }, add: [新人], season }
@@ -20,15 +21,31 @@ export function applyWorld(world) {
     for (const k in b.attrs) attrs[k] = Math.max(1, Math.min(99, Math.round(b.attrs[k] + d)));
     out.push({ ...b, club: o.c ?? b.club, num: o.n ?? b.num, age: o.a ?? b.age, ovr: o.o ?? b.ovr, pot: o.t ?? b.pot, attrs, _s: o.s });
   }
-  for (const n of world?.add || []) if (!w[n.id]?.x) { const o = w[n.id] || {}; out.push({ ...n, club: o.c ?? n.club, num: o.n ?? n.num, age: o.a ?? n.age, ovr: o.o ?? n.ovr, pot: o.t ?? n.pot, _s: o.s }); }
+  const gone = [];
+  for (const b of D.base) if (w[b.id]?.x) gone.push({ ...b, retired: true });
+  for (const c of world?.add || []) {
+    const n = rookie(c), o = w[n.id] || {}, d = (o.o ?? n.ovr) - n.ovr, attrs = {};
+    for (const k in n.attrs) attrs[k] = Math.max(1, Math.min(99, Math.round(n.attrs[k] + d)));
+    (o.x ? gone : out).push({ ...n, club: o.c ?? n.club, num: o.n ?? n.num, age: o.a ?? n.age, ovr: o.o ?? n.ovr, pot: o.t ?? n.pot, attrs, _s: o.s, retired: !!o.x });
+  }
   D.players = out;
   D.byClub = new Map(D.clubs.map((c) => [c.id, []])); D.byId = new Map();
   for (const p of out) { D.byClub.get(p.club)?.push(p); D.byId.set(p.id, p); }
+  for (const p of gone) D.byId.set(p.id, p);   // 引退・海外へ移籍した選手も、名前は引けるように（ロスターには入れない）
   // 監督の信頼（出場時間の割合）：1シーズン目は実際の出場時間、2シーズン目からは world の値
   for (const [, ps] of D.byClub) {
     const top = Math.max(1, ...ps.map((p) => p.min_cur + 0.35 * p.min_old));
     for (const p of ps) p.share = p._s ?? (p.min_cur + 0.35 * p.min_old) / top;
   }
+}
+// 新人は小さな形でセーブに入れる：{ id, c, n, nm, p, f, a, h, o, t, at: 能力（RKEYS の順）, y }
+export const RKEYS = [...FIELD, ...GKA];
+export const packRookie = (x) => ({ id: x.id, c: x.club, n: x.num, nm: x.name, p: x.pos_detail, f: x.foot === '左' ? 'L' : 'R', a: x.age, h: x.height, o: x.ovr, t: x.pot, at: RKEYS.map((k) => x.attrs[k] ?? 0), y: x.rookie });
+export function rookie(c) {
+  if (c.attrs) return c;   // 古い形
+  const attrs = {}; RKEYS.forEach((k, i) => { if (c.at[i]) attrs[k] = c.at[i]; });
+  return { id: c.id, club: c.c, num: c.n, name: c.nm, pos: lineOf(c.p), pos_detail: c.p, foot: c.f === 'L' ? '左' : '右', age: c.a, born: '', birthplace: '', height: c.h, weight: c.h - 106, hg: false,
+    apps: 0, goals: 0, min_cur: 0, min_old: 0, ovr: c.o, pot: c.t, attrs, rookie: c.y };
 }
 export const club = (id) => D.clubById.get(id);
 export const roster = (id) => D.byClub.get(id) || [];

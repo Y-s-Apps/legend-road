@@ -81,9 +81,10 @@ export function makeAttrs(pos, base, height) {
 export const shownAttrs = (pos) => (pos === 'GK' ? [...GKA, 'jmp', 'cmp', 'lpa', 'spd', 'phy'] : FIELD);
 
 // 成長：1 上げるのに必要なポイント
-export const costOf = (v) => (v < 60 ? 4 : v < 70 ? 6 : v < 80 ? 10 : v < 90 ? 16 : 25);
+export const COST = [4, 6, 10, 20, 40];  // 〜59・60台・70台・80台・90台（仕様書は 80台16・90台25。それだと高卒で23歳・総合90になるので重くした）
+export const costOf = (v) => COST[v < 60 ? 0 : v < 70 ? 1 : v < 80 ? 2 : v < 90 ? 3 : 4];
 // GK の総合力は 7 項目だけで決まり、1 上げたときの伸びがフィールドの約 2.4 倍。そのぶん GK の項目は必要なポイントを 2 倍に
 const GK_KEYS = new Set([...GKA, 'jmp', 'cmp']);
 export const costFor = (key, v, pos) => costOf(v) * (pos === 'GK' && GK_KEYS.has(key) ? 2 : 1);
 // 年齢による成長ポイントの倍率
-export const ageMult = (age) => (age <= 23 ? 1.2 : age <= 29 ? 1 : age <= 32 ? 0.8 : 0.6);
+export const ageMult = (age) => (age <= 23 ? 1.2 : age <= 29 ? 1 : age <= 32 ? 0.8 : age <= 34 ? 0.5 : 0.3);

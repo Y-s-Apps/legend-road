@@ -38,8 +38,8 @@ export const LABEL = {
 export function playOwnMatch(r, { me, fx, myStr, oppStr, role, trust, neutral = false }) {
   const home = fx.h === me.club, opp = home ? fx.a : fx.h;
   const d = (home ? myStr - oppStr : oppStr - myStr) + normal(r) * FORM_SD, hm = neutral ? (HOME + AWAY) / 2 : HOME, am = neutral ? (HOME + AWAY) / 2 : AWAY;
-  const hg = poisson(r, hm * Math.exp(K * d)), ag = poisson(r, am * Math.exp(-K * d));
-  const myG = home ? hg : ag, opG = home ? ag : hg;
+  let hg = poisson(r, hm * Math.exp(K * d)), ag = poisson(r, am * Math.exp(-K * d));
+  const myG = home ? hg : ag; let opG = home ? ag : hg;
 
   // 出場時間：先発は 90 分（交代で下がることも）、ベンチは途中出場することがある
   let on = null, off = null;
@@ -48,6 +48,10 @@ export function playOwnMatch(r, { me, fx, myStr, oppStr, role, trust, neutral = 
   const min = on == null ? 0 : off - on;
   const mf = min / 90, A = me.attrs, R = RATE[me.pos] || RATE.CMF, cnt = {};
   const add = (k, n = 1) => { if (n > 0) cnt[k] = (cnt[k] || 0) + n; };
+  // 自分が GK のとき：上手いほど、失点の一部を止める（総合力はクラブの戦力に 14 分の 1 しか入らないので）
+  let stopped = 0;
+  if (me.pos === 'GK' && min > 0) { const gq0 = (A.gkr + A.gkc + A.gkp) / 3; for (let i = 0; i < opG; i++) if (chance(r, clamp((gq0 - 74) * 0.01, 0, 0.22) * mf)) stopped++; }
+  if (stopped) { opG -= stopped; if (home) ag = opG; else hg = opG; }
   const minutes = (n) => Array.from({ length: n }, () => randInt(r, 1, 90)).sort((a, b) => a - b);
   const onPitch = (m) => on != null && m > on && m <= off;
 
@@ -92,7 +96,7 @@ export function playOwnMatch(r, { me, fx, myStr, oppStr, role, trust, neutral = 
     if (me.pos === 'GK') {
       const gq = (A.gkr + A.gkc + A.gkp) / 3;
       const saves = poisson(r, 2.2 * Math.exp(-K * d) * mf);
-      add('save', saves); add('bigSave', binom(r, saves, clamp(0.1 + (gq - 70) * 0.004, 0.03, 0.25)));
+      add('save', saves + stopped); add('bigSave', stopped + binom(r, saves, clamp(0.1 + (gq - 70) * 0.004, 0.03, 0.25)));
       add('conceded', opG); add('avoidable', binom(r, opG, clamp(0.16 - (gq - 65) * 0.004, 0.04, 0.3)));
     }
     if (opG === 0 && min >= 60) { if (me.pos === 'GK') add('cleanGK'); else if (['CB', 'SB'].includes(me.pos)) add('cleanDF'); }
