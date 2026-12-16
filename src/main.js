@@ -69,7 +69,39 @@ async function goContinue() {
 }
 function goCareer() {
   stage.paused = true;   // キャリアの画面は不透明なので、3Dの描画を休ませる（電池のため）
-  import('./screens/career.js').then(({ showCareer }) => showCareer({ onTitle: goTitle }));
+  import('./screens/career.js').then(({ showCareer }) => showCareer({ onTitle: goTitle, onPractice: playPractice }));
+}
+
+// 練習のミニゲーム（src/practice）：キャリアの画面を隠して、全画面で遊ぶ。結果 { score, stats, summary } か、やめたら null
+// s はキャリアの状態（s.me と s.me.club を使う）。テストでは window.__LR.goPractice(menu, me) で、キャリアなしで開ける
+async function playPractice(menu, s) {
+  const [P, { kitFor }, { club }, { audio }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./career/data.js'), import('./audio.js')]);
+  const me = s.me, c = me.club ? club(me.club) : null;
+  return runPracticeWith(P, menu, {
+    me: { pos: me.pos, foot: me.foot || 'R', attrs: { ...me.attrs }, ovr: me.ovr, cond: me.cond, age: me.age, look: me.look, num: me.num, name: [me.last, me.first].filter(Boolean).join(' ') },
+    kit: { field: kitFor(c?.colors || ['#c8ff2e', '#0a1406'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } },
+    seed: (s.rng ^ (s.wk || 0) * 7919) >>> 0, audio,
+  });
+}
+async function runPracticeWith(P, menu, base) {
+  const ui = document.getElementById('ui'), root = h('<div class="practice-root"></div>');
+  ui.classList.add('practicing'); ui.append(root);
+  const was = stage.paused; stage.paused = false;
+  let r = null;
+  try { r = await P.runPractice(menu, { ...base, stage, root, quality: quality() }); }
+  catch (e) { console.error(e); toast('練習を始められませんでした'); }
+  root.remove(); ui.classList.remove('practicing'); stage.paused = was;
+  return r;
+}
+// テスト用：キャリアなしで練習を開く（me を省くと、総合65のCFの見本）
+async function goPractice(menu, me) {
+  const [P, { kitFor }, { audio }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./audio.js')]);
+  const A = {}; for (const k of ['spd', 'acc', 'sta', 'phy', 'jmp', 'drb', 'ctl', 'spa', 'lpa', 'sht', 'pow', 'hed', 'crv', 'def', 'tkl', 'off', 'cmp', 'gkr', 'gkc', 'gko', 'gkp', 'gkk']) A[k] = 65;
+  const m = { pos: menu === 'gk' ? 'GK' : 'CF', foot: 'R', attrs: A, ovr: 65, cond: 3, age: 20, look: null, num: menu === 'gk' ? 1 : 9, name: 'テスト 選手', ...(me || {}) };
+  const r = await runPracticeWith(P, menu, { me: m, kit: { field: kitFor(['#c8102e', '#1a1a1e'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } }, seed: 12345, audio });
+  window.__practiceResult = r;
+  goTitle();
+  return r;
 }
 
 // 試合を見る（試作）：試合エンジンの AI どうしの試合を3Dで。クラブは毎回ちがう組み合わせ
@@ -113,7 +145,7 @@ const boot = h('<p class="boot" role="status">読み込み中…</p>'); document
 Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読めなかった', e)), new Promise((r) => setTimeout(r, 8000))]).then(() => { boot.remove(); goTitle(); });
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
-  stage, goTitle, goCameraTest, goWatch,
+  stage, goTitle, goCameraTest, goWatch, goPractice,
   career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）

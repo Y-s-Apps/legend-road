@@ -69,7 +69,13 @@ src/ui.js                 DOM の部品（トースト、シート、切り替�
 src/screens/title.js      タイトル画面と設定
 src/screens/camtest.js    試合カメラの試作の画面（スコア、ミニマップ、fps）。いまは開発用（window.__LR.goCameraTest()）
 src/screens/watch.js      試合を見る（試作）：スコア・時計・ミニマップ・出来事の帯（ゴール・ポスト・警告・オフサイド・PK・交代）・速さ ×1/×2/×4・カメラ 広く/近く・試合終了のカード
-src/three/matchview.js    試合エンジンの試合を3Dで描く：22人とボールをコマの間で補間、キック・構え、ユニフォームの色がぶつからない組み合わせ（teamKits）、カメラ
+src/three/matchview.js    試合エンジンの試合を3Dで描く：22人とボールをコマの間で補間、キック・構え、カメラ
+src/three/kits.js         ユニフォームの色（クラブの2色から kitFor、ぶつからない組み合わせ teamKits、GK の色）。試合・練習で共通
+src/three/ball3d.js       3Dのボールの見た目（makeBall）。試合・練習で共通
+src/play/gesture.js       指の動きの判定（タップ・ダブルタップ・弾く・なぞる・長押し・スティック。仕様書の初期値は G）。試合と練習で共通
+src/play/ground.js        画面の点 ⇄ 芝の上の点（toGround・toScreen・lineToGround）
+src/practice/             練習のミニゲーム（Gemini 4 Neon に発注。index.js の GAMES に入ったメニューだけ遊べる。runPractice(menu, ctx)）
+practice-spec/            練習のミニゲームの発注書：BRIEF.md（仕様・入口と出口・合格テスト）、PROMPT.md（Antigravity に貼る文）。REPORT.md は Gemini が書く
 src/three/stage.js        3Dの描画、画質の自動調整（重いと 高→中→低 に下げる）
 src/three/stadium.js      ピッチ、ゴール、スタンドと観客、屋根と照明、広告ボード、光
 src/three/body.js         選手の体。骨17本のスキンメッシュを数値から作る（外部の3Dデータなし）。形は全選手で共有
@@ -145,6 +151,7 @@ tests/dev/match_video.py  開発用：trace を上から見た動画にする
 tests/watch.py            試合を見る（3D）を決めた組み合わせ・シードで撮る（python3 tests/watch.py 15 se max）→ tests/out/wt_機種_*.png、wt_sheet_機種.jpg
 tests/dev/watch_clip.py   開発用：試合を見る（3D）の動画（開始秒・長さ・wide|near）
 tests/dev/watch_frame.py  開発用：ボールが画面の見える範囲（上下の UI を除く）から外れる割合を数える（wide|near 秒）
+tests/gesture_sim.mjs     指の動きの判定を画面なしで確かめる（node tests/gesture_sim.mjs）
 tests/extras_ui.py        設定・エディット・遊び方・セーブの書き出しを操作して撮り、キャリアで架空の名前が出るか・実名に戻るかを見る（python3 tests/extras_ui.py 15 se max）→ tests/out/ex_*
 docs/                     ビルドの出力（GitHub Pages がここを配信する。手で編集しない）
 ```
@@ -322,5 +329,11 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
 - 次（2026-12-15、ゆうてぃー：Fable 5.2 の週の上限が近いので、Opus 5.5 で進められるところを先に）：
   - Opus 5.5（high）で進められる：選手作成の画面（名前・ポジション・利き足・見た目。looks.js の選択肢と spawnPlayer のアップ表示）、キャリアのロジック（日程・他会場・評価点・成長・移籍。仕様書どおり）、セーブと書き出し。
   - Fable 5.2（high）に戻ってから：フェーズ3（試合エンジン）、選手モデルの残り（上の「残り」）。
+- 練習のミニゲームは Gemini 4 Neon に頼む（2026-12-16、ゆうてぃー「そうしよう」）：
+  - わけ：試合エンジン・操作・カメラ・UI はつながりが強いのでソーイが続ける。ミニゲームは入口と出口がはっきりしていて、ほかとぶつかりにくい。
+  - 発注書は practice-spec/BRIEF.md。さわってよいのは src/practice/**・tests/practice_*・practice-spec/REPORT.md だけ。ブランチ practice-minigames → PR → ソーイがレビューして、docs を作り直してマージ（ゆうてぃーの OK のあと）。
+  - キャリアとのつなぎ（ソーイ側。済み）：練習の画面で GAMES にあるメニューを選ぶと main.js の playPractice が全画面で遊ばせ、score（0〜100）を C.train(s, menu, { score, stats, summary }) に渡す。ないメニューはいままでどおり自動。
+    テストでは window.__LR.goPractice(menu, me) でキャリアなしで開ける（戻り値は window.__practiceResult）。
+  - 操作の判定（src/play/gesture.js）は試合と共通。練習で覚えた操作が試合でそのまま使えるように、Gemini にも独自の判定を作らせない。
 - 更新の知らせ：iPhone はアプリが裏で閉じられると、次に開いたとき案内なしで新しい版になる。そのときは「新しい版になりました」を出す（pwa.js の gotVersion）。設定の「アプリの版」で版の番号と「更新を確かめる」。
 - 選手モデルでまだやっていないこと：GKのダイブ、ヘディング、スライディング、トラップ、倒れる・喜ぶ動き、顔の作り分け、長袖インナー、クラブごとのユニフォーム（フェーズ3〜4で必要になったら足す）。
