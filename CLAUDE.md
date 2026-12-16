@@ -173,6 +173,7 @@ node tests/career_sim.mjs season 8       # キャリアの数字を変えたら�
 python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
 ```
 
+- ビルドの道具は Vite 7（2026-12-16 に 5 から上げた。npm audit の弱点 2つ＝開発サーバーの esbuild・vite を直すため。Node 20.19 か 22.12 以上が要る）。8 は Rolldown に変わる大きな変更なので、上げるときはテストを全部回す。
 - テストは Playwright（pip の playwright 1.63.0 と同梱の Chromium）。WebGL は swiftshader で描くので fps は実機よりかなり低い。
 - テストでは localStorage に `quality:'high'` を入れてから開く（自動だと遅さを検知して画質が下がるため）。
 - 変更したら `npm run build` で docs/ を作り直し、docs/ もコミットする（Pages は docs/ をそのまま配信する）。
