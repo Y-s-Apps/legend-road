@@ -1,5 +1,5 @@
 // 試合で芝の上に描くもの：足元のガイド（輪と進む向きの矢印）、なぞった線、受け手の輪、ゴールの照準、近くの相手の印
-// 線と印だけ。文字は出さない（LEGEND GOALS と同じ考え）
+// 線と印だけ。文字は出さない（LEGEND GOALS と同じ考え）。決断スローの矢印の文字（縦へ・中へ）は画面の側（play.js）で出す
 import * as THREE from 'three';
 import { HZ } from '../match/const.js';
 
@@ -28,7 +28,16 @@ export function makeOverlay(scene) {
   const aim = add(new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 32), mat(GOLD, 0.95)), 9); aim.visible = false;
   // 寄せる相手の印
   const foe = add(new THREE.Mesh(new THREE.RingGeometry(0.6, 0.72, 40).rotateX(-Math.PI / 2), mat(WHITE, 0.7)), 6); foe.position.y = 0.04; foe.visible = false;
-  let fade = 0;
+  // 決断スローの2本の矢印（足元から芝の上に。縦へ＝ライム、中へ＝金。モックと同じ色）。長さ 5.2m、先が三角。下に黒い縁（芝の上で見えやすく）
+  const arrowGeo = (m) => {
+    const L = 5.2 + m, w = 0.25 + m, hw = 0.78 + m * 1.6, hl = 1.2 + m, q = new THREE.Shape(), y0 = 0.95 - m;
+    q.moveTo(-w, y0); q.lineTo(w, y0); q.lineTo(w, L - hl); q.lineTo(hw, L - hl); q.lineTo(0, L); q.lineTo(-hw, L - hl); q.lineTo(-w, L - hl); q.closePath();
+    return new THREE.ShapeGeometry(q).rotateX(-Math.PI / 2);   // 形の +y が、寝かせると −z（奥）向き。yaw で回す
+  };
+  const lane = (c) => { const g = new THREE.Group(); const sh = new THREE.Mesh(arrowGeo(0.09), mat(0x000000, 0.4)); sh.renderOrder = 8; const fg = new THREE.Mesh(arrowGeo(0), mat(c, 0.92)); fg.renderOrder = 9; sh.position.y = 0.045; fg.position.y = 0.05; g.add(sh, fg); g.fg = fg; return add(g, 9); };
+  const lanes = { line: lane(LIME), in: lane(GOLD) };
+  for (const m of Object.values(lanes)) m.visible = false;
+  let fade = 0, pulse = 0;
 
   return {
     // 足元のガイド：x, z、向き yaw、スティック（矢印を出す向き）
@@ -56,8 +65,19 @@ export function makeOverlay(scene) {
     spot(p) { spot.visible = !!p; if (p) spot.position.set(p.x, 0.05, p.z); },
     aim(p) { aim.visible = !!p; if (p) aim.position.set(p.x, p.y, -HZ + 0.02); },
     foe(p) { foe.visible = !!p; if (p) foe.position.set(p.x, 0.04, p.z); },
+    // 決断スローの矢印：x, z（自分の足元）、lanes＝{ line:{x,z}, in:{x,z} }（向き）か null。chosen＝選んだ側（残して、もう片方を消す）
+    duel(x, z, L, chosen = null) {
+      for (const k of ['line', 'in']) {
+        const m = lanes[k], d = L?.[k];
+        m.visible = !!d && (!chosen || chosen === k);
+        if (!m.visible) continue;
+        m.position.set(x, 0, z); m.rotation.y = Math.atan2(-d.x, -d.z);
+      }
+    },
     clear() { lineGeo.setDrawRange(0, 0); target.visible = spot.visible = aim.visible = false; },
     tick(dt) {
+      pulse += dt; const o = 0.62 + 0.3 * (0.5 + 0.5 * Math.sin(pulse * 7));
+      lanes.line.fg.material.opacity = o; lanes.in.fg.material.opacity = o;
       if (fade > 0) { fade -= dt; lineMat.opacity = Math.max(0, 0.85 * (fade / 0.45)); if (fade <= 0) { lineGeo.setDrawRange(0, 0); target.visible = spot.visible = aim.visible = false; } }
     },
     dispose() { for (const m of all) { scene.remove(m); m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } },

@@ -1,7 +1,6 @@
 // 試合を見る（試作）：試合エンジンの AI どうしの試合を、3Dで見る。スコア・時計・ミニマップ・出来事・速さ・視点
 import { h, ui, $ } from '../ui.js';
-import { audio } from '../audio.js';
-import { matchSound } from './msound.js';
+import { matchSound, createCrowd } from './msound.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // teams：[{ short, colors }, …]、name(id)：選手の名前。戻り値は hooks（matchScene に渡す）と、操作の受け口
@@ -21,7 +20,7 @@ export function showWatch({ teams, name, onBack, onAgain, onSpeed, onView }) {
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><button class="btn primary">もう1試合</button></div>
   </section>`);
   root.append(el);
-  audio.crowdBed(0.6);
+  let crowd = null;   // 観客の声（最初の hud で試合の M をもらって作る）
   $('.back', el).addEventListener('click', onBack);
   $('.end .btn', el).addEventListener('click', onAgain);
   const seg = (cls, fn) => el.querySelectorAll(`.${cls} button`).forEach((b) => b.addEventListener('click', () => {
@@ -39,6 +38,7 @@ export function showWatch({ teams, name, onBack, onAgain, onSpeed, onView }) {
   const minute = (M) => { const base = M.half === 1 ? 45 : 90, m = Math.floor(M.clock); return m >= base ? `${base}+${Math.min(m - base + 1, M.at[M.half - 1] || 1)}` : `${m + 1}`; };
   return {
     hud(M) {
+      (crowd ??= createCrowd(M)).tick();
       sc.textContent = `${M.teams[0].score} - ${M.teams[1].score}`;
       clock.textContent = M.phase === 'half' ? 'HT' : M.phase === 'end' ? 'FT' : `${minute(M)}'`;
     },
@@ -53,10 +53,9 @@ export function showWatch({ teams, name, onBack, onAgain, onSpeed, onView }) {
     },
     event(type, e, M) {
       matchSound(type, e, M);   // カメラはボールを追うので、遠さで小さくしない
-      if (type === 'shot') audio.play('swell', 0.45);
-      if (type === 'save') audio.play('ooh', 0.5);
-      if (type === 'post') { audio.play('ooh', 0.6); say('ポスト！'); }
-      if (type === 'goal') { audio.play('roar', 0.95); say(`ゴール！<wbr> <b>${e.min + 1}'</b> <span class="nb">${esc(e.og ? 'オウンゴール' : name(e.id))}</span>（${teamName(e.team)}）`, true); }
+      (crowd ??= createCrowd(M)).event(type, e);
+      if (type === 'post') say('ポスト！');
+      if (type === 'goal') { say(`ゴール！<wbr> <b>${e.min + 1}'</b> <span class="nb">${esc(e.og ? 'オウンゴール' : name(e.id))}</span>（${teamName(e.team)}）`, true); }
       if (type === 'yellow') say(`警告 <span class="nb">${esc(name(e.id))}</span>`);
       if (type === 'red') say(`退場 <span class="nb">${esc(name(e.id))}</span>`);
       if (type === 'offside') say('オフサイド');
@@ -64,7 +63,6 @@ export function showWatch({ teams, name, onBack, onAgain, onSpeed, onView }) {
       if (type === 'sub') say(`交代（${teamName(e.team)}）<wbr><span class="nb">${esc(name(e.in))}</span> ⇄ <span class="nb">${esc(name(e.out))}</span>`);
       if (type === 'halftime') say('ハーフタイム');
       if (type === 'fulltime') {
-        audio.play('cheer', 0.6);
         clearTimeout(bannerT); banner.classList.remove('on'); clock.textContent = 'FT'; sc.textContent = `${M.teams[0].score} - ${M.teams[1].score}`;
         const end = $('.end', el), [a, b] = M.teams;
         $('.fs', end).innerHTML = `${teamName(0)} <b>${a.score} - ${b.score}</b> ${teamName(1)}`;

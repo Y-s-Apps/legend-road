@@ -5,18 +5,34 @@
 // - タップ：味方＝すぐパス（持っているとき）、自分＝パスをちょうだい、相手＝寄せる
 // - 弾く：持っているとき 後ろ＝切り返し・横＝またぎ・前＝持ち出し。守りで相手へ＝スライディング
 // - ダブルタップ：持ち出して加速
+// - 決断スロー（duel.js）：相手ゴールから 30m 以内で DF 1人と向き合うと 0.25倍。足元に「縦へ」「中へ」の矢印。行きたい方へ弾くと実時間で勝負、
+//   なぞればパス・シュート。抜いたら「決断の後の一手」で 0.35倍（1秒）。スローの強さは設定（標準・控えめ・なし）
 import { createGestures } from './gesture.js';
+import { createDirector, slowK } from './duel.js';
+import { settings } from '../settings.js';
 import { toGround, toScreen, lineToGround, toPlaneZ } from './ground.js';
 import { humanInput, humanAct } from '../match/engine.js';
 import { HZ, GOAL_HW, GOAL_H } from '../match/const.js';
 
 export const SLOW = { draw: 0.5, drawMax: 1.5 };
 
-// view：matchScene の戻り値。el：指を受ける要素。overlay：makeOverlay。on：{ act(kind, result), slow(on) }
+// view：matchScene の戻り値。el：指を受ける要素。overlay：makeOverlay。
+// on：{ act(kind, result), slow(on, kind＝'draw'|'decide'|'follow'), duel(info｜null)＝決断スローの表示（毎コマ）, duelResult({ ok, side }), stick(s) }
 export function createControls(el, view, overlay, on = {}) {
   const M = view.M, cam = view.camera, g = createGestures(el, { stick: true });
-  let stick = null, draw = null, slowT = 0;
-  const st = { slowTime: 0, acts: 0 };
+  let stick = null, draw = null, chosen = null, chosenT = 0;
+  const st = { slowTime: 0, acts: 0, decides: 0, picks: 0 };
+  const level = () => settings.get('slow') || 'normal';
+  // スローの見た目と音（暗がり・色落ち・こもる観客の声）：設定でスローを「なし」にしたときは出さない（決断の矢印と文字は出す）
+  const slowFx = (v, kind) => { if (!v || level() !== 'off') on.slow?.(v, kind); };
+  const director = createDirector(M, (type, d) => {
+    if (type === 'decide') { st.decides++; chosen = null; slowFx(true, 'decide'); }
+    else if (type === 'decideEnd') { slowFx(false, 'decide'); if (d.why !== 'pick') { overlay.duel(0, 0, null); on.duel?.(null); } }
+    else if (type === 'pick') { st.picks++; chosen = { side: d.side, lanes: director.spot?.lanes }; chosenT = 0; on.duel?.(null); }
+    else if (type === 'result') { chosen = null; overlay.duel(0, 0, null); on.duel?.(null); on.duelResult?.(d); }
+    else if (type === 'follow') slowFx(true, 'follow');
+    else if (type === 'followEnd') slowFx(false, 'follow');
+  });
   const me = () => M.me;
   const own = () => M.ball.owner === M.me && !M.ball.held;
   const posOf = (p) => { const o = view.objOf(p); return o ? o.position : p; };
@@ -44,12 +60,18 @@ export function createControls(el, view, overlay, on = {}) {
   });
   g.on('doubletap', () => {
     if (!own()) return;
+    director.cancel('burst');
     const p = me(), d = stick ? { x: stick.x, z: stick.z } : { x: p.fx, z: p.fz };
     act({ type: 'burst', dir: d });
   });
   g.on('flick', (e) => {
     if (!me()?.on || M.phase !== 'play') return;
     const dir = worldDir(e.dx, e.dy), p = me();
+    if (own() && director.phase === 'decide') {       // 決断スロー：縦へ・中へ（後ろへ弾いたら、ふつうの切り返し）
+      const r = director.pick(dir);
+      if (r) { act(r.cmd); return; }
+      director.cancel('back');
+    }
     if (own()) {
       const f = Math.hypot(p.vx, p.vz) > 1 ? { x: p.vx, z: p.vz } : { x: p.fx, z: p.fz }, fl = Math.hypot(f.x, f.z) || 1, dot = (dir.x * f.x + dir.z * f.z) / fl;
       act({ type: dot < -0.4 ? 'cut' : dot > 0.5 ? 'burst' : 'stepover', dir });
@@ -88,7 +110,8 @@ export function createControls(el, view, overlay, on = {}) {
   g.on('swipeStart', (e) => {
     if (!me()?.on || M.phase !== 'play') return;
     draw = { t0: performance.now() / 1000 };
-    on.slow?.(true);
+    director.cancel('draw');
+    slowFx(true, 'draw');
   });
   g.on('swipeMove', (e) => {
     if (!draw) return;
@@ -99,7 +122,7 @@ export function createControls(el, view, overlay, on = {}) {
     overlay.target(c?.kind === 'pass' && c.to ? posOf(c.to) : null);
     overlay.spot(c?.kind === 'pass' && !c.to ? c.P : null);
   });
-  const endDraw = () => { draw = null; on.slow?.(false); overlay.release(); };
+  const endDraw = () => { draw = null; slowFx(false, 'draw'); overlay.release(); };
   g.on('swipeCancel', () => { overlay.clear(); endDraw(); });
   g.on('swipe', (e) => {
     if (!draw) { if (!me()?.on || M.phase !== 'play') return; }
@@ -118,12 +141,23 @@ export function createControls(el, view, overlay, on = {}) {
       const p = me();
       if (p?.on) { const q = posOf(p); overlay.guide(q.x, q.z, stick, true); } else overlay.guide(0, 0, null, false);
       overlay.tick(dt);
-      let k = 1;
-      if (draw) { const el2 = performance.now() / 1000 - draw.t0; if (el2 < SLOW.drawMax) k = SLOW.draw; }
+      let k = director.frame(dt, { drawing: !!draw, level: level() });
+      if (draw) { const el2 = performance.now() / 1000 - draw.t0; if (el2 < SLOW.drawMax) k = Math.min(k, slowK(SLOW.draw, level())); }
       if (k < 1) st.slowTime += dt;
+      // 決断スローの矢印と、画面の文字の位置（矢印の先）
+      const sp = director.spot;
+      if (chosen && ((chosenT += dt) > 1.6 || !p?.on)) { chosen = null; overlay.duel(0, 0, null); }   // 選んだ矢印は、勝負がつくまで（長くて 1.6 秒）
+      if (p?.on && (sp || chosen?.lanes)) {
+        const q = posOf(p); overlay.duel(q.x, q.z, chosen?.lanes || sp.lanes, chosen?.side);
+        if (director.phase === 'decide' && sp) {
+          const tip = (L) => toScreen(cam, el, q.x + L.x * 5.4, 0, q.z + L.z * 5.4);
+          on.duel?.({ line: tip(sp.lanes.line), in: tip(sp.lanes.in), me: toScreen(cam, el, q.x, 0, q.z), remain: director.remain, dur: director.dur, k });
+        }
+      }
       return k;
     },
     get stick() { return stick; },
+    get director() { return director; },
     destroy() { g.destroy(); },
   };
 }
