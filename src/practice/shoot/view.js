@@ -149,6 +149,8 @@ export function shootGame(ctx) {
           } else if (ev.type === 'kick') {
             logic.setHit(meObj.userData.anim.kick({ type: 'shot', foot: ev.foot, power: ev.power }));   // ボールが出る時刻を、足が当たる時刻に合わせる
             playAudio(ctx.audio, 'swell', 0.55);
+          } else if (ev.type === 'launch') {
+            playAudio(ctx.audio, 'kick', 0.85);   // ボールが足から出た瞬間
           } else if (ev.type === 'goal') {
             api.banner(ev.corner ? '隅に決まった！' : 'ゴール！', ev.corner ? 'gold' : 'lime');
             playAudio(ctx.audio, ev.corner ? 'roar' : 'cheer', 0.8);

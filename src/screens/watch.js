@@ -1,6 +1,7 @@
 // 試合を見る（試作）：試合エンジンの AI どうしの試合を、3Dで見る。スコア・時計・ミニマップ・出来事・速さ・視点
 import { h, ui, $ } from '../ui.js';
 import { audio } from '../audio.js';
+import { matchSound } from './msound.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // teams：[{ short, colors }, …]、name(id)：選手の名前。戻り値は hooks（matchScene に渡す）と、操作の受け口
@@ -20,7 +21,7 @@ export function showWatch({ teams, name, onBack, onAgain, onSpeed, onView }) {
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><button class="btn primary">もう1試合</button></div>
   </section>`);
   root.append(el);
-  audio.crowdBed(0.5);
+  audio.crowdBed(0.6);
   $('.back', el).addEventListener('click', onBack);
   $('.end .btn', el).addEventListener('click', onAgain);
   const seg = (cls, fn) => el.querySelectorAll(`.${cls} button`).forEach((b) => b.addEventListener('click', () => {
@@ -51,6 +52,7 @@ export function showWatch({ teams, name, onBack, onAgain, onSpeed, onView }) {
       dot(s.ball, '#FFFFFF', 2.2);
     },
     event(type, e, M) {
+      matchSound(type, e, M);   // カメラはボールを追うので、遠さで小さくしない
       if (type === 'shot') audio.play('swell', 0.45);
       if (type === 'save') audio.play('ooh', 0.5);
       if (type === 'post') { audio.play('ooh', 0.6); say('ポスト！'); }

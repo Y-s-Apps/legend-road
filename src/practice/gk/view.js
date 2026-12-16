@@ -155,9 +155,11 @@ export function gkGame(ctx) {
             syncEntities(0, true);
           } else if (ev.type === 'shot') {
             shooterObj.userData.anim.kick({ type: 'shot', foot: 'R', power: 0.95 });
+            playAudio(ctx.audio, 'kick', 0.7);
             playAudio(ctx.audio, 'swell', 0.5);
           } else if (ev.type === 'cross') {
             shooterObj.userData.anim.kick({ type: 'pass', foot: 'R', power: 0.9 });
+            playAudio(ctx.audio, 'kick_soft', 0.6);
             playAudio(ctx.audio, 'swell', 0.45);
           } else if (ev.type === 'outcome') {
             const msg = {

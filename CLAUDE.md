@@ -62,7 +62,8 @@ vite.config.js            ビルド設定。出力は docs/。sw.js をビルド
 src/main.js               起動、画面の切り替え、新しい版の案内
 src/style.css             画面の見た目（濃紺の地、操作できるものはライム、記録は金）
 src/settings.js           設定（端末内に保存）
-src/audio.js              音（最初のタップで有効化、観客のざわめき、効果音）
+src/audio.js              音（最初のタップで有効化、観客のざわめき、効果音、スローでこもらせる muffle、quiet）
+src/screens/msound.js     試合の音（試合をする・見るで共通）：蹴る音（強い・弱い）・ヘディング・ポスト・主審の笛（反則・オフサイド・キックオフ＝短、前後半の終わり＝長）
 src/pwa.js                Service Worker の登録、更新の案内、ホーム画面への追加の案内
 src/sw-template.js        Service Worker のひな形（版とファイル一覧はビルド時に埋める）
 src/ui.js                 DOM の部品（トースト、シート、切り替えボタン）
@@ -105,7 +106,13 @@ data/選手データ_確認用.xlsx  能力値の確認用
 scripts/build_data.py     元データ → 能力値の計算 → src/data/*.json と確認用の xlsx
 scripts/sim_league.py     他会場の計算式でリーグを3,000シーズン回し、バランスを確かめる
 scripts/make_icons.py     アプリのアイコンを描く（cairo）
-scripts/audio_gen.py      観客音の合成（LEGEND GOALS から。public/audio/*.mp3 の元）
+scripts/audio_gen.py      観客音の合成（LEGEND GOALS から。2026-12-17 に本物の録音へ替えたので、いまは使っていない）
+scripts/audio_fetch/      本物の録音を取って整える（Gemini。fetch.py＝Freesound から CC0 を確かめて取る、process.py＝切り出し・音量・ループ）。元の録音は raw/（.gitignore）
+public/audio/             観客の声と試合の音 12（bed・swell・ooh・groan・roar・cheer_b・kick・kick_soft・post・whistle_short・whistle_long・slow）。出どころは audio-spec/LICENSES.md
+tests/audio_check.py      音の長さ・音量（LUFS・ピーク）・ループのつなぎ目・大きさを測る。tests/audio_preview.html は試聴のページ（npm run dev で開く）
+scripts/mocap/            CMU のモーションキャプチャ → 17本の骨（Gemini。fetch.py・asf_amc.py・retarget.py・skeleton.py・build.py）。元のデータは raw/（.gitignore）
+public/motions/           選手の動き 10（run_jog・run_sprint・shot_r/l・pass_r/l・stop・cut_180・header・celebrate）。まだゲームでは使っていない（anim.js への組みこみは Fable 5.2 で）
+tests/motion_check.py     動きの数字（足のすべり・めり込み・ループのつなぎ目・ひざとひじ）。tests/motion_render.py＝前・横・後ろのコマ撮り、tests/dev/motion_view.html＝再生のページ
 tests/smoke.py            起動・manifest・オフライン起動・更新の案内・試合を見る・試作画面のテスト
 tests/shot.py             画面を撮るだけ（title / camtest）
 tests/anim.py             選手モデルと動きのコマ撮り（model / gait / kick / stop / stance / kits）→ tests/out/anim_*.jpg
@@ -423,4 +430,10 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
     - 動き（motion-spec/）：CMU のモーションキャプチャ（すべての用途に無料、製品に入れてよい、データの転売だけだめ）から、走り・シュート・パス・止まる・切り返し・トラップ・ヘディング・GK のダイブ・スライディングを、17本の骨の回転（休みの姿勢＝回転 0）の JSON に変換。
       放送の動画・NC・ND・研究専用・Mixamo は使わない。組みこみ（anim.js で再生・混ぜる）はソーイ（Fable 5.2 向き）。
     - 音（audio-spec/）：CC0・CC BY の本物の録音（Freesound など）。Pixabay・GDC バンドルは再配布の条件があるので使わない。実在のクラブのチャント・音楽は使わない。耳での確認はゆうてぃー。
+- Gemini の2つ目・3つ目の仕事（2026-12-17、PR #26 動き・#27 音。ソーイが確かめて、ブランチ assets-in でまとめて入れた）：
+  - 音：Freesound の CC0 の録音 11（ソーイがすべての出どころのページで CC0 を確かめた）＋スローの「ドゥン」は合成。ぜんぶで 0.9MB（docs 全体 5.8MB）。cheer_s.mp3 は使っていなかったので消した。
+    つなぎ：試合をする・見るで蹴る音・ポスト・笛（msound.js）、スローでこもらせて「ドゥン」（audio.muffle）、ざわめきは 0.6（録音が −26 LUFS と小さめ）。練習でも蹴る音。設定に「クレジット」。
+  - 動き：CMU（サブジェクト 10・11・16・35・142・143）から10。trap・GK のダイブ・スライディングは CMU になく、ほかの無料のデータは NC・研究専用なので取れなかった
+    （Gemini の案：数式で作る／ゆうてぃーの動画から MediaPipe で起こす／Quaternius の CC0 の手付けの動き）。player.glb の骨（腰 0.975）に合わせて足を地面につけてある。
+    shot_r は助走つきで 1.9 秒（当たるのは 1.25 秒）。試合では当たる 0.35 秒前あたりから混ぜて使う。
 - 選手モデルでまだやっていないこと：GKのダイブ、ヘディング、スライディング、トラップ、倒れる・喜ぶ動き、顔の作り分け、長袖インナー、クラブごとのユニフォーム（フェーズ3〜4で必要になったら足す）。
