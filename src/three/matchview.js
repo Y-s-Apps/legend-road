@@ -122,5 +122,5 @@ export function matchScene(quality, cfg, hooks = {}) {
     }
   };
   update(0);
-  return { scene, camera: cam, update, M, objOf: (p) => objs.get(p), ball, setView(v) { view = v; }, setSpeed(s) { speed = s; }, setSlow(k) { slow = k; }, get slow() { return slow; }, get camState() { return { yaw: camYaw, goal: camGoal, team: camTeam }; } };
+  return { scene, camera: cam, update, M, objOf: (p) => objs.get(p), ball, skipEvents() { ev = M.events.length; }, setView(v) { view = v; }, setSpeed(s) { speed = s; }, setSlow(k) { slow = k; }, get slow() { return slow; }, get camState() { return { yaw: camYaw, goal: camGoal, team: camTeam }; } };
 }

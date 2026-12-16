@@ -150,6 +150,7 @@ function setRestart(M, type, ti, x, z, o = {}) {
   M.restart = { type, team: ti, x, z, at: M.t + DELAY[type] + (o.extra || 0), ...o };
   if (type !== 'kickoff') M.stop[M.half - 1] += type === 'throw' ? 0.3 : 1;
   subsWindow(M);
+  meSub(M);
   M.restart.taker = pickTaker(M, T, type, x, z);
   M.poss = ti;
 }
@@ -798,12 +799,12 @@ function subsWindow(M) {
     // 55〜85分に、疲れた選手・警告を受けた守備の選手・攻めの選手から2人まで（J1 はふつう4〜5人を代える）
     const need = M.clock > 85 ? 0 : M.clock > 75 ? 5 : M.clock > 65 ? 3 : 2;
     if (T.subs >= need) continue;
-    const tired = T.on.filter((p) => p.role.g !== 'GK' && (p.sta < 0.8 || p.inj || (p.yellow && ['CB', 'CM'].includes(p.role.g)) || ['CF', 'WG', 'AM'].includes(p.role.g))).sort((a, b) => (a.inj ? -9 : 0) + a.sta - (b.inj ? -9 : 0) - b.sta).slice(0, Math.min(2, need - T.subs));
+    const tired = T.on.filter((p) => p.role.g !== 'GK' && (p !== M.me || p.inj || p.sta < 0.3) && (p.sta < 0.8 || p.inj || (p.yellow && ['CB', 'CM'].includes(p.role.g)) || ['CF', 'WG', 'AM'].includes(p.role.g))).sort((a, b) => (a.inj ? -9 : 0) + a.sta - (b.inj ? -9 : 0) - b.sta).slice(0, Math.min(2, need - T.subs));
     if (!tired.length || (M.r() < 0.35 && !tired.some((p) => p.inj))) continue;
     T.windows++;
     for (const out of tired) {
       const g = out.role.g;
-      const cand = T.bench.filter((b) => b.pos !== 'GK').map((b) => ({ b, v: b.ovr + (b.pos && groupOf(b.pos) === g ? 6 : 0) })).sort((a, c) => c.v - a.v)[0];
+      const cand = T.bench.filter((b) => b.pos !== 'GK' && b !== M.me).map((b) => ({ b, v: b.ovr + (b.pos && groupOf(b.pos) === g ? 6 : 0) })).sort((a, c) => c.v - a.v)[0];
       if (!cand) break;
       const inn = cand.b;
       T.bench = T.bench.filter((b) => b !== inn);
@@ -857,6 +858,23 @@ function separate(M) {
 }
 
 // ============ 結果 ============
+// 自分がベンチ：決めた時刻（cfg.meSubAt 分）を過ぎた最初の止まったプレーで、同じグループのいちばん疲れた選手と代わる
+function meSub(M) {
+  const p = M.me, at = M.cfg.meSubAt;
+  if (!p || p.on || at == null || M.clock < at || p.onAt != null) return;
+  const T = M.teams[p.team], g = groupOf(p.pos);
+  const near = { CF: ['CF', 'AM', 'WG'], WG: ['WG', 'AM', 'SB'], AM: ['AM', 'CM', 'WG', 'CF'], CM: ['CM', 'AM', 'CB'], CB: ['CB', 'CM', 'SB'], SB: ['SB', 'WG', 'CB'], GK: ['GK'] }[g] || [g];
+  let out = null;
+  for (const gg of near) { const c = T.on.filter((q) => q.role.g === gg).sort((a, b) => a.sta - b.sta)[0]; if (c) { out = c; break; } }
+  if (!out) return;
+  T.bench = T.bench.filter((b) => b !== p);
+  p.role = out.role; p.on = true; p.onAt = M.clock; p.x = out.x; p.z = out.z; p.px = out.x; p.pz = out.z; p.team = T.i;
+  out.on = false; out.offAt = M.clock;
+  T.on = T.on.map((q) => (q === out ? p : q)); T.gone.push(out); T.subs++;
+  M.stop[M.half - 1] += 0.5;
+  ev(M, 'sub', { team: T.i, out: out.id, in: p.id, me: true });
+}
+
 // ============ 操作（自分の選手。cfg.me） ============
 // humanInput(M, { stick })：stick は { x, z（ピッチの上の向き。長さ1）, mag（0〜1）, dash } か null。毎フレーム渡す
 // humanAct(M, cmd)：1回きりの指示。戻り値 'ok'（すぐやった）・'queued'（ボールが届いたら蹴る＝ダイレクト）・'no'（いまはできない）
