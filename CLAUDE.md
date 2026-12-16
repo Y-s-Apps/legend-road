@@ -152,8 +152,7 @@ tests/watch.py            試合を見る（3D）を決めた組み合わせ・�
 tests/dev/watch_clip.py   開発用：試合を見る（3D）の動画（開始秒・長さ・wide|near）
 tests/dev/watch_frame.py  開発用：ボールが画面の見える範囲（上下の UI を除く）から外れる割合を数える（wide|near 秒）
 tests/gesture_sim.mjs     指の動きの判定を画面なしで確かめる（node tests/gesture_sim.mjs）
-tests/extras_ui.py        設定・エディット・遊び方・セーブの書き出しを操作して撮り、キャリアで架空の名前が出るか・実名に戻るかを見る（python3 tests/gesture_sim.mjs     指の動きの判定を画面なしで確かめる（node tests/gesture_sim.mjs）
-tests/extras_ui.py 15 se max）→ tests/out/ex_*
+tests/extras_ui.py        設定・エディット・遊び方・セーブの書き出しを操作して撮り、キャリアで架空の名前が出るか・実名に戻るかを見る（python3 tests/extras_ui.py 15 se max）→ tests/out/ex_*
 docs/                     ビルドの出力（GitHub Pages がここを配信する。手で編集しない）
 ```
 
