@@ -46,8 +46,14 @@ try:
         pg.screenshot(path=os.path.join(OUT, 'title_offline.png'))
         ctx.set_offline(False)
 
-        # 試合カメラの試作
-        pg.click('#cam'); pg.wait_for_selector('.camtest', timeout=20000); pg.wait_for_timeout(3500)
+        # 試合を見る（試合エンジンの AI どうし）
+        pg.click('#cam'); pg.wait_for_selector('.watch', timeout=30000); pg.wait_for_timeout(4000)
+        clk = pg.locator('.watch .clock').inner_text(); t1 = pg.evaluate('window.__watch.M.t')
+        check('試合を見る：試合が進む', t1 > 0.5 and "'" in clk, f'{clk}・{t1:.1f}秒')
+        pg.screenshot(path=os.path.join(OUT, 'watch.png'))
+        pg.click('.back'); pg.wait_for_selector('.title h1')
+        # 試合カメラの試作（ドリブル → シュートの決まった場面。開発用）
+        pg.evaluate('window.__LR.goCameraTest()'); pg.wait_for_selector('.camtest', timeout=20000); pg.wait_for_timeout(3500)
         fps = pg.locator('.fps').inner_text()
         check('試合カメラの試作が動く', 'fps' in fps, fps + '（テスト環境はGPUなしなので遅い）')
         pg.screenshot(path=os.path.join(OUT, 'camtest.png'))

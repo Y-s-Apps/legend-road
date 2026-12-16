@@ -70,7 +70,8 @@ export function shapeTarget(role, att, b, off, st) {
 // ゴールキーパーの立ち位置：ボールとゴールの中心を結ぶ線の上（ボールが遠いと前へ）
 export function gkTarget(b, gkp = 70) {
   const gx = 0, gz = HZ, dx = b.x - gx, dz = b.z - gz, d = Math.hypot(dx, dz) || 1;
-  let k = d > 50 ? 14 : d > 32 ? 4 + (d - 32) * 0.4 : 1.2 + d * 0.085;
+  // 遠いときは前へ（裏のボールに備える）。シュートの届く距離（35m 以内）では ゴールラインから 1〜2.5m
+  let k = d > 50 ? 14 : d > 38 ? 2.5 + (d - 38) * 0.9 : Math.max(0.8, Math.min(2.5, 0.5 + d * 0.06));
   k *= 0.9 + (gkp - 50) * 0.004;
   return { x: Math.max(-4.5, Math.min(4.5, gx + (dx / d) * k * 1.2)), z: gz + (dz / d) * k };
 }

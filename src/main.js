@@ -3,6 +3,7 @@ import '@fontsource/oswald/latin-700.css';
 import './style.css';
 import { fitViewport } from './viewport.js';
 import { Stage } from './three/stage.js';
+import { settings } from './settings.js';
 import { titleScene, cameraTestScene } from './three/scenes.js';
 import { randomLook } from './three/looks.js';
 import { labScene } from './three/lab.js';
@@ -32,7 +33,7 @@ function goTitle() {
   stage.paused = false;
   title = titleScene(quality());
   stage.show(title.scene, title.camera, title.update);
-  showTitle({ onCameraTest: goCameraTest, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null) });
+  showTitle({ onCameraTest: goWatch, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null) });
 }
 
 // ---- キャリア（選手データが重いので、使うときに読みこむ） ----
@@ -71,6 +72,29 @@ function goCareer() {
   import('./screens/career.js').then(({ showCareer }) => showCareer({ onTitle: goTitle }));
 }
 
+// 試合を見る（試作）：試合エンジンの AI どうしの試合を3Dで。クラブは毎回ちがう組み合わせ
+async function goWatch() {
+  const [{ matchScene, teamKits }, { showWatch }, { exhibition }, clubsJ, playersJ, ED] = await Promise.all([
+    import('./three/matchview.js'), import('./screens/watch.js'), import('./match/setup.js'),
+    import('./data/clubs.json'), import('./data/players.json'), import('./edit.js'),
+  ]);
+  const clubs = ED.editClubs(clubsJ.default), players = ED.editPlayers(playersJ.default);
+  const start = () => {
+    const ids = clubs.map((c) => c.id), T = window.__watchTeams, h = T?.[0] ?? ids[Math.floor(Math.random() * ids.length)];
+    let a = T?.[1] ?? h; while (a === h) a = ids[Math.floor(Math.random() * ids.length)];
+    const cfg = exhibition(clubs, players, h, a, { halfMin: settings.get('matchMin'), seed: window.__watchSeed });   // テストでは組み合わせとシードを決められる
+    const name = (id) => players.find((p) => p.id === id)?.name ?? '';
+    let s = null;
+    const kits = teamKits(cfg.teams[0].colors, cfg.teams[1].colors);
+    cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
+    const hooks = showWatch({ teams: cfg.teams, name, onBack: goTitle, onAgain: start, onSpeed: (v) => s.setSpeed(v), onView: (v) => s.setView(v) });
+    s = matchScene(quality(), cfg, hooks);
+    stage.paused = false; stage.show(s.scene, s.camera, s.update);
+    window.__watch = s;
+  };
+  start();
+}
+
 function goCameraTest() {
   let hud = null;
   const build = () => {
@@ -89,7 +113,7 @@ const boot = h('<p class="boot" role="status">読み込み中…</p>'); document
 Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読めなかった', e)), new Promise((r) => setTimeout(r, 8000))]).then(() => { boot.remove(); goTitle(); });
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
-  stage, goTitle, goCameraTest,
+  stage, goTitle, goCameraTest, goWatch,
   career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）

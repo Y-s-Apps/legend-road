@@ -23,7 +23,7 @@ export function showTitle({ onCameraTest, onNew, onContinue, latest }) {
       <button class="btn primary" id="new">新しく始める<span>選手を作ってJ1へ</span></button>
       <button class="btn" id="cont" disabled>続きから<span>セーブデータはまだありません</span></button>
       <div class="row r3">
-        <button class="btn small" id="cam">カメラ試作</button>
+        <button class="btn small" id="cam">試合を見る</button>
         <button class="btn small" id="hall">殿堂</button>
         <button class="btn small" id="set">設定</button>
       </div>
@@ -83,7 +83,7 @@ export function openSettings() {
   row('音量', vol);
   const later = '3Dの試合（次の段階）から効きます';
   row('操作の型', segmented('操作の型', [['standard', 'スタンダード（両手）'], ['easy', 'かんたん（片手）']], settings.get('control'), (v) => settings.set('control', v)), later);
-  row('試合時間（前半・後半それぞれ）', segmented('試合時間', [[2, '2分'], [3, '3分'], [4, '4分'], [5, '5分']], settings.get('matchMin'), (v) => settings.set('matchMin', v)), later);
+  row('試合時間（前半・後半それぞれ）', segmented('試合時間', [[2, '2分'], [3, '3分'], [4, '4分'], [5, '5分']], settings.get('matchMin'), (v) => settings.set('matchMin', v)), 'おすすめは4分。<wbr>短いほどシュートやチャンスの数も減ります。<wbr>いまは「試合を見る」に効きます');
   row('難易度', segmented('難易度', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], settings.get('difficulty'), (v) => settings.set('difficulty', v)),
     '相手の反応の速さと寄せの強さが変わります（能力は変わりません）。<wbr>' + later);
   row('スローの強さ', segmented('スローの強さ', [['off', 'なし'], ['soft', '控えめ'], ['normal', '標準']], settings.get('slow'), (v) => settings.set('slow', v)), later);
