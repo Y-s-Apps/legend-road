@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LEGEND ROAD — Audio Audition</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; background: #0f172a; color: #e2e8f0; font: 14px/1.5 system-ui, sans-serif; max-width: 760px; margin-inline: auto; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 16px; }
+  .card { background: #1e293b; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .name { font-weight: 700; min-width: 145px; font-family: ui-monospace, monospace; color: #7dd3fc; }
+  .desc { flex: 1; min-width: 180px; color: #cbd5e1; font-size: 13px; }
+  button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 7px 12px; font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { background: #1d4ed8; }
+  button.sec { background: #334155; }
+  button.sec:hover { background: #475569; }
+  button.on { background: #16a34a; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px; background: #172554; border-radius: 10px; align-items: center; }
+  .meta { font-size: 12px; color: #94a3b8; }
+</style>
+</head>
+<body>
+<h1>LEGEND ROAD — 音の試聴チェック</h1>
+<div class="sub">本物の録音（CC0）に差し替えた 12 ファイルをブラウザで耳確認するためのページです。</div>
+
+<div class="bar">
+  <button id="bedToggle">bed ループ再生 (ON/OFF)</button>
+  <button id="bedSeam" class="sec">つなぎ目テスト (33秒→0秒)</button>
+  <button id="stopAll" class="sec">すべて止める</button>
+  <span id="status" class="meta"></span>
+</div>
+
+<div id="list"></div>
+
+<script type="module">
+const ITEMS = [
+  ['bed.mp3', 'スタジアムのざわめき（36.0s ループ、-26.0 LUFS）'],
+  ['swell.mp3', 'シュート前の盛り上がり「おおっ」（2.30s、-16.0 LUFS）'],
+  ['ooh.mp3', '惜しい・ポスト・セーブ「あぁ〜」（2.20s、-16.0 LUFS）'],
+  ['groan.mp3', '失敗・失点のため息（1.60s、-16.0 LUFS）'],
+  ['roar.mp3', 'ゴールの大歓声（6.20s、-15.5 LUFS）'],
+  ['cheer_b.mp3', '試合終了・好プレーの拍手と歓声（4.30s、-16.0 LUFS）'],
+  ['kick.mp3', '強いキック「ドン」（0.40s、-17.1 LUFS）'],
+  ['kick_soft.mp3', '軽いパスキック（0.40s、-17.2 LUFS）'],
+  ['post.mp3', 'ボールがポストに当たる「カン」（0.82s、-16.0 LUFS）'],
+  ['whistle_short.mp3', '主審の短い笛（0.44s、-16.0 LUFS）'],
+  ['whistle_long.mp3', '主審の長い笛（1.48s、-16.0 LUFS）'],
+  ['slow.mp3', 'スロー演出の低い「ドゥン」（0.75s、-15.8 LUFS・合成）'],
+];
+
+let ctx = null;
+const buffers = new Map();
+let bedSrc = null;
+const active = new Set();
+const status = document.getElementById('status');
+
+async function getCtx() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state !== 'running') await ctx.resume();
+  return ctx;
+}
+
+async function loadBuf(file) {
+  if (buffers.has(file)) return buffers.get(file);
+  const c = await getCtx();
+  for (const base of ['/audio/', '/public/audio/', '../public/audio/']) {
+    try {
+      const r = await fetch(base + file);
+      if (r.ok) {
+        const b = await c.decodeAudioData(await r.arrayBuffer());
+        buffers.set(file, b);
+        return b;
+      }
+    } catch (_) {}
+  }
+  throw new Error('Could not load ' + file);
+}
+
+async function playOne(file, offset = 0, loop = false) {
+  const c = await getCtx();
+  const buf = await loadBuf(file);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = loop;
+  src.connect(c.destination);
+  src.start(0, offset);
+  active.add(src);
+  src.onended = () => active.delete(src);
+  return src;
+}
+
+function stopBed() {
+  if (bedSrc) { try { bedSrc.stop(); } catch (_) {} bedSrc = null; }
+  document.getElementById('bedToggle').classList.remove('on');
+}
+
+document.getElementById('bedToggle').onclick = async () => {
+  if (bedSrc) { stopBed(); status.textContent = 'bed 停止'; return; }
+  bedSrc = await playOne('bed.mp3', 0, true);
+  document.getElementById('bedToggle').classList.add('on');
+  status.textContent = 'bed ループ再生中';
+};
+
+document.getElementById('bedSeam').onclick = async () => {
+  stopBed();
+  bedSrc = await playOne('bed.mp3', 33.0, true);
+  document.getElementById('bedToggle').classList.add('on');
+  status.textContent = '33秒から再生（3秒後に0秒へループ）';
+};
+
+document.getElementById('stopAll').onclick = () => {
+  stopBed();
+  for (const s of active) { try { s.stop(); } catch (_) {} }
+  active.clear();
+  status.textContent = '全停止';
+};
+
+const list = document.getElementById('list');
+for (const [file, desc] of ITEMS) {
+  const row = document.createElement('div');
+  row.className = 'card';
+  row.innerHTML = `<div class="name">${file}</div><div class="desc">${desc}</div>`;
+  const btn = document.createElement('button');
+  btn.textContent = '再生';
+  btn.onclick = async () => {
+    status.textContent = `再生: ${file}`;
+    await playOne(file, 0, false);
+  };
+  row.appendChild(btn);
+  list.appendChild(row);
+}
+</script>
+</body>
+</html>
