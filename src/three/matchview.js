@@ -1,4 +1,4 @@
-// 試合エンジン（src/match）の試合を3Dで見る。いまは AI どうし（フェーズ4で自分の選手を操作できるようにする）
+// 試合エンジン（src/match）の試合を3Dで描く。cfg.me があると、その選手を操作する試合（カメラは自分の後ろ＝view 'me'）
 // エンジンは 1/30 秒ごとに進むので、描くときは1コマ前の位置（px, pz）とのあいだをつなぐ
 import * as THREE from 'three';
 import { appSize } from '../viewport.js';
@@ -28,7 +28,8 @@ export function matchScene(quality, cfg, hooks = {}) {
   const objs = new Map();
   for (const T of M.teams) for (const p of [...T.on, ...T.bench]) {
     const gk = p.pos === 'GK', k = gk ? kits[T.i].gk : kits[T.i].field;
-    const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id), height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, 'far');
+    const isMe = p === M.me;
+    const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id), ...(isMe && cfg.meLook ? cfg.meLook : {}), height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, isMe ? 'game' : 'far');
     o.visible = p.on; o.position.set(p.x, 0, p.z); o.rotation.y = yawTo(p.fx, p.fz);
     if (gk) o.userData.anim.mode = 'gk';
     scene.add(o); objs.set(p, o);
@@ -37,11 +38,11 @@ export function matchScene(quality, cfg, hooks = {}) {
   const cam = new THREE.PerspectiveCamera(60, aspect(), 0.3, 700);
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   let camYaw = 0, camGoal = 0, camTeam = 0, camHold = 0;   // カメラの向き（0＝−z を見る。チーム1が攻めるときは π）
-  let view = 'wide', speed = 1, ev = 0, hudT = 0;
+  let view = M.me ? 'me' : 'wide', speed = 1, slow = 1, ev = 0, hudT = 0;
   const byId = new Map(); for (const T of M.teams) for (const p of [...T.on, ...T.bench]) byId.set(p.id, p);
 
   const update = (dt) => {
-    const sdt = dt * speed;
+    const sdt = dt * speed * slow;
     if (M.phase !== 'end') step(M, sdt);
     const a = Math.max(0, Math.min(1, (M.acc || 0) / DT));
     // 出来事
@@ -55,7 +56,8 @@ export function matchScene(quality, cfg, hooks = {}) {
     for (const T of M.teams) for (const p of T.on) {
       const o = objs.get(p); if (!o) continue; onSet.add(o);
       if (!o.visible) { o.visible = true; o.position.set(p.x, 0, p.z); }
-      o.position.x = p.px + (p.x - p.px) * a; o.position.z = p.pz + (p.z - p.pz) * a;
+      const ppx = p.px ?? p.x, ppz = p.pz ?? p.z;   // 最初のコマの前は1コマ前の位置がない
+      o.position.x = ppx + (p.x - ppx) * a; o.position.z = ppz + (p.z - ppz) * a;
       const v = Math.hypot(p.vx, p.vz);
       turnTo(o, yawTo(p.fx, p.fz), sdt, v > 4 ? 8 : 12);
       const A = o.userData.anim;
@@ -69,6 +71,19 @@ export function matchScene(quality, cfg, hooks = {}) {
     const roll = Math.hypot(b.x - ball.position.x, b.z - ball.position.z);
     ball.position.set(bx, Math.max(0.11, by), bz);
     if (roll > 0.001 && roll < 3) { ball.rotation.x -= Math.sign(b.vz || 1) * roll / 0.11; ball.rotation.z += (b.vx * sdt) / 0.11; }
+    // カメラ（自分の選手）：仕様書のビハインド。後ろ 6.5m・高さ 3.4m・視野 70°から、攻める向き（−z）を見る（カメラの試作と同じ）
+    const meO = M.me && M.me.on ? objs.get(M.me) : null;
+    if (view === 'me' && meO) {
+      const px = meO.position.x, pz = meO.position.z;
+      const want = new THREE.Vector3(px + 0.35, 3.4, Math.min(HZ + 8, pz + 6.5)), look = new THREE.Vector3(px * 0.9, 1.7, pz - 32);
+      if (camPos.lengthSq() === 0 || !Number.isFinite(camPos.x)) { camPos.copy(want); camLook.copy(look); }
+      camPos.lerp(want, Math.min(1, dt * 3.5)); camLook.lerp(look, Math.min(1, dt * 2.5));
+      cam.fov = 70; cam.aspect = aspect(); cam.updateProjectionMatrix(); cam.position.copy(camPos); cam.lookAt(camLook);
+      st.aimLight(px, pz - 12);
+      hudT += dt;
+      if (hudT > 0.1) { hudT = 0; hooks.hud?.(M); hooks.minimap?.({ ball: [bx, bz], me: [M.me.x, M.me.z], teams: M.teams.map((T) => T.on.map((p) => [p.x, p.z])) }); }
+      return;
+    }
     // カメラ：攻めているチームの後ろから、そのチームが攻めるゴールの向きを見る。'wide' は高く広く、'near' は近く低く。
     // ボールを持つチームが 1.2 秒（止まったプレーの再開は 0.3 秒）続けて変わったら、ボールのまわりを ピッチの内側を通って半周する
     // ゴールのあとは、キックオフの 1.5 秒前までゴールを見せたまま（すぐ半周しない）
@@ -107,5 +122,5 @@ export function matchScene(quality, cfg, hooks = {}) {
     }
   };
   update(0);
-  return { scene, camera: cam, update, M, setView(v) { view = v; }, setSpeed(s) { speed = s; }, get camState() { return { yaw: camYaw, goal: camGoal, team: camTeam }; } };
+  return { scene, camera: cam, update, M, objOf: (p) => objs.get(p), ball, skipEvents() { ev = M.events.length; }, setView(v) { view = v; }, setSpeed(s) { speed = s; }, setSlow(k) { slow = k; }, get slow() { return slow; }, get camState() { return { yaw: camYaw, goal: camGoal, team: camTeam }; } };
 }

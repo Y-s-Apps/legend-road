@@ -245,15 +245,17 @@ export function train(s, menu, played = null) {
 }
 
 // 試合：その日のほかの試合と、自分の試合を計算する
-export function playRound(s) {
+// eng：3Dの試合（試合エンジン）で遊んだ結果（career/live.js の liveResult）。{ noEntry } はベンチで出番がなかった。ないときは簡易計算
+export function playRound(s, eng = null) {
   if (s.phase !== 'announced') return s.week.results[s.week.results.length - 1];
   const me = s.me, m = s.week.cur, it = s.weeks[s.wk].items.find((x) => itemKey(x) === m.key);
   const res = withRng(s, (r) => {
     simItem(s, r, it, true);
     const fx = matchFx(s, m), str = strOf(s), opp = fx.h === me.club ? fx.a : fx.h;
     const cupSt = m.comp === 'j1' ? null : s.cups[m.comp].stages[m.si];
-    const x = playOwnMatch(r, { me, fx: { r: m.r ?? 0, date: m.date, h: fx.h, a: fx.a }, myStr: str(me.club), oppStr: isJ1(opp) ? str(opp) : club(opp).strength,
-      role: ['inj', 'susp'].includes(m.role) ? 'out' : m.role, trust: me.trust, neutral: !!cupSt?.final });
+    const x = eng && !eng.noEntry ? { ...eng, r: m.r ?? 0, date: m.date }
+      : playOwnMatch(r, { me, fx: { r: m.r ?? 0, date: m.date, h: fx.h, a: fx.a }, myStr: str(me.club), oppStr: isJ1(opp) ? str(opp) : club(opp).strength,
+        role: ['inj', 'susp'].includes(m.role) || eng?.noEntry ? 'out' : m.role, trust: me.trust, neutral: !!cupSt?.final });
     x.role = m.role; x.comp = m.comp; x.label = matchLabel(m); x.r = m.r ?? null; x.stage = m.stage ?? null; x.li = m.li ?? 0; x.hid = fx.h; x.aid = fx.a;   // x.a はアシストの数なので、クラブは hid・aid
     fx.hg = x.hg; fx.ag = x.ag;
     if (m.comp === 'j1') for (const g of x.goals) { addStat(s.stats, g.s, 0); addStat(s.stats, g.a, 1); addStat(s.mstats, g.s, 0); addStat(s.mstats, g.a, 1); }

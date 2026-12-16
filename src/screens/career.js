@@ -1,5 +1,5 @@
 // キャリアの画面：ホーム・選手・順位・ニュース・記録の5つのタブと、1週間の流れ（練習 → メンバー発表 → 試合 → 結果）
-// 練習のミニゲームと3Dの試合はまだないので、練習はメニューを選ぶだけ、試合は簡易計算（どちらも仮。画面に「仮」と出す）
+// 試合は「試合をする」（3Dで自分を操作。main.js の playCareerMatch）か「結果だけ見る」（簡易試合）。練習はミニゲームがあるメニューだけ遊ぶ（src/practice）
 import { h, ui, $, toast, sheet, ask } from '../ui.js';
 import { session, C, S } from '../career/index.js';
 import { yen } from '../career/season.js';
@@ -19,7 +19,7 @@ const COND_ARROW = ['', '↓', '↘', '→', '↗', '↑'];
 const NAV = [['home', 'ホーム', ICON.home], ['player', '選手', ICON.player], ['table', '順位', ICON.table], ['news', 'ニュース', ICON.news], ['record', '記録', ICON.record]];
 const grade = (sc) => (sc >= 85 ? ['S', '監督がうなずいていた'] : sc >= 70 ? ['A', '動きのキレが光った'] : sc >= 50 ? ['B', 'いつもどおりこなした'] : sc >= 30 ? ['C', 'ミスが目立った'] : ['D', '監督に呼ばれて指導を受けた']);
 
-export function showCareer({ onTitle, onPractice }) {
+export function showCareer({ onTitle, onPractice, onPlayMatch }) {
   let tab = 'home', tsub = 'table';
   const st = () => session.state;
   const root = ui();
@@ -251,13 +251,28 @@ export function showCareer({ onTitle, onPractice }) {
     const s = st(), role = session.act(C.announce), m = s.week.cur, opp = m.h === s.me.club ? m.a : m.h;
     const why = role === 'start' ? `同じポジションで ${m.rank}番手。先発の枠（${m.slots}人）に入りました。` : role === 'bench' ? `同じポジションで ${m.rank}番手。途中から出られるかもしれません。`
       : role === 'inj' ? 'けがのため欠場します。' : role === 'susp' ? '出場停止のため欠場します。' : `同じポジションで ${m.rank}番手。練習と試合で信頼度を上げましょう。`;
-    const foot = h(`<button class="btn primary">${role === 'out' ? '試合をスタンドで見る' : ['inj', 'susp'].includes(role) ? '試合の結果を見る' : '試合へ'}</button>`); foot.addEventListener('click', match);
+    let foot;
+    if (onPlayMatch && ['start', 'bench'].includes(role)) {
+      // 3Dの試合で自分を操作する（ベンチは出番から）。「結果だけ見る」はいままでの簡易試合
+      foot = h(`<div class="two"><button class="btn" data-k="auto">結果だけ見る</button><button class="btn primary" data-k="live">${role === 'start' ? '試合をする' : 'ベンチから試合へ'}</button></div>`);
+      $('[data-k="auto"]', foot).addEventListener('click', match);
+      $('[data-k="live"]', foot).addEventListener('click', live);
+    } else { foot = h(`<button class="btn primary">${role === 'out' ? '試合をスタンドで見る' : ['inj', 'susp'].includes(role) ? '試合の結果を見る' : '試合へ'}</button>`); foot.addEventListener('click', match); }
     frame({ title: 'メンバー発表', sub: `${fmtDate(C.today(s))}・${esc(C.matchLabel(m))} ${esc(club(opp).short)}戦`, back: true, nav: false, foot,
       body: [h(`<article class="card big-role"><p class="muted" style="font-size:13px">${esc(C.fullName(s.me))}</p><p class="r ${ROLE_COLOR[role] || 'down'}">${C.ROLE[role]}</p><p class="why">${why}</p></article>`), nextCard(s), infoCard(s, m)] });
   }
+  // 試合（3D）：試合エンジンで自分を操作する（main.js の playCareerMatch）。終わったら、その結果で記録・信頼度・成長を決める
+  async function live() {
+    let eng = null;
+    try { eng = await onPlayMatch(st()); } catch (e) { console.error(e); }
+    if (!eng) return match();                                   // 始められなかった：簡易試合で
+    const r = session.act((x) => C.playRound(x, eng));
+    if (eng.noEntry) { toast('今日は出番がありませんでした'); return match(true, r); }
+    result(r);
+  }
   // 試合（簡易）：結果はその場で決まり、時計を進めながら出来事を見せる。画面をタップすると最後まで
-  function match() {
-    const s = st(), r = session.act(C.playRound), me = s.me, name = C.fullName(me);
+  function match(_, done0) {
+    const s = st(), r = done0 || session.act(C.playRound), me = s.me, name = C.fullName(me);
     const ev = [{ m: 0, t: 'キックオフ' }, { m: 45, t: '前半終了' }, { m: 90, t: '試合終了', end: 1 }];
     if (r.role === 'bench' && r.on != null) ev.push({ m: r.on, t: `${name}がピッチへ（途中出場）`, me: 1 });
     if (r.role === 'start' && r.off < 90) ev.push({ m: r.off, t: `${name}が交代でベンチへ`, me: 1 });
@@ -271,7 +286,7 @@ export function showCareer({ onTitle, onPractice }) {
     if (r.tie && (r.tie.et || r.tie.pk)) ev.push({ m: 120, t: `${r.tie.et ? `延長 ${r.tie.et[0]}-${r.tie.et[1]}` : ''}${r.tie.pk ? `${r.tie.et ? '・' : ''}PK ${r.tie.pk[0]}-${r.tie.pk[1]}` : ''}`, end: 1 });
     ev.sort((a, b) => a.m - b.m || (a.end ? 1 : 0) - (b.end ? 1 : 0) || (a.goal ? 1 : 0) - (b.goal ? 1 : 0));
     const feed = h('<div class="feed" aria-live="polite"></div>');
-    const head = h(`<article class="card next"><div class="top"><p class="lime" style="font-weight:700">${esc(r.label)}</p><p class="tag dim">簡易試合・仮</p></div>
+    const head = h(`<article class="card next"><div class="top"><p class="lime" style="font-weight:700">${esc(r.label)}</p><p class="tag dim">簡易試合</p></div>
       <div class="vs"><div class="team">${crest(r.hid)}${tn(r.hid)}</div><p class="mid score" id="sc">0 - 0</p><div class="team r">${tn(r.aid)}${crest(r.aid)}</div></div><p class="clock" id="clk">0'</p></article>`);
     const foot = h('<button class="btn">とばす</button>');
     const el = frame({ title: '試合', sub: `${fmtDate(r.date)}・${r.role === 'out' ? 'スタンドで観戦' : C.ROLE[r.role]}`, nav: false, foot, body: [head, feed] });

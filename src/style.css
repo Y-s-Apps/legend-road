@@ -118,3 +118,32 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--lime); height: 3
 /* 練習のミニゲーム（src/practice）：遊んでいるあいだはキャリアの画面を隠す。root は全画面で、3D はその後ろ */
 #ui.practicing > :not(.practice-root) { display: none !important; }
 .practice-root { position: absolute; inset: 0; height: var(--app-h, 100%); }
+
+/* 試合をする（src/screens/play.js）。.camtest .watch の部品を使い、操作のための部品を足す */
+.play .pad { position: absolute; inset: 0; height: var(--app-h, 100%); touch-action: none; }
+.play .score, .play .back, .play .minimap, .play .nameplate, .play .end { z-index: 2; }
+.play .minimap, .play .nameplate, .play .banner, .play .pill, .play .howto, .play .stick, .play .ballmark { pointer-events: none; }
+.play .stick { position: absolute; left: 72px; top: calc(var(--app-h, 100vh) - var(--sb) - 96px); width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.28); background: rgba(7,11,20,0.22); opacity: .55; transition: opacity .15s; }
+.play .stick::after { content: '移動'; position: absolute; left: 0; right: 0; top: 50%; margin-top: -8px; text-align: center; font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.6); }
+.play .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,0.35); }
+.play .stick.on { opacity: 1; }
+.play .stick.on::after { content: none; }
+.play .stick.on i { background: rgba(200,255,46,0.85); }
+.play .stick.dash { border-color: var(--lime); }
+.play .nameplate { width: 176px; }
+.play .pill { position: absolute; right: 12px; bottom: calc(var(--sb) + 82px); margin: 0; padding: 5px 10px; border-radius: 999px; background: rgba(7,11,20,0.85); color: var(--lime); font-size: 13px; font-weight: 700; opacity: 0; transition: opacity .2s; }
+.play .pill.on { opacity: 1; }
+.play .howto { position: absolute; left: 50%; top: calc(var(--st) + 70px); transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: rgba(7,11,20,0.8); font-size: 13px; line-height: 1.7; white-space: nowrap; transition: opacity .5s; }
+.play .howto p { margin: 0; }
+.play .howto b { color: var(--lime); }
+.play .howto .tg { margin-bottom: 4px; font-size: 12px; color: var(--sub); }
+.play .howto .tag { margin-right: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(200,255,46,0.16); color: var(--lime); font-size: 11px; font-weight: 700; }
+.play .howto.off { opacity: 0; }
+.play .ballmark { position: absolute; width: 0; height: 0; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 14px solid #fff; filter: drop-shadow(0 1px 3px #000); opacity: 0; }
+.play .ballmark.on { opacity: .9; }
+.play::before { content: ''; position: absolute; inset: 0; height: var(--app-h, 100%); background: radial-gradient(ellipse at 50% 55%, transparent 45%, rgba(0,0,0,0.55) 100%); opacity: 0; transition: opacity .18s; pointer-events: none; z-index: 1; }
+.play.slow::before { opacity: 1; }
+.play .end .row { display: flex; gap: 10px; }
+.play .end .row .btn { flex: 1; width: auto; }
+.play .end .num { font-family: var(--num); font-size: 22px; color: var(--lime); }
+.play .ff { position: absolute; left: 12px; bottom: calc(var(--sb) + 24px); z-index: 2; min-height: 48px; padding: 0 16px; }
