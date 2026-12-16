@@ -4,3 +4,4 @@ tests/out/
 *.log
 dist/
 __pycache__/
+scripts/mocap/raw/
