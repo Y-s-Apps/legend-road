@@ -171,6 +171,7 @@ export function duelGame(ctx) {
             playAudio(ctx.audio, 'swell', 0.55);
           } else if (ev.type === 'kick') {
             meObj.userData.anim.kick({ type: 'shot', foot: ev.foot, power: 1 });
+            playAudio(ctx.audio, 'kick', 0.8);
           } else if (ev.type === 'outcome') {
             const msg = {
               goal: ['ゴール！', 'gold', 'roar'],
