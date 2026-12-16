@@ -33,7 +33,7 @@ function goTitle() {
   stage.paused = false;
   title = titleScene(quality());
   stage.show(title.scene, title.camera, title.update);
-  showTitle({ onCameraTest: goWatch, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null) });
+  showTitle({ onCameraTest: goWatch, onPlay: goPlay, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null) });
 }
 
 // ---- キャリア（選手データが重いので、使うときに読みこむ） ----
@@ -127,6 +127,42 @@ async function goWatch() {
   start();
 }
 
+// 試合をする（試作）：自分の選手（ホームの CF）を操作する練習試合。クラブは毎回ちがう組み合わせ
+// テストでは window.__playTeams（[ホーム, アウェイ]）・__playSeed で決められる。window.__play に場面と操作
+async function goPlay() {
+  const [{ matchScene, teamKits }, { showPlay }, { exhibition }, { createControls }, { makeOverlay }, { toScreen }, E, clubsJ, playersJ, ED] = await Promise.all([
+    import('./three/matchview.js'), import('./screens/play.js'), import('./match/setup.js'), import('./play/controls.js'), import('./play/overlay.js'), import('./play/ground.js'), import('./match/engine.js'),
+    import('./data/clubs.json'), import('./data/players.json'), import('./edit.js'),
+  ]);
+  const clubs = ED.editClubs(clubsJ.default), players = ED.editPlayers(playersJ.default);
+  let ctl = null;
+  const leave = () => { ctl?.destroy(); ctl = null; window.__play = null; };
+  const start = () => {
+    leave();
+    const ids = clubs.map((c) => c.id), T = window.__playTeams, hm = T?.[0] ?? ids[Math.floor(Math.random() * ids.length)];
+    let aw = T?.[1] ?? hm; while (aw === hm) aw = ids[Math.floor(Math.random() * ids.length)];
+    const cfg = exhibition(clubs, players, hm, aw, { halfMin: settings.get('matchMin'), seed: window.__playSeed });
+    const mine = cfg.teams[0].xi.find((x) => x.role.g === 'CF') || cfg.teams[0].xi.find((x) => x.role.g === 'AM') || cfg.teams[0].xi[10];
+    cfg.me = mine.p.id;
+    const kits = teamKits(cfg.teams[0].colors, cfg.teams[1].colors);
+    cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
+    const name = (id) => players.find((p) => p.id === id)?.name ?? '';
+    const P = showPlay({ teams: cfg.teams, me: { name: mine.p.name, num: mine.p.num, pos: mine.p.pos_detail || mine.p.pos }, name, onBack: () => { leave(); goTitle(); }, onAgain: start });
+    const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
+    ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick });
+    let done = false;
+    stage.paused = false;
+    stage.show(s.scene, s.camera, (dt) => {
+      if (!ctl) return;
+      s.setSlow(ctl.frame(dt)); s.update(dt);
+      const b = s.ball.position; P.ball(toScreen(s.camera, P.pad, b.x, b.y, b.z));
+      if (s.M.phase === 'end' && !done) { done = true; P.result(E.summary(s.M), s.M.me); }
+    });
+    window.__play = { s, ctl, ov, P, E };
+  };
+  start();
+}
+
 function goCameraTest() {
   let hud = null;
   const build = () => {
@@ -145,7 +181,7 @@ const boot = h('<p class="boot" role="status">読み込み中…</p>'); document
 Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読めなかった', e)), new Promise((r) => setTimeout(r, 8000))]).then(() => { boot.remove(); goTitle(); });
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
-  stage, goTitle, goCameraTest, goWatch, goPractice,
+  stage, goTitle, goCameraTest, goWatch, goPlay, goPractice,
   career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）

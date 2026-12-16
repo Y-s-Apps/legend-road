@@ -1,0 +1,129 @@
+// 試合の操作（スタンダード）：指の動き（gesture.js）を、エンジンへの指示（humanInput・humanAct）に変える
+// - スティック（左下）：移動。カメラは −z を見ているので、上に倒すと −z（画面の奥）
+// - なぞる：線の終わりがゴールの枠ならシュート、味方の近くならその味方へパス、ほかはスペースへパス。ふくらみ＝カーブ、速く描く＝浮き球（ゴールならループ）
+//   なぞっている間はスロー 0.5倍（最長 1.5秒）。ボールが届く前に描くと、届いた瞬間に蹴る（ダイレクト）
+// - タップ：味方＝すぐパス（持っているとき）、自分＝パスをちょうだい、相手＝寄せる
+// - 弾く：持っているとき 後ろ＝切り返し・横＝またぎ・前＝持ち出し。守りで相手へ＝スライディング
+// - ダブルタップ：持ち出して加速
+import { createGestures } from './gesture.js';
+import { toGround, toScreen, lineToGround, toPlaneZ } from './ground.js';
+import { humanInput, humanAct } from '../match/engine.js';
+import { HZ, GOAL_HW, GOAL_H } from '../match/const.js';
+
+export const SLOW = { draw: 0.5, drawMax: 1.5 };
+
+// view：matchScene の戻り値。el：指を受ける要素。overlay：makeOverlay。on：{ act(kind, result), slow(on) }
+export function createControls(el, view, overlay, on = {}) {
+  const M = view.M, cam = view.camera, g = createGestures(el, { stick: true });
+  let stick = null, draw = null, slowT = 0;
+  const st = { slowTime: 0, acts: 0 };
+  const me = () => M.me;
+  const own = () => M.ball.owner === M.me && !M.ball.held;
+  const posOf = (p) => { const o = view.objOf(p); return o ? o.position : p; };
+  // 画面の点のいちばん近くの選手（頭の少し下を基準。half 以内）
+  function pick(sx, sy, team, half = 44) {
+    let best = null, bd = half;
+    for (const p of M.teams[team].on) {
+      const q = posOf(p), s = toScreen(cam, el, q.x, 1.0, q.z); if (s.behind) continue;
+      const d = Math.hypot(s.x - sx, s.y - sy); if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  const act = (c) => { const r = humanAct(M, c); st.acts++; on.act?.(c.type, r, c); return r; };
+  const worldDir = (dx, dy) => { const l = Math.hypot(dx, dy) || 1; return { x: dx / l, z: dy / l }; };   // 画面の右＝+x、下＝+z
+
+  g.on('stick', (s) => { stick = s.mag > 0.12 ? { x: s.x / (Math.hypot(s.x, s.y) || 1), z: -s.y / (Math.hypot(s.x, s.y) || 1), mag: s.mag, dash: s.dash } : null; on.stick?.(s); });
+  g.on('stickEnd', () => { stick = null; on.stick?.(null); });
+
+  g.on('tap', (e) => {
+    if (!me()?.on || M.phase !== 'play') return;
+    const mate = pick(e.x, e.y, 0), foe = pick(e.x, e.y, 1);
+    if (mate === me()) { act({ type: 'call' }); return; }
+    if (own() && mate) { act({ type: 'pass', to: mate }); return; }
+    if (foe && !own()) { act({ type: 'press', on: foe }); overlay.foe(posOf(foe)); setTimeout(() => overlay.foe(null), 600); return; }
+  });
+  g.on('doubletap', () => {
+    if (!own()) return;
+    const p = me(), d = stick ? { x: stick.x, z: stick.z } : { x: p.fx, z: p.fz };
+    act({ type: 'burst', dir: d });
+  });
+  g.on('flick', (e) => {
+    if (!me()?.on || M.phase !== 'play') return;
+    const dir = worldDir(e.dx, e.dy), p = me();
+    if (own()) {
+      const f = Math.hypot(p.vx, p.vz) > 1 ? { x: p.vx, z: p.vz } : { x: p.fx, z: p.fz }, fl = Math.hypot(f.x, f.z) || 1, dot = (dir.x * f.x + dir.z * f.z) / fl;
+      act({ type: dot < -0.4 ? 'cut' : dot > 0.5 ? 'burst' : 'stepover', dir });
+      return;
+    }
+    const c = M.ball.owner;
+    if (c && c.team === 1) {
+      const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz);
+      if (d < 5 && (dx * dir.x + dz * dir.z) / (d || 1) > 0.6) act({ type: 'slide', dir });
+    }
+  });
+
+  // ---- なぞる ----
+  const groundOf = (pts) => {
+    const g0 = lineToGround(cam, el, pts);
+    const p = me(), q = posOf(p);
+    // 線の始まりを自分（ボール）の位置へずらす：どこから描いても、自分から出る線に見える
+    if (!g0.length) return g0;
+    const ox = M.ball.owner === p ? M.ball.x - g0[0].x : q.x - g0[0].x, oz = M.ball.owner === p ? M.ball.z - g0[0].z : q.z - g0[0].z;
+    return g0.map((s) => ({ x: s.x + ox, z: Math.max(-HZ - 1, s.z + oz) }));
+  };
+  // 線の意味を決める：{ kind:'shot'|'pass', … }
+  function classify(e, final) {
+    const end = e.pts[e.pts.length - 1], p = me();
+    const gp = toPlaneZ(cam, el, end.x, end.y, -HZ);
+    const nearGoal = Math.hypot(M.ball.x, M.ball.z + HZ) < 42;
+    if (gp && nearGoal && Math.abs(gp.x) < GOAL_HW + 1.6 && gp.y > -0.6 && gp.y < GOAL_H + 1.4) {
+      return { kind: 'shot', tx: Math.max(-(GOAL_HW + 1.2), Math.min(GOAL_HW + 1.2, gp.x)), ty: Math.max(0.12, Math.min(GOAL_H + 0.9, gp.y)) };
+    }
+    const gl = groundOf(e.pts); if (gl.length < 2) return null;
+    const P = gl[gl.length - 1];
+    let mate = null, md = 3.2;
+    for (const m of M.teams[0].on) { if (m === p || m.role.g === 'GK' && !final) continue; const q = posOf(m), d = Math.hypot(q.x - P.x, q.z - P.z); if (d < md) { md = d; mate = m; } }
+    return { kind: 'pass', to: mate, P, gl };
+  }
+  g.on('swipeStart', (e) => {
+    if (!me()?.on || M.phase !== 'play') return;
+    draw = { t0: performance.now() / 1000 };
+    on.slow?.(true);
+  });
+  g.on('swipeMove', (e) => {
+    if (!draw) return;
+    const c = classify({ pts: e.pts }, false);
+    const gl = c?.gl || groundOf(e.pts);
+    overlay.line(gl);
+    overlay.aim(c?.kind === 'shot' ? { x: c.tx, y: c.ty } : null);
+    overlay.target(c?.kind === 'pass' && c.to ? posOf(c.to) : null);
+    overlay.spot(c?.kind === 'pass' && !c.to ? c.P : null);
+  });
+  const endDraw = () => { draw = null; on.slow?.(false); overlay.release(); };
+  g.on('swipeCancel', () => { overlay.clear(); endDraw(); });
+  g.on('swipe', (e) => {
+    if (!draw) { if (!me()?.on || M.phase !== 'play') return; }
+    const c = classify(e, true);
+    const spin = Math.abs(e.bulge) < 0.025 ? 0 : Math.max(-0.7, Math.min(0.7, e.bulge * 5));
+    if (c?.kind === 'shot') act({ type: 'shot', tx: c.tx, ty: c.ty, power: 0.9, spin, chip: e.loft });
+    else if (c?.kind === 'pass') act({ type: 'pass', to: c.to, P: c.to ? null : c.P, loft: e.loft, spin, space: !c.to });
+    endDraw();
+  });
+
+  return {
+    stats: st,
+    // 毎フレーム（実時間 dt）：スティックをエンジンへ。スローの倍率を返す
+    frame(dt) {
+      humanInput(M, { stick });
+      const p = me();
+      if (p?.on) { const q = posOf(p); overlay.guide(q.x, q.z, stick, true); } else overlay.guide(0, 0, null, false);
+      overlay.tick(dt);
+      let k = 1;
+      if (draw) { const el2 = performance.now() / 1000 - draw.t0; if (el2 < SLOW.drawMax) k = SLOW.draw; }
+      if (k < 1) st.slowTime += dt;
+      return k;
+    },
+    get stick() { return stick; },
+    destroy() { g.destroy(); },
+  };
+}
