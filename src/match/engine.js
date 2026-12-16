@@ -167,9 +167,24 @@ function pickTaker(M, T, type, x, z) {
 }
 function kickoffSpot(M, T, p, kickTeam) {
   if (p.role.g === 'GK') return { x: 0, z: T.k * (HZ - 1) };
-  const s = shapeTarget(p.role, false, { x: 0, z: 0 }, -HZ, T.st);
-  let x = s.x, z = Math.max(1.2, s.z * 0.9);
-  if (T.i !== kickTeam && Math.hypot(x, z) < CIRCLE + 0.5) { const d = Math.hypot(x, z) || 1; x = (x / d) * (CIRCLE + 0.8); z = Math.max(1.2, (z / d) * (CIRCLE + 0.8)); }
+  const R = CIRCLE + 0.8, def = T.i !== kickTeam;
+  const spot = (q) => {
+    const s = shapeTarget(q.role, false, { x: 0, z: 0 }, -HZ, T.st);
+    let x = s.x, z = Math.max(1.2, s.z * 0.9);
+    if (def && Math.hypot(x, z) < CIRCLE + 0.5) { const d = Math.hypot(x, z) || 1; x = (x / d) * R; z = Math.max(1.2, (z / d) * R); }
+    return { x, z };
+  };
+  let { x, z } = spot(p);
+  // ほぼ同じ点になる味方（円の外へ押し出された2トップなど）とは分ける（重なって2人いっしょに動かないように）
+  const idx = T.on.indexOf(p);
+  for (const q of T.on) {
+    if (q === p || q.role.g === 'GK') continue;
+    const r = spot(q); if (Math.abs(r.x - x) > 2 || Math.abs(r.z - z) > 2) continue;
+    const dir = T.on.indexOf(q) < idx ? 1 : -1;
+    if (def && Math.abs(Math.hypot(x, z) - R) < 0.3) { const th = Math.atan2(x, z) + dir * 0.4; x = R * Math.sin(th); z = R * Math.cos(th); }
+    else x += dir * 3;
+    break;
+  }
   return { x: T.k * x, z: T.k * z };
 }
 // 止まっているあいだの立ち位置
@@ -820,6 +835,7 @@ const GROUPS = { GK: 'GK', CB: 'CB', SB: 'SB', DMF: 'CM', CMF: 'CM', OMF: 'AM', 
 const groupOf = (pos) => GROUPS[pos];
 
 // ============ 動き ============
+const CALM = new Set(['shape', 'mark', 'support', 'cover', 'gk']);
 function move(M, p) {
   const b = M.ball;
   if (p.state === 'down' || (p.state === 'dive' && !p.gkPlan)) { p.vx *= 0.8; p.vz *= 0.8; p.x += p.vx * DT; p.z += p.vz * DT; return; }
@@ -829,10 +845,18 @@ function move(M, p) {
   if (p.state === 'kick') cap = Math.min(cap, Math.max(1.5, Math.hypot(p.vx, p.vz) * 0.85));
   if (p.state === 'stun') cap = 1.0;
   if (p.state === 'rec') cap = Math.min(cap, 3);
-  const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
-  const want = d < 0.15 ? 0 : Math.min(cap, Math.sqrt(2 * a * 1.4 * Math.max(0, d - 0.1)));
+  const hu = p === M.me, up = hu ? 1.3 : 1, dn = hu ? 3.2 : 1.6;
+  const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz), calm = !hu && CALM.has(p.task);
+  // 人の選手は指に素早くついてくるように：加速 1.3 倍、止まる・向きを変えるのは 3.2 倍（AI は 1・1.6 倍）
+  let want = d < 0.15 ? 0 : Math.min(cap, Math.sqrt(2 * a * (hu ? 3 : 1.4) * Math.max(0, d - 0.1)));
+  const sp0 = Math.hypot(p.vx, p.vz);
+  // 立ち位置を保つ AI（陣形・マーク・サポート・カバー・GK）は、少しのずれでは動き出さず、近いときはゆっくり寄る（止まる → 小走り → 止まる、を減らす）
+  if (calm) want = sp0 < 0.4 && d < 0.7 ? 0 : Math.min(want, 1.6 * d);
   const wx = d > 0 ? (dx / d) * want : 0, wz = d > 0 ? (dz / d) * want : 0;
-  let ex = wx - p.vx, ez = wz - p.vz; const e = Math.hypot(ex, ez), lim = (want > Math.hypot(p.vx, p.vz) ? a : a * 1.6) * DT;
+  // 速さを上げるのは加速の力まで。いまの向きの速さを落とす（止まる・曲がる・切り返す）ほうは、それより強く踏ん張れる
+  const along = sp0 > 0.3 ? (wx * p.vx + wz * p.vz) / sp0 : want;
+  const braking = hu ? sp0 > 0.5 && (want < sp0 || along < want * 0.85) : want < sp0;
+  let ex = wx - p.vx, ez = wz - p.vz; const e = Math.hypot(ex, ez), lim = (braking ? a * dn : a * up) * DT;
   if (e > lim) { ex *= lim / e; ez *= lim / e; }
   p.vx += ex; p.vz += ez; p.x += p.vx * DT; p.z += p.vz * DT;
   p.x = Math.max(-HX - 3, Math.min(HX + 3, p.x)); p.z = Math.max(-HZ - 3, Math.min(HZ + 3, p.z));
@@ -841,7 +865,7 @@ function move(M, p) {
   let fx, fz;
   if (s > 1.2) { fx = p.vx / s; fz = p.vz / s; } else { const bx = b.x - p.x, bz = b.z - p.z, bd = Math.hypot(bx, bz) || 1; fx = bx / bd; fz = bz / bd; }
   if (p.state === 'kick' && p.kick) { const P = p.kick.human && p.kick.P ? p.kick.P : p.kick.human?.tx != null ? { x: p.kick.human.tx, z: -M.teams[p.team].k * HZ } : p.kick.to ? p.kick.to : p.kick.type === 'shot' ? { x: 0, z: -M.teams[p.team].k * HZ } : null; if (P) { const kx = P.x - p.x, kz = P.z - p.z, kd = Math.hypot(kx, kz) || 1; fx = kx / kd; fz = kz / kd; } }
-  const turn = Math.min(1, DT * (s > 6 ? 6 : 11));
+  const turn = Math.min(1, DT * (p === M.me ? 16 : s > 6 ? 6 : 11));
   p.fx += (fx - p.fx) * turn; p.fz += (fz - p.fz) * turn; const fn = Math.hypot(p.fx, p.fz) || 1; p.fx /= fn; p.fz /= fn;
   // スタミナ（実時間 360 秒で 90 分。全力は多く減る）
   const sprint = s > vm * 0.78 ? 1 : 0;
@@ -854,6 +878,7 @@ function separate(M) {
     if (dx > 0.6 || dx < -0.6 || dz > 0.6 || dz < -0.6) continue;
     const d = Math.hypot(dx, dz);
     if (d > 0 && d < 0.6) { const k = (0.6 - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
+    else if (d === 0) { a.x -= 0.3; b.x += 0.3; }   // ちょうど重なった：左右に分ける
   }
 }
 
@@ -974,7 +999,7 @@ function humanTick(M) {
   if (H.press) { const o = H.press.on; p.tx = o.x + o.vx * 0.25; p.tz = o.z + o.vz * 0.25; p.run = 2; p.task = 'press'; return; }
   // 自分あてのパス・ダイレクトの予約：受けに行く
   if ((M.pass && !M.pass.done && M.pass.to === p) || H.queue) { const ip = intercept(M, p, 0.05); p.tx = ip.x; p.tz = ip.z; p.run = 2; p.task = 'recv'; return; }
-  if (!H.assist || M.t - H.last < 0.6) { p.tx = p.x; p.tz = p.z; p.run = 0.5; p.task = 'human'; return; }
+  if (!H.assist || M.t - H.last < 1.2) { p.tx = p.x; p.tz = p.z; p.run = 0.5; p.task = 'human'; return; }   // 指を離してしばらくは、その場にいる（勝手に動き出さない）
   // 自動の位置どり：AI の目標のまま（ゆっくり）。こぼれ球だけは走る
   if (p.task === 'human') { p.tx = p.x; p.tz = p.z; }
   if (p.task !== 'recv' && p.task !== 'chase') p.run = Math.min(p.run, 1);

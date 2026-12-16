@@ -104,18 +104,20 @@ function defendAI(M, T, c) {
   const toG = (q, k) => { const dx = 0 - q.x, dz = gz - q.z, d = Math.hypot(dx, dz) || 1; return { x: q.x + (dx / d) * k, z: q.z + (dz / d) * k }; };
   const field = T.on.filter((p) => p.role.g !== 'GK' && p.state !== 'down' && !manual(M, p));
   const gs = toG(cp, 1.1), gsW = W(T, gs.x, gs.z);
-  const order = field.map((p) => ({ p, t: reachT(p, gsW.x, gsW.z) })).sort((a, b) => a.t - b.t);
+  // 寄せる・カバーの役は、前のコマと同じ選手を少しひいきする（毎コマ入れかわって、2人とも立ちどまるのを防ぐ）
+  const order = field.map((p) => ({ p, t: reachT(p, gsW.x, gsW.z) - (p === T.pressP ? 0.35 : p === T.coverP ? 0.2 : 0) })).sort((a, b) => a.t - b.t);
+  T.pressP = T.coverP = null;
   // 寄せるかどうか：相手が深い（相手のゴール前）なら、近い選手だけ
   const deep = cp.z < -18, pressOK = !deep || order[0]?.t < 1.1 * st.press || st.press > 1.2;
   const used = new Set();
   if (order[0] && pressOK) {
     const p = order[0].p, d = Math.hypot(p.x - c.x, p.z - c.z);
     const k = d > 3 ? 1.6 : 0.7, g = toG(cp, k), w = W(T, g.x, g.z);
-    p.tx = w.x; p.tz = w.z; p.run = d > 2 ? 2 : 1; p.task = 'press'; used.add(p);
+    p.tx = w.x; p.tz = w.z; p.run = d > 2 ? 2 : 1; p.task = 'press'; used.add(p); T.pressP = p;
   }
   if (order[1]) {
     const p = order[1].p, g = toG(cp, 6.5), w = W(T, g.x * 0.85, g.z);
-    if (Math.hypot(p.x - w.x, p.z - w.z) < 25) { p.tx = w.x; p.tz = w.z; p.run = 1.6; p.task = 'cover'; used.add(p); }
+    if (Math.hypot(p.x - w.x, p.z - w.z) < 25) { p.tx = w.x; p.tz = w.z; p.run = 1.6; p.task = 'cover'; used.add(p); T.coverP = p; }
   }
   // マーク：自分の持ち場（形の目安）の近くの、いちばん危ない相手
   const O = M.teams[1 - T.i], taken = new Set([c]);
@@ -124,7 +126,9 @@ function defendAI(M, T, c) {
     if (used.has(p)) continue;
     const home = tf(T, { x: p.tx, z: p.tz });
     let best = null, bd = 9 + (p.role.g === 'CB' ? 2 : 0);
-    for (const a of att) { if (taken.has(a.o)) continue; const d = Math.hypot(a.q.x - home.x, a.q.z - home.z); if (d < bd) { bd = d; best = a; } }
+    // 前のコマと同じ相手は 2.5m ぶんひいきする（マークの相手がころころ変わらないように）
+    for (const a of att) { if (taken.has(a.o)) continue; const d = Math.hypot(a.q.x - home.x, a.q.z - home.z) - (a.o === p.markO ? 2.5 : 0); if (d < bd) { bd = d; best = a; } }
+    p.markO = best ? best.o : null;
     if (!best) continue;
     // 最終ラインより後ろ（オフサイドの位置）にいる相手は追わない
     if (p.role.g === 'CB' || p.role.g === 'SB') { if (best.q.z > home.z + 7) continue; }
@@ -142,7 +146,7 @@ function attackAI(M, T, bp, off) {
   const cp = tf(T, c);
   const others = T.on.filter((p) => p !== c && p.role.g !== 'GK' && p.task === 'shape');
   // 近い2人がパスの通り道を作る
-  const near = others.map((p) => ({ p, d: Math.hypot(p.x - c.x, p.z - c.z) })).sort((a, b) => a.d - b.d).slice(0, 2);
+  const near = others.map((p) => ({ p, d: Math.hypot(p.x - c.x, p.z - c.z) - (M.t < (p.supUntil || 0) + 0.6 ? 4 : 0) })).sort((a, b) => a.d - b.d).slice(0, 2);
   for (const { p } of near) {
     if (M.t < (p.supUntil || 0)) { p.tx = p.supX; p.tz = p.supZ; p.task = 'support'; continue; }
     const h = tf(T, { x: p.tx, z: p.tz }), cand = [[h.x, h.z]];
