@@ -18,7 +18,7 @@ const DELAY = { kickoff: 1.4, throw: 0.8, goalkick: 1.4, corner: 2.0, fk: 1.5, p
 // cfg：{ teams: [{ club, name, formation, style, xi:[{p, role}], bench:[p], home }, {...}], halfMin, seed, focus（評価点を見る選手の id）, difficulty, trace }
 export function createMatch(cfg) {
   const M = {
-    r: makeRng(cfg.seed ?? 1), t: 0, n: 0, half: 1, clock: 0, halfStart: 0, halfLen: (cfg.halfMin ?? 3) * 60, at: [null, null], stop: [0, 0],
+    r: makeRng(cfg.seed ?? 1), t: 0, n: 0, half: 1, clock: 0, halfStart: 0, halfLen: (cfg.halfMin ?? 4) * 60, at: [null, null], stop: [0, 0],
     phase: 'dead', restart: null, ball: makeBall(), teams: [], events: [], pass: null, poss: -1, possT: 0, offside: null, shot: null,
     focus: cfg.focus ?? null, trace: cfg.trace ? [] : null, cfg, goals: [], plog: cfg.plog ? [] : null, dlog: cfg.plog ? [] : null,
   };
@@ -56,6 +56,9 @@ export function simulate(cfg) {
 
 function tick(M) {
   M.t += DT; M.n++;
+  // 3D がコマのあいだをなめらかにつなぐための、1コマ前の位置
+  for (const T of M.teams) for (const p of T.on) { p.px = p.x; p.pz = p.z; }
+  { const b = M.ball; b.px = b.x; b.py = b.y; b.pz = b.z; }
   clockTick(M);
   if (M.phase === 'half' || M.phase === 'end') return;
   for (const T of M.teams) for (const p of T.on) {
@@ -405,7 +408,7 @@ function shoot(M, p, k, pr) {
   const xg = xgEst(me.x, me.z) * (header ? 0.55 : 1) * (1 - 0.25 * Math.min(1, pr));
   const big = xg > 0.28;
   p.weak = !header && r() < 0.22;
-  const sig = (header ? 0.06 : 0.025) + 0.09 * (1 - sk(p, header ? 'hed' : 'sht')) * (1 + 0.8 * Math.min(1, pr)) * (p.weak ? 1.35 : 1) * (big ? 1 + 0.6 * (1 - sk(p, 'cmp')) : 1) * (fk ? 1.6 : 1);
+  const sig = (header ? 0.1 : 0.05) + 0.09 * (1 - sk(p, header ? 'hed' : 'sht')) * (1 + 0.8 * Math.min(1, pr)) * (p.weak ? 1.35 : 1) * (big ? 1 + 0.6 * (1 - sk(p, 'cmp')) : 1) * (fk ? 1.6 : 1);
   const yaw = k.pen ? 0 : normal(r) * sig, el = k.pen ? 0 : normal(r) * sig * 0.8 + (ty > 1.2 ? 0.01 : 0), vv = 1 + normal(r) * 0.04;
   M.penSave = k.pen ? k.save : null;
   const hs = Math.hypot(sol.vx, sol.vz), cy = Math.cos(yaw), sy = Math.sin(yaw), e0 = Math.atan2(sol.vy, hs) + el, hv = Math.hypot(sol.vx, sol.vy, sol.vz) * vv;
@@ -469,10 +472,10 @@ function gkPlan(M) {
   const tau = t - react;
   let req = Math.abs(dx); if (y > 1.85) req += (y - 1.85) * 0.9; if (y < 0.35 && Math.abs(dx) > 1) req += 0.25;
   // 届く範囲：立ったまま 0.75m、時間があれば横へ動いてから飛ぶ（最大 3.6m）
-  const reach = 0.75 + Math.min(3.5, (4.3 + 0.03 * (ab(g, "gkr") - 50)) * Math.max(0, tau));
+  const reach = 0.8 + Math.min(3.5, (4.1 + 0.03 * (ab(g, "gkr") - 50)) * Math.max(0, tau));
   let ps = 1 / (1 + Math.exp(-(reach - req) / 0.33));
   if (Math.abs(dx) < 0.55 && y < 2.0) ps = Math.max(ps, 0.9);
-  ps *= 0.87 + 0.002 * (ab(g, "gkr") - 60);
+  ps *= 0.9 + 0.002 * (ab(g, "gkr") - 60);
   const onFrame = Math.abs(cr.x) < GOAL_HW && cr.y < GOAL_H;
   let save = M.r() < ps;
   if (M.penSave != null && b.kind === 'shot') { save = M.penSave; M.penSave = null; }
@@ -498,8 +501,10 @@ function gkPlanTick(M) {
     finishShot(M, 'saved');
     if (P.catch) { b.x = g.x; b.z = g.z - T.k * 0.4; b.y = 1.0; setOwner(M, g); b.held = true; g.holdUntil = M.t + 1.4 + M.r(); g.state = 'run'; ev(M, 'save', { id: g.id, catch: true }); }
     else {
-      const behind = M.r() < 0.55, out = behind ? T.k : -T.k, side = Math.sign(b.x - g.x) || 1;
-      b.vx = side * (4 + M.r() * 5); b.vz = out * (behind ? 2 + M.r() * 3 : 2 + M.r() * 6); b.vy = 1 + M.r() * 3; b.spin = 0; b.last = g; b.lastTeam = g.team; b.kind = 'parry';
+      // はじく：前へ（こぼれ球）か、バーの上・ポストの外へ（CK）。ゴールの中へは はじかない
+      const behind = M.r() < 0.55, side = Math.sign(b.x - g.x) || Math.sign(b.x) || 1;
+      if (behind) { b.vx = side * (2 + M.r() * 3); b.vz = T.k * (2 + M.r() * 2); b.vy = 7.5 + M.r() * 2; }
+      else { b.vx = side * (4 + M.r() * 5); b.vz = -T.k * (2 + M.r() * 6); b.vy = 1 + M.r() * 3; } b.spin = 0; b.last = g; b.lastTeam = g.team; b.kind = 'parry';
       b.path = predict(b, 5); b.pathT = M.t; g.cdB = 0.5; M.pass = null; M.poss = -1;
       ev(M, 'save', { id: g.id, catch: false });
     }

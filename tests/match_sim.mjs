@@ -10,7 +10,7 @@ for (const p of D.players) p.share = Math.min(1, (p.min_cur || 0) / 1620);
 const [mode = 'one', ...args] = process.argv.slice(2);
 export function cfgFor(h, a, seed, o = {}) {
   const side = (id, home) => { const c = club(id), L = autoLineup(roster(id), c.formation); return { club: id, name: c.short, formation: c.formation, style: c.style, xi: L.xi, bench: L.bench, home }; };
-  return { teams: [side(h, true), side(a, false)], seed, halfMin: o.halfMin ?? +(process.env.HALF || 3), trace: o.trace };
+  return { teams: [side(h, true), side(a, false)], seed, halfMin: o.halfMin ?? +(process.env.HALF || 4), trace: o.trace };
 }
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 function line(S) {

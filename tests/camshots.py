@@ -15,7 +15,7 @@ try:
         pg.goto('http://127.0.0.1:8770/'); pg.wait_for_selector('.title h1', timeout=60000)
         pg.evaluate("document.fonts.load('700 64px Oswald')"); pg.wait_for_timeout(1500); pg.evaluate("window.__LR.stage.paused = true; window.__LR.stage.frame(0.016)")
         pg.screenshot(path=os.path.join(OUT, 'title.png')); print('title')
-        pg.evaluate("window.__LR.stage.paused = false"); pg.click('#cam'); pg.wait_for_selector('.camtest')
+        pg.evaluate("window.__LR.stage.paused = false; window.__LR.goCameraTest()"); pg.wait_for_selector('.camtest')   # タイトルの「試合を見る」は試合エンジンの画面になったので、試作の場面は直接開く
         pg.evaluate("window.__LR.stage.paused = true"); t = 0.0
         pg.evaluate("document.querySelector('.camtest').click()")   # 最初から
         for T in times:
