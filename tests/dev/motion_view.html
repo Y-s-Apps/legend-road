@@ -59,6 +59,7 @@
       <button data-v="qf">3/4</button>
       <button data-v="side">Side</button>
       <button data-v="back">Back</button>
+      <button data-v="top">Top</button>
       <button id="wireBtn">Bones</button>
     </div>
     <div class="row meta" id="info">Loading player.glb…</div>
@@ -246,7 +247,10 @@ async function initPlayer() {
 // Motion state
 const DEFAULT_MOTIONS = [
   'run_jog', 'run_sprint', 'shot_r', 'shot_l', 'pass_r', 'pass_l',
-  'stop', 'cut_180', 'header', 'gk_dive_r', 'gk_dive_l', 'celebrate'
+  'stop', 'cut_180', 'header', 'celebrate',
+  'gk_dive_r', 'gk_dive_l', 'gk_getup',
+  'slide_r', 'slide_l',
+  'trap_r', 'trap_l', 'trap_chest'
 ];
 let curMotion = null;
 let frameIdx = 0;
@@ -343,10 +347,15 @@ function setView(preset, opts = {}) {
     side: [1, 0.18, 0],
     left: [-1, 0.18, 0],
     back: [0, 0.28, 1],
+    top: [0, 1.0, 0.08],
   };
   const d = dirs[preset] || dirs.qf;
   const v = new THREE.Vector3(...d).normalize().multiplyScalar(dist);
-  camera.position.set(look.x + v.x, h + v.y, look.z + v.z);
+  if (preset === 'top') {
+    camera.position.set(look.x + v.x, look.y + v.y, look.z + v.z);
+  } else {
+    camera.position.set(look.x + v.x, h + v.y, look.z + v.z);
+  }
   controls.target.copy(look);
   controls.update();
 }

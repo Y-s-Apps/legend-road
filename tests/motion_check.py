@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Verify all public/motions/*.json against motion-spec/BRIEF.md §4 and §6."""
+"""Verify all public/motions/*.json against motion-spec/BRIEF.md & BRIEF2.md."""
 import glob
 import json
+import math
 import os
 import sys
 import numpy as np
@@ -16,8 +17,12 @@ import skeleton as skel17
 
 MAX_FILE_BYTES = 60 * 1024
 MAX_TOTAL_BYTES = 600 * 1024
-MAX_SLIP_M = 0.010        # < 1.0 cm per frame during contact
-MAX_PENETRATION_M = 0.010 # < 1.0 cm below ground y=0
+MAX_SLIP_M = 0.010         # < 1.0 cm per frame during contact
+MAX_PENETRATION_M = 0.010  # < 1.0 cm below ground y=0 (feet AND full body)
+MAX_JUMP_DEG_BLENDER = 30.0  # <= 30 deg per frame for Blender-authored motions
+
+HEAD_TOP_LOCAL = np.array([0.0, 0.080, 0.0], dtype=np.float64)
+HAND_TIP_LOCAL = np.array([0.0, -0.080, 0.0], dtype=np.float64)
 
 
 def max_decimals(val) -> int:
@@ -43,10 +48,15 @@ def check_one(path: str, offsets: dict):
     if fps <= 0 or F < 2:
         errs.append(f"invalid fps/frames: fps={fps}, frames={F}")
 
-    # Schema & source
+    # Schema & source (accept CMU format or BRIEF2 Blender format)
     src = m.get("source", {})
-    if not src.get("url") or not src.get("license"):
-        errs.append("missing source.url or source.license")
+    is_blender = src.get("tool") == "Blender"
+    if is_blender:
+        if not src.get("base") or not src.get("license"):
+            errs.append("missing Blender source.base or source.license")
+    else:
+        if not src.get("url") or not src.get("license"):
+            errs.append("missing source.url or source.license")
 
     root = np.array(m.get("root", []), dtype=np.float64)
     if root.shape != (F, 3) or not np.all(np.isfinite(root)):
@@ -61,6 +71,8 @@ def check_one(path: str, offsets: dict):
     quats = {}
     max_qnorm_err = 0.0
     max_dec = 0
+    max_jump_deg = 0.0
+    max_jump_bone = ""
     for bn in skel17.BONES_17:
         if bn not in rot_dict:
             errs.append(f"missing bone {bn}")
@@ -71,7 +83,15 @@ def check_one(path: str, offsets: dict):
             continue
         norms = np.linalg.norm(arr, axis=-1)
         max_qnorm_err = max(max_qnorm_err, float(np.max(np.abs(norms - 1.0))))
-        quats[bn] = arr / np.maximum(norms[:, None], 1e-12)
+        qn = arr / np.maximum(norms[:, None], 1e-12)
+        quats[bn] = qn
+        # Per-frame rotation jump check
+        dots = np.clip(np.abs(np.sum(qn[:-1] * qn[1:], axis=-1)), 0.0, 1.0)
+        angs = np.rad2deg(2.0 * np.arccos(dots))
+        bn_max = float(np.max(angs)) if len(angs) else 0.0
+        if bn_max > max_jump_deg:
+            max_jump_deg = bn_max
+            max_jump_bone = f"{bn}@f{int(np.argmax(angs)) + 1}"
         # Spot-check decimal places on first & last frame
         for v in rot_dict[bn][0] + rot_dict[bn][-1]:
             max_dec = max(max_dec, max_decimals(v))
@@ -80,6 +100,8 @@ def check_one(path: str, offsets: dict):
         errs.append(f"quaternion norm drift {max_qnorm_err:.4f}")
     if max_dec > 4:
         errs.append(f"rot precision > 4 decimals ({max_dec})")
+    if is_blender and max_jump_deg > MAX_JUMP_DEG_BLENDER:
+        errs.append(f"bone jump {max_jump_deg:.1f}deg ({max_jump_bone}) > {MAX_JUMP_DEG_BLENDER:.0f}deg")
     if len(quats) != len(skel17.BONES_17):
         return mid, sz, {}, errs
 
@@ -95,10 +117,30 @@ def check_one(path: str, offsets: dict):
     sL = skel17.sole_positions(wp, wr, "L")  # (F, 3, 3): heel, ball, toe
     sR = skel17.sole_positions(wp, wr, "R")
 
-    min_y = float(min(sL[:, :, 1].min(), sR[:, :, 1].min()))
-    pen_cm = max(0.0, -min_y) * 100.0
-    if min_y < -MAX_PENETRATION_M:
-        errs.append(f"ground penetration {pen_cm:.2f}cm >= 1.0cm")
+    min_sole_y = float(min(sL[:, :, 1].min(), sR[:, :, 1].min()))
+
+    # Full-body ground penetration check (all 17 joints + head top + hand tips)
+    min_body_y = min_sole_y
+    worst_part = "sole"
+    for bn in skel17.BONES_17:
+        by = float(wp[bn][:, 1].min())
+        if by < min_body_y:
+            min_body_y = by
+            worst_part = f"{bn}@f{int(np.argmin(wp[bn][:, 1]))}"
+    head_top = wp["head"] + np.einsum("fij,j->fi", wr["head"], HEAD_TOP_LOCAL)
+    if float(head_top[:, 1].min()) < min_body_y:
+        min_body_y = float(head_top[:, 1].min())
+        worst_part = f"headTop@f{int(np.argmin(head_top[:, 1]))}"
+    for side in ("L", "R"):
+        hn = "hand" + side
+        ht = wp[hn] + np.einsum("fij,j->fi", wr[hn], HAND_TIP_LOCAL)
+        if float(ht[:, 1].min()) < min_body_y:
+            min_body_y = float(ht[:, 1].min())
+            worst_part = f"{hn}Tip@f{int(np.argmin(ht[:, 1]))}"
+
+    pen_cm = max(0.0, -min_body_y) * 100.0
+    if min_body_y < -MAX_PENETRATION_M:
+        errs.append(f"ground penetration {pen_cm:.2f}cm ({worst_part}) >= 1.0cm")
 
     # Foot sliding during contact (toe XZ displacement per frame)
     max_slip = 0.0
@@ -127,12 +169,12 @@ def check_one(path: str, offsets: dict):
     wrap_deg = 0.0
     wrap_xy_cm = 0.0
     ev = m.get("events", {})
+    dur = F / float(fps)
     if loop:
         if "cycle" not in ev or "speed" not in ev:
             errs.append("loop motion missing events.cycle or events.speed")
         if root[-1, 2] >= -0.05:
             errs.append(f"loop motion does not progress toward -Z (z_end={root[-1,2]:.3f})")
-        # Predict frame F from frame F-1 using average step velocity, compare with frame 0
         for ax in (0, 1):
             v = 0.5 * ((root[1, ax] - root[0, ax]) + (root[-1, ax] - root[-2, ax]))
             gap = abs((root[-1, ax] + v) - root[0, ax]) * 100.0
@@ -151,20 +193,37 @@ def check_one(path: str, offsets: dict):
         if wrap_deg > 12.0:
             errs.append(f"loop rotation wrap gap {wrap_deg:.1f}deg > 12deg")
 
-    # Kick events check
+    # Motion-specific event checks
     if mid.startswith(("shot_", "pass_")):
         hit = ev.get("hit")
-        dur = F / float(fps)
         if not isinstance(hit, (int, float)) or not (0.0 < hit < dur):
             errs.append(f"kick motion invalid events.hit={hit} (dur={dur:.2f}s)")
+    elif mid.startswith("gk_dive_"):
+        reach, land = ev.get("reach"), ev.get("land")
+        if not (isinstance(reach, (int, float)) and isinstance(land, (int, float)) and 0.0 < reach < land < dur):
+            errs.append(f"gk_dive invalid events reach={reach}, land={land} (dur={dur:.2f}s)")
+    elif mid == "gk_getup":
+        up = ev.get("up")
+        if not (isinstance(up, (int, float)) and 0.0 < up < dur):
+            errs.append(f"gk_getup invalid events.up={up} (dur={dur:.2f}s)")
+    elif mid.startswith("slide_"):
+        touch, rest = ev.get("touch"), ev.get("rest")
+        if not (isinstance(touch, (int, float)) and isinstance(rest, (int, float)) and 0.0 < touch < rest < dur):
+            errs.append(f"slide invalid events touch={touch}, rest={rest} (dur={dur:.2f}s)")
+    elif mid.startswith("trap_"):
+        touch = ev.get("touch")
+        if not (isinstance(touch, (int, float)) and 0.0 < touch < dur):
+            errs.append(f"trap invalid events.touch={touch} (dur={dur:.2f}s)")
 
     metrics = {
         "frames": F,
-        "dur_s": F / float(fps),
+        "dur_s": dur,
         "loop": loop,
         "size_kb": sz / 1024.0,
         "slip_cm": max_slip * 100.0,
         "pen_cm": pen_cm,
+        "min_body_y": min_body_y,
+        "max_jump_deg": max_jump_deg,
         "wrap_deg": wrap_deg,
         "wrap_xy_cm": wrap_xy_cm,
         "knee_max": max_knee_pos,
@@ -186,9 +245,9 @@ def main():
 
     print(
         f"{'ID':12s} | {'F':>3s} {'Dur':>5s} | {'Size':>6s} | {'Slip':>6s} | {'Pen':>6s} | "
-        f"{'Wrap':>12s} | {'KneeMax':>7s} {'ElbMin':>7s} | Status"
+        f"{'Jump':>6s} | {'Wrap':>12s} | {'KneeMax':>7s} {'ElbMin':>7s} | Status"
     )
-    print("-" * 92)
+    print("-" * 102)
     for p in files:
         mid, sz, mt, errs = check_one(p, offsets)
         total_sz += sz
@@ -197,7 +256,7 @@ def main():
             status = "OK" if not errs else "FAIL: " + "; ".join(errs)
             print(
                 f"{mid:12s} | {mt['frames']:3d} {mt['dur_s']:4.2f}s | {mt['size_kb']:5.1f}K | "
-                f"{mt['slip_cm']:5.2f}c | {mt['pen_cm']:5.2f}c | {wrap_s:>12s} | "
+                f"{mt['slip_cm']:5.2f}c | {mt['pen_cm']:5.2f}c | {mt['max_jump_deg']:5.1f}d | {wrap_s:>12s} | "
                 f"{mt['knee_max']:+6.1f}d {mt['elbow_min']:+6.1f}d | {status}"
             )
         else:
@@ -205,7 +264,7 @@ def main():
         for e in errs:
             all_errs.append(f"{mid}: {e}")
 
-    print("-" * 92)
+    print("-" * 102)
     print(f"Total: {len(files)} files, {total_sz/1024:.1f} KB / {MAX_TOTAL_BYTES/1024:.0f} KB")
     if total_sz > MAX_TOTAL_BYTES:
         all_errs.append(f"total size {total_sz/1024:.1f}KB > 600KB")
