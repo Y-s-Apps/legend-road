@@ -40,6 +40,8 @@ export function xgEst(x, z) {
 
 // チームの向きへの変換
 export const tf = (T, p) => ({ x: T.k * p.x, z: T.k * p.z });
+// 人が操作している選手（スティック・指示のあと1秒）：AI はこの選手を寄せ・追いかけの役に数えない
+export const manual = (M, p) => p === M.me && !!M.hin && (M.t - M.hin.last < 1.0 || M.hin.press || M.hin.chase);
 const W = (T, x, z) => ({ x: T.k * x, z: T.k * z });
 
 // 相手の最終ラインから2人目（チームの向きの z）。オフサイドの線は min(それ, 0, ボール)
@@ -88,7 +90,7 @@ export function intercept(M, p, react = TUNE.reaction) {
   const e = path[path.length - 1]; return { x: e.x, z: e.z, t: e.t - t0 };
 }
 function chase(M, T, n) {
-  const c = T.on.filter((p) => p.role.g !== 'GK' && p.state !== 'down').map((p) => ({ p, ip: intercept(M, p) })).sort((a, b) => a.ip.t - b.ip.t);
+  const c = T.on.filter((p) => p.role.g !== 'GK' && p.state !== 'down' && !manual(M, p)).map((p) => ({ p, ip: intercept(M, p) })).sort((a, b) => a.ip.t - b.ip.t);
   for (const { p, ip } of c.slice(0, n)) { p.tx = ip.x; p.tz = ip.z; p.run = 2; p.task = 'chase'; }
   // 2人目は少し近づく
   if (c[n]) { const { p, ip } = c[n]; p.tx = (p.tx + ip.x) / 2; p.tz = (p.tz + ip.z) / 2; p.run = 1.5; p.task = 'chase2'; }
@@ -100,7 +102,7 @@ function defendAI(M, T, c) {
   // GK が手でボールを持っている：寄せずに離れる
   if (M.ball.held) { for (const p of T.on) { if (p.role.g === 'GK') continue; const d = Math.hypot(p.tx - c.x, p.tz - c.z); if (d < 7) { const k = 7 / (d || 1); p.tx = c.x + (p.tx - c.x) * k; p.tz = c.z + (p.tz - c.z) * k; } } return; }
   const toG = (q, k) => { const dx = 0 - q.x, dz = gz - q.z, d = Math.hypot(dx, dz) || 1; return { x: q.x + (dx / d) * k, z: q.z + (dz / d) * k }; };
-  const field = T.on.filter((p) => p.role.g !== 'GK' && p.state !== 'down');
+  const field = T.on.filter((p) => p.role.g !== 'GK' && p.state !== 'down' && !manual(M, p));
   const gs = toG(cp, 1.1), gsW = W(T, gs.x, gs.z);
   const order = field.map((p) => ({ p, t: reachT(p, gsW.x, gsW.z) })).sort((a, b) => a.t - b.t);
   // 寄せるかどうか：相手が深い（相手のゴール前）なら、近い選手だけ
@@ -300,6 +302,17 @@ export function decide(M, p) {
   for (const o of opts) { if (!o) continue; const v = o.v + (M.r() - 0.5) * 0.006; if (v > bv) { bv = v; best = o; } }
   if (M.dlog && best) { const by = {}; for (const o of opts) { if (!o) continue; const k = o.type === 'pass' ? o.kind : o.type; if (!by[k] || o.v > by[k]) by[k] = o.v; } best.alt = by; }
   return best || { type: 'hold' };
+}
+
+// 決まった味方 m へのパス（人が「パスをちょうだい」と呼んだとき）。足もとと浮き球のうち、通る見込みの高いほう。出せなければ null
+export function passTo(M, p, m) {
+  const T = M.teams[p.team], O = M.teams[1 - p.team], me = tf(T, p), mq = tf(T, m), opps = O.on.map((o) => ({ o, q: tf(T, o) }));
+  const d = Math.hypot(mq.x - me.x, mq.z - me.z);
+  if (d < 3 || d > 55 || m.state === 'down') return null;
+  const lead = Math.max(0.3, Math.min(1.3, d / 13 + 0.2)), tgt = { x: mq.x + T.k * m.vx * lead, z: mq.z + T.k * m.vz * lead };
+  let best = null;
+  for (const kind of d < 38 ? (d > 18 ? ['ground', 'loft'] : ['ground']) : ['loft']) { const o = evalPass(M, p, me, m, tgt, kind, opps, T); if (o && (!best || o.ps > best.ps)) best = o; }
+  return best;
 }
 
 // 1対1で抜ける見込み（能力差10で6割ほど）

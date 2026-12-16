@@ -7,7 +7,7 @@ import { pwa, installHint, closeInstallHint, isStandalone } from '../pwa.js';
 const ICON_SOUND = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
 const ICON_MUTE = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
 
-export function showTitle({ onCameraTest, onNew, onContinue, latest }) {
+export function showTitle({ onCameraTest, onPlay, onNew, onContinue, latest }) {
   const root = ui(); root.innerHTML = '';
   const el = h(`<section class="screen title" aria-label="タイトル">
     <div class="title-shade" aria-hidden="true"></div>
@@ -22,7 +22,8 @@ export function showTitle({ onCameraTest, onNew, onContinue, latest }) {
     <div class="title-menu">
       <button class="btn primary" id="new">新しく始める<span>選手を作ってJ1へ</span></button>
       <button class="btn" id="cont" disabled>続きから<span>セーブデータはまだありません</span></button>
-      <div class="row r3">
+      <div class="row">
+        <button class="btn small" id="play">試合をする</button>
         <button class="btn small" id="cam">試合を見る</button>
         <button class="btn small" id="hall">殿堂</button>
         <button class="btn small" id="set">設定</button>
@@ -56,6 +57,7 @@ export function showTitle({ onCameraTest, onNew, onContinue, latest }) {
   });
   cont.addEventListener('click', () => onContinue());
   $('#cam', el).addEventListener('click', () => onCameraTest());
+  $('#play', el).addEventListener('click', () => onPlay?.());
   $('#set', el).addEventListener('click', () => openSettings());
   $('#hall', el).addEventListener('click', () => import('./hall.js').then((m) => m.openHall()));
 

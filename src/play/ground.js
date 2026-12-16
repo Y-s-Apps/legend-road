@@ -29,3 +29,15 @@ export function lineToGround(camera, el, pts, h = 0) {
   for (const p of pts) { const g = toGround(camera, el, p.x, p.y, h); if (g) out.push(g); }
   return out;
 }
+
+// 画面の点 → z が一定の縦の面（ゴールの面など）との交点 { x, y }。カメラの後ろなら null
+const vplane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+export function toPlaneZ(camera, el, sx, sy, z) {
+  const r = el.getBoundingClientRect();
+  ndc.set(((sx - r.left) / r.width) * 2 - 1, -((sy - r.top) / r.height) * 2 + 1);
+  camera.updateMatrixWorld();
+  ray.setFromCamera(ndc, camera);
+  vplane.constant = -z;
+  if (!ray.ray.intersectPlane(vplane, hit)) return null;
+  return { x: hit.x, y: hit.y };
+}
