@@ -399,6 +399,10 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
   - 背中の表記：日本語入力の変換中に value を書きかえて、確定のたびに文字が増えた → 変換中（isComposing）はさわらず、compositionend と blur で英字にそろえる。全角の英字は半角に（create.js）。
   - 下が切れる（ゆうてぃー「全部の画面」）：iOS 26 は、キーボードを閉じたあと visualViewport の位置が戻らず、固定の要素がずれる不具合がある（Apple の開発者フォーラム・WebKit Bugzilla に報告多数）。
     文字の入力から離れたら scrollTo(0, 0) と --app-h の入れなおし（viewport.js）。設定に「画面の情報」（ブラウザかホーム画面アプリか・screen・inner・visualViewport・app-h・安全域）を出し、まだ切れるならスクショをもらう。
+    - 続き（PR #25）：ゆうてぃーのスクショ（iPhone 393×852 のホーム画面アプリ）で、下に 59pt（ステータスバーの高さ）の黒い帯が「最初から」。
+      ホーム画面アプリでキーボードを一度出すと、強制終了するまで高さが縮んだままになる不具合もある（scrollTo や visualViewport では直らない。画面いっぱいの要素を一瞬 display:none にすると測りなおす）→ heal()。
+      iOS 26 のホーム画面アプリで navigator.standalone が true でない場合に備えて、iOS（navigator に standalone がある）で display-mode が standalone・fullscreen でも screen の高さを使う。
+      「画面の情報」に display-mode・vh・lvh・svh・dvh・clientHeight・#ui の高さを足した。強制終了してから開いても帯が出るかと、この行のスクショで原因をしぼる。
   - 確かめのシート（ui.js の ask）：5つめの引数でやめるほうの文字（「試合をやめる／続ける」など。同じ「やめる」が2つ並んでいた）。
   - 練習：戻るは 3・2・1 とプレー中は止めてから確認（ゆうてぃーの決定）。説明のカードは1行のめあて＋指の動きの絵（動く SVG。hud.js の gestureIcon、opts.howto）。
     プレー中の案内 api.coach(kind, html)（1対1：DF が近いと「弾いて抜く」、抜いたら「なぞってシュート」、守りは「タップで寄せる」）。

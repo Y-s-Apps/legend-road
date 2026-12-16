@@ -114,8 +114,12 @@ export function openSettings() {
   const probe = h('<div style="position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none"></div>'); document.body.append(probe);
   const pb = probe.getBoundingClientRect(); probe.remove();
   const vv = window.visualViewport;
-  const info = [navigator.standalone ? 'ホーム画面アプリ' : 'ブラウザ', `画面 ${screen.width}×${screen.height}`, `表示 ${innerWidth}×${innerHeight}`, vv ? `vv ${Math.round(vv.width)}×${Math.round(vv.height)}+${Math.round(vv.offsetTop)}` : '',
-    `app-h ${pr(cs.getPropertyValue('--app-h'))}`, `安全域 上${Math.round(pb.top)} 下${Math.round(innerHeight - pb.bottom)}`, `dpr ${devicePixelRatio}`].filter(Boolean);
+  // CSS の高さの単位がそれぞれ何 px になるか（どれが画面いっぱいかを調べる）
+  const unit = (u) => { const d = h(`<div style="position:absolute;left:0;top:0;width:1px;height:100${u};visibility:hidden;pointer-events:none"></div>`); document.body.append(d); const v = Math.round(d.getBoundingClientRect().height); d.remove(); return v; };
+  const dm = ['fullscreen', 'standalone', 'minimal-ui', 'browser'].find((m) => matchMedia(`(display-mode: ${m})`).matches) || '?';
+  const info = [`${navigator.standalone ? 'ホーム画面アプリ' : 'ブラウザ'}（${dm}）`, `画面 ${screen.width}×${screen.height}`, `表示 ${innerWidth}×${innerHeight}`, vv ? `vv ${Math.round(vv.width)}×${Math.round(vv.height)}+${Math.round(vv.offsetTop)}` : '',
+    `app-h ${pr(cs.getPropertyValue('--app-h'))}`, `安全域 上${Math.round(pb.top)} 下${Math.round(innerHeight - pb.bottom)}`, `dpr ${devicePixelRatio}`,
+    `vh ${unit('vh')} lvh ${unit('lvh')} svh ${unit('svh')} dvh ${unit('dvh')}`, `client ${document.documentElement.clientHeight}`, `ui ${Math.round(document.getElementById('ui').getBoundingClientRect().height)}`].filter(Boolean);
   row('画面の情報', h(`<p class="set-note" style="font-family:var(--num)">${info.map((x) => `<span style="white-space:nowrap">${x}</span>`).join('・<wbr>')}</p>`), '下が切れるときは、<wbr>この行が見える状態で<wbr>スクリーンショットを送ってください。');
   sheet('設定', body);
 }
