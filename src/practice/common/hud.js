@@ -173,7 +173,8 @@ export function runPracticeShell(opts) {
   }
 
   introEl.querySelector('[data-go]').addEventListener('click', startCountdown);
-  backBtn.addEventListener('click', () => close(null));
+  // 結果が出たあとの戻るは「おわる」と同じ（点数を捨てない）
+  backBtn.addEventListener('click', () => close(phase === 'result' ? resultData : null));
 
   function close(val) {
     if (resolved) return;
