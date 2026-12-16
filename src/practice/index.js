@@ -15,7 +15,17 @@
 //   終わったら root の中身を空にし、three.js の geometry・material・texture を dispose する
 //
 // GAMES に menu ごとの { title, run(ctx) } を入れる。入っていない menu は、キャリアがいままでどおり自動で結果を出す
-export const GAMES = {};
+import { shootGame } from './shoot/view.js';
+import { passGame } from './pass/view.js';
+import { duelGame } from './duel/view.js';
+import { gkGame } from './gk/view.js';
+
+export const GAMES = {
+  shoot: { title: 'シュート練習', run: shootGame },
+  pass: { title: 'パス回し', run: passGame },
+  duel: { title: '1対1', run: duelGame },
+  gk: { title: 'セービング', run: gkGame },
+};
 
 export const available = (menu) => !!GAMES[menu];
 

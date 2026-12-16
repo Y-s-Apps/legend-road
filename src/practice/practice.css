@@ -1,0 +1,164 @@
+/* 練習のミニゲーム UI（.pr- 接頭辞・CLAUDE.md §2.5 準拠） */
+.pr-screen {
+  position: absolute; inset: 0; height: var(--app-h, 100%);
+  overflow: hidden; user-select: none; -webkit-user-select: none;
+  font-family: var(--jp); color: var(--text);
+}
+.pr-touch {
+  position: absolute; inset: 0; z-index: 2; touch-action: none;
+}
+.pr-stick-cv {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 3;
+}
+.pr-slow-edge {
+  position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  box-shadow: inset 0 0 0 3px rgba(200, 255, 46, 0.55), inset 0 0 42px rgba(200, 255, 46, 0.16);
+}
+
+/* 上の段：高さ 44px、左右と縦の真ん中をそろえる */
+.pr-top {
+  position: absolute; left: 12px; right: 12px; top: calc(var(--st) + 12px);
+  height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  pointer-events: none; z-index: 6;
+}
+.pr-pill {
+  height: 44px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 0 12px; border-radius: 10px;
+  background: rgba(7, 11, 20, 0.84); border: 1px solid rgba(58, 70, 96, 0.7);
+  min-width: 0; max-width: calc(100% - 54px);
+}
+.pr-tag {
+  font-size: 13px; font-weight: 800; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pr-stat {
+  font-family: var(--num); font-size: 15px; font-weight: 700; color: var(--gold);
+  white-space: nowrap;
+}
+.pr-stat:empty { display: none; }
+.pr-clock {
+  font-family: var(--num); font-size: 17px; font-weight: 700; color: var(--lime);
+  white-space: nowrap;
+}
+.pr-back {
+  width: 44px; height: 44px; flex: none; pointer-events: auto;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(58, 70, 96, 0.7); border-radius: 12px;
+  background: rgba(7, 11, 20, 0.84); color: var(--text);
+}
+.pr-back:active { transform: scale(0.96); }
+
+/* 出来事の帯（上の段の下・重ならない） */
+.pr-banner {
+  position: absolute; left: 50%; top: calc(var(--st) + 66px);
+  transform: translate(-50%, -6px); max-width: calc(100% - 24px);
+  margin: 0; padding: 7px 14px; border-radius: 10px;
+  background: rgba(7, 11, 20, 0.92); border: 1px solid rgba(58, 70, 96, 0.65);
+  font-size: 14px; font-weight: 800; line-height: 1.4; text-align: center;
+  word-break: keep-all; overflow-wrap: anywhere;
+  opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; z-index: 6;
+}
+.pr-banner.on { opacity: 1; transform: translate(-50%, 0); }
+.pr-banner.lime { color: var(--lime); border-color: rgba(200, 255, 46, 0.55); }
+.pr-banner.gold { color: var(--gold); border-color: rgba(245, 196, 81, 0.65); }
+.pr-banner.warn { color: #ff9a8b; border-color: rgba(255, 138, 122, 0.55); }
+
+/* 3・2・1 カウントダウン */
+.pr-count {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  pointer-events: none; z-index: 7;
+}
+.pr-count span {
+  font-family: var(--num); font-size: 76px; font-weight: 700; color: var(--lime);
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
+}
+.pr-count span.go {
+  font-family: var(--jp); font-size: 36px; font-weight: 900; letter-spacing: 2px;
+}
+
+/* 下の段：高さ 48px、安全域の上 */
+.pr-foot {
+  position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + 20px);
+  height: 48px; display: flex; align-items: center; justify-content: center;
+  pointer-events: none; z-index: 5;
+}
+.pr-hint {
+  margin: 0; padding: 6px 14px; min-height: 40px; max-height: 48px; max-width: 100%;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 10px; background: rgba(7, 11, 20, 0.8);
+  font-size: 12px; font-weight: 700; line-height: 1.35; color: var(--text);
+  text-align: center;
+}
+.pr-hint span {
+  display: inline; word-break: keep-all; overflow-wrap: anywhere;
+}
+.pr-hint b { color: var(--lime); }
+
+/* 説明・結果のモーダル */
+.pr-modal {
+  position: absolute; inset: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(var(--st) + 64px) 20px calc(var(--sb) + 28px);
+  background: rgba(7, 11, 20, 0.58);
+}
+.pr-card {
+  width: min(336px, 100%); padding: 20px; border-radius: 16px;
+  background: var(--panel); border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  display: flex; flex-direction: column; gap: 12px; text-align: center;
+}
+.pr-kicker {
+  margin: 0; font-size: 12px; font-weight: 700; color: var(--lime); letter-spacing: 1px;
+}
+.pr-title {
+  margin: 0; font-size: 22px; font-weight: 900; line-height: 1.25;
+}
+.pr-desc {
+  margin: 0; font-size: 14px; line-height: 1.65; color: var(--sub);
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+.pr-desc b { color: var(--text); }
+.pr-btn {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 48px; padding: 8px 16px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: #131c30; color: var(--text); font-size: 16px; font-weight: 800;
+}
+.pr-btn.primary {
+  border: 0; background: var(--lime); color: #0a1406; font-weight: 900;
+}
+.pr-btn:disabled {
+  cursor: default; background: #18240c; color: rgba(200, 255, 46, 0.5);
+  border: 1px solid rgba(200, 255, 46, 0.22);
+}
+.pr-btn:active:not(:disabled) { transform: scale(0.98); }
+
+/* 結果カード */
+.pr-score-row {
+  display: flex; align-items: center; justify-content: center; gap: 18px; padding: 4px 0;
+}
+.pr-grade {
+  font-family: var(--num); font-size: 54px; font-weight: 700; line-height: 1;
+  color: var(--text);
+}
+.pr-grade.gold { color: var(--gold); }
+.pr-grade.lime { color: var(--lime); }
+.pr-grade.sub { color: var(--sub); }
+.pr-pts { display: flex; align-items: baseline; gap: 4px; }
+.pr-pts b { font-family: var(--num); font-size: 40px; font-weight: 700; line-height: 1; color: var(--gold); }
+.pr-pts span { font-size: 13px; color: var(--sub); font-weight: 700; }
+.pr-kv {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+}
+.pr-kv div {
+  padding: 8px 6px; border-radius: 10px; background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(58, 70, 96, 0.55);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.pr-kv span { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.pr-kv b { font-family: var(--num); font-size: 17px; color: var(--text); white-space: nowrap; }
+.pr-summary {
+  margin: 0; font-size: 13px; line-height: 1.6; color: var(--sub);
+  word-break: keep-all; overflow-wrap: anywhere;
+}
