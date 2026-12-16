@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LEGEND ROAD — Motion Viewer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101b29; color: #e8eef5; font: 13px/1.4 system-ui, sans-serif; }
+  #app { position: relative; width: 100%; height: 100%; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: absolute; top: 10px; left: 10px; z-index: 10;
+    background: rgba(12, 20, 32, 0.86); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 10px; padding: 10px 12px; width: 300px; backdrop-filter: blur(6px);
+  }
+  #hud.hidden { display: none; }
+  .row { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; flex-wrap: wrap; }
+  .row:last-child { margin-bottom: 0; }
+  select, button, input[type=range] {
+    background: #1d2d44; color: #eef4fb; border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 6px; padding: 4px 8px; font: inherit;
+  }
+  button { cursor: pointer; }
+  button:hover { background: #294060; }
+  button.active { background: #2e8b57; border-color: #62d491; }
+  select { flex: 1; }
+  input[type=range] { flex: 1; padding: 0; }
+  .meta { font-size: 11px; color: #9db2cc; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-weight: 700; font-size: 11px; }
+  .c-on { background: #1f7a4a; color: #d8ffea; }
+  .c-off { background: #283548; color: #7c92ad; }
+  .hit { background: #d97706; color: #fff7ed; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="row">
+      <strong>Motion</strong>
+      <select id="sel"></select>
+    </div>
+    <div class="row">
+      <button id="playBtn">Pause</button>
+      <button id="prevBtn">&lt;</button>
+      <button id="nextBtn">&gt;</button>
+      <select id="spd">
+        <option value="0.25">0.25x</option>
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1.0x</option>
+      </select>
+      <label style="font-size:12px"><input id="followChk" type="checkbox" checked> Follow</label>
+    </div>
+    <div class="row">
+      <input id="scrub" type="range" min="0" max="1" value="0" step="1">
+    </div>
+    <div class="row">
+      <button data-v="front">Front</button>
+      <button data-v="qf">3/4</button>
+      <button data-v="side">Side</button>
+      <button data-v="back">Back</button>
+      <button id="wireBtn">Bones</button>
+    </div>
+    <div class="row meta" id="info">Loading player.glb…</div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "/node_modules/three/build/three.module.js",
+    "three/addons/": "/node_modules/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const q = new URLSearchParams(location.search);
+const headless = q.get('headless') === '1';
+const W = +q.get('w') || window.innerWidth;
+const H = +q.get('h') || window.innerHeight;
+if (headless) document.getElementById('hud').classList.add('hidden');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(headless ? 1 : Math.min(window.devicePixelRatio, 2));
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x162436);
+
+// Lights
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x2d4a35, 0.95));
+const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.2);
+keyLight.position.set(4, 7, -5);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.left = -4; keyLight.shadow.camera.right = 4;
+keyLight.shadow.camera.top = 4; keyLight.shadow.camera.bottom = -4;
+scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.0);
+rimLight.position.set(-4, 4, 5);
+scene.add(rimLight);
+
+// Ground pitch & 1m grid
+const pitch = new THREE.Mesh(
+  new THREE.PlaneGeometry(30, 30),
+  new THREE.MeshStandardMaterial({ color: 0x245937, roughness: 0.92 })
+);
+pitch.rotation.x = -Math.PI / 2;
+pitch.receiveShadow = true;
+scene.add(pitch);
+
+const grid = new THREE.GridHelper(20, 20, 0x86efac, 0x3b7a52);
+grid.position.y = 0.002;
+scene.add(grid);
+
+// Forward (-Z) indicator arrow on floor
+const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0.01, 0), 1.4, 0xfacc15, 0.25, 0.16);
+scene.add(arrow);
+
+// Contact markers on floor (L = cyan, R = orange)
+function makeRing(color) {
+  const m = new THREE.Mesh(
+    new THREE.RingGeometry(0.06, 0.11, 24),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.006;
+  m.visible = false;
+  scene.add(m);
+  return m;
+}
+const ringL = makeRing(0x38bdf8);
+const ringR = makeRing(0xfb923c);
+
+// Ball marker for kick hit events
+const ballMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(0.11, 16, 12),
+  new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 })
+);
+ballMesh.visible = false;
+scene.add(ballMesh);
+
+const camera = new THREE.PerspectiveCamera(34, W / H, 0.05, 80);
+camera.position.set(2.4, 1.35, -3.2);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.95, 0);
+controls.enableDamping = !headless;
+controls.update();
+
+// Build a clean kit texture matching model-spec/skeleton.json UV layout
+function makeKitTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  // Base background
+  g.fillStyle = '#1e40af'; g.fillRect(0, 0, 512, 512);
+  // Shirt region (y: 0..256): blue with white chest band & front/back #10
+  g.fillStyle = '#1d4ed8'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#eff6ff'; g.fillRect(0, 62, 512, 30);
+  g.fillStyle = '#ffffff'; g.font = 'bold 58px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  // u=0.25 front center (x=128), u=0.75 back center (x=384)
+  g.fillText('10', 128, 130);
+  g.fillText('10', 384, 135);
+  // Head region (x: 0..256, y: 256..384): skin + simple eyes/brows at u=0.25 (x=128)
+  g.fillStyle = '#e6b894'; g.fillRect(0, 256, 256, 128);
+  g.fillStyle = '#221a14'; g.fillRect(0, 256, 256, 38); // hair top
+  g.fillStyle = '#1f2937';
+  g.beginPath(); g.arc(114, 314, 4, 0, Math.PI * 2); g.arc(142, 314, 4, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#b97b62'; g.fillRect(118, 344, 20, 4);
+  // Eyes region (x: 384..512, y: 256..384)
+  g.fillStyle = '#f8fafc'; g.fillRect(384, 256, 128, 128);
+  g.fillStyle = '#1e1b18'; g.beginPath(); g.arc(448, 320, 24, 0, Math.PI * 2); g.fill();
+  // Hairtex region (x: 256..384, y: 256..384)
+  g.fillStyle = '#221a14'; g.fillRect(256, 256, 128, 128);
+  // Palette 8x2 cells (y: 384..512, cell = 64x64)
+  const cells = [
+    ['#e6b894', '#221a14', '#f8fafc', '#1d4ed8', '#111827', '#1d4ed8', '#eff6ff', '#e6b894'],
+    ['#e6b894', '#e6b894', '#1d4ed8', '#eff6ff', '#e6b894', '#374151', '#facc15', '#94a3b8'],
+  ];
+  for (let r = 0; r < 2; r++) {
+    for (let col = 0; col < 8; col++) {
+      g.fillStyle = cells[r][col];
+      g.fillRect(col * 64, 384 + r * 64, 64, 64);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.flipY = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+async function fetchFirstOk(urls, asJson = false) {
+  let lastErr;
+  for (const u of urls) {
+    try {
+      const r = await fetch(u + (u.includes('?') ? '&' : '?') + 't=' + Date.now());
+      if (r.ok) return asJson ? await r.json() : await r.arrayBuffer();
+      lastErr = new Error(u + ' -> ' + r.status);
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+// Load player.glb
+let playerRoot = null, bones = {}, skelHelper = null;
+const restPos = {};
+const SOLE_BALL = new THREE.Vector3(0, -0.08, -0.11);
+const INSTEP = new THREE.Vector3(0, -0.045, -0.10);
+
+async function initPlayer() {
+  const buf = await fetchFirstOk(['/models/player.glb', '/public/models/player.glb', '../../public/models/player.glb']);
+  const gltf = await new GLTFLoader().parseAsync(buf, '');
+  playerRoot = gltf.scene;
+  const mat = new THREE.MeshStandardMaterial({ map: makeKitTexture(), roughness: 0.72, metalness: 0.0 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x221a14, roughness: 0.78 });
+  playerRoot.traverse((m) => {
+    if (!m.isSkinnedMesh) return;
+    const nm = m.name || m.parent?.name || '';
+    m.material = nm.startsWith('hair_') ? hairMat : mat;
+    m.castShadow = true;
+    m.frustumCulled = false;
+    if (nm.startsWith('hair_')) m.visible = nm === 'hair_short';
+    else if (nm === 'gloves' || nm === 'body_lod1') m.visible = false;
+    else m.visible = true;
+    if (!Object.keys(bones).length) {
+      for (const b of m.skeleton.bones) {
+        bones[b.name] = b;
+        restPos[b.name] = b.position.clone();
+      }
+    }
+  });
+  scene.add(playerRoot);
+  skelHelper = new THREE.SkeletonHelper(playerRoot);
+  skelHelper.visible = false;
+  scene.add(skelHelper);
+}
+
+// Motion state
+const DEFAULT_MOTIONS = [
+  'run_jog', 'run_sprint', 'shot_r', 'shot_l', 'pass_r', 'pass_l',
+  'stop', 'cut_180', 'header', 'gk_dive_r', 'gk_dive_l', 'celebrate'
+];
+let curMotion = null;
+let frameIdx = 0;
+let playing = true;
+let accum = 0;
+let speedMul = 1.0;
+let followRoot = true;
+
+const sel = document.getElementById('sel');
+const scrub = document.getElementById('scrub');
+const info = document.getElementById('info');
+
+function applyFrame(f) {
+  if (!curMotion || !bones.hips) return;
+  const n = curMotion.frames;
+  f = ((Math.floor(f) % n) + n) % n;
+  frameIdx = f;
+  scrub.value = String(f);
+
+  const r = curMotion.root[f];
+  bones.hips.position.set(r[0], r[1], r[2]);
+  for (const [bn, arr] of Object.entries(curMotion.rot)) {
+    if (!bones[bn]) continue;
+    const qv = arr[f];
+    bones[bn].quaternion.set(qv[0], qv[1], qv[2], qv[3]);
+  }
+  playerRoot.updateMatrixWorld(true);
+
+  // Contact rings
+  const cL = curMotion.contact?.L?.[f] === 1;
+  const cR = curMotion.contact?.R?.[f] === 1;
+  const pL = SOLE_BALL.clone().applyMatrix4(bones.footL.matrixWorld);
+  const pR = SOLE_BALL.clone().applyMatrix4(bones.footR.matrixWorld);
+  ringL.visible = cL; ringL.position.set(pL.x, 0.006, pL.z);
+  ringR.visible = cR; ringR.position.set(pR.x, 0.006, pR.z);
+
+  // Ball marker if hit event exists
+  const t = f / curMotion.fps;
+  const hit = curMotion.events?.hit;
+  if (typeof hit === 'number') {
+    const hitF = Math.min(n - 1, Math.max(0, Math.round(hit * curMotion.fps)));
+    if (!curMotion._ballPos) {
+      // Cache ball position at hit frame (instep of kicking foot)
+      const isLeft = curMotion.id.endsWith('_l');
+      const saveF = f;
+      const rh = curMotion.root[hitF];
+      bones.hips.position.set(rh[0], rh[1], rh[2]);
+      for (const [bn, arr] of Object.entries(curMotion.rot)) {
+        if (bones[bn]) bones[bn].quaternion.set(...arr[hitF]);
+      }
+      playerRoot.updateMatrixWorld(true);
+      const bp = INSTEP.clone().applyMatrix4(bones[isLeft ? 'footL' : 'footR'].matrixWorld);
+      curMotion._ballPos = new THREE.Vector3(bp.x, Math.max(0.11, bp.y), bp.z - 0.11);
+      // Restore current frame
+      bones.hips.position.set(r[0], r[1], r[2]);
+      for (const [bn, arr] of Object.entries(curMotion.rot)) {
+        if (bones[bn]) bones[bn].quaternion.set(...arr[saveF]);
+      }
+      playerRoot.updateMatrixWorld(true);
+    }
+    ballMesh.visible = Math.abs(t - hit) < 0.25;
+    ballMesh.position.copy(curMotion._ballPos);
+  } else {
+    ballMesh.visible = false;
+  }
+
+  if (followRoot) {
+    const deltaX = r[0] - controls.target.x;
+    const deltaZ = r[2] - controls.target.z;
+    controls.target.set(r[0], Math.max(0.75, r[1] * 0.92), r[2]);
+    camera.position.x += deltaX;
+    camera.position.z += deltaZ;
+  }
+  controls.update();
+
+  const evStr = Object.entries(curMotion.events || {}).map(([k, v]) => `${k}=${v}`).join(' ');
+  const isHit = typeof hit === 'number' && Math.abs(t - hit) < 0.04;
+  info.innerHTML =
+    `<b>${curMotion.id}</b> f=${f}/${n - 1} (${t.toFixed(2)}s) ` +
+    `<span class="badge ${cL ? 'c-on' : 'c-off'}">L</span> ` +
+    `<span class="badge ${cR ? 'c-on' : 'c-off'}">R</span> ` +
+    (isHit ? `<span class="badge hit">HIT</span> ` : '') +
+    `<br>hips=[${r[0].toFixed(2)}, ${r[1].toFixed(2)}, ${r[2].toFixed(2)}] ${evStr}`;
+}
+
+function setView(preset, opts = {}) {
+  const r = curMotion ? curMotion.root[frameIdx] : [0, 0.97, 0];
+  const dist = opts.dist ?? 3.6;
+  const h = opts.height ?? 1.0;
+  const look = new THREE.Vector3(r[0], Math.max(0.65, r[1] * 0.92), r[2]);
+  const dirs = {
+    front: [0, 0.2, -1],
+    qf: [0.68, 0.28, -0.74],
+    side: [1, 0.18, 0],
+    left: [-1, 0.18, 0],
+    back: [0, 0.28, 1],
+  };
+  const d = dirs[preset] || dirs.qf;
+  const v = new THREE.Vector3(...d).normalize().multiplyScalar(dist);
+  camera.position.set(look.x + v.x, h + v.y, look.z + v.z);
+  controls.target.copy(look);
+  controls.update();
+}
+
+async function loadMotionByIdOrUrl(idOrUrl) {
+  const urls = idOrUrl.endsWith('.json')
+    ? [idOrUrl]
+    : [`/motions/${idOrUrl}.json`, `/public/motions/${idOrUrl}.json`, `../../public/motions/${idOrUrl}.json`];
+  curMotion = await fetchFirstOk(urls, true);
+  scrub.max = String(curMotion.frames - 1);
+  frameIdx = 0;
+  accum = 0;
+  applyFrame(0);
+  return curMotion;
+}
+
+// UI wiring
+document.getElementById('playBtn').onclick = (e) => {
+  playing = !playing;
+  e.target.textContent = playing ? 'Pause' : 'Play';
+};
+document.getElementById('prevBtn').onclick = () => { playing = false; document.getElementById('playBtn').textContent = 'Play'; applyFrame(frameIdx - 1); };
+document.getElementById('nextBtn').onclick = () => { playing = false; document.getElementById('playBtn').textContent = 'Play'; applyFrame(frameIdx + 1); };
+document.getElementById('spd').onchange = (e) => { speedMul = +e.target.value; };
+document.getElementById('followChk').onchange = (e) => { followRoot = e.target.checked; };
+scrub.oninput = (e) => { playing = false; document.getElementById('playBtn').textContent = 'Play'; applyFrame(+e.target.value); };
+document.getElementById('wireBtn').onclick = (e) => {
+  if (!skelHelper) return;
+  skelHelper.visible = !skelHelper.visible;
+  e.target.classList.toggle('active', skelHelper.visible);
+};
+for (const btn of document.querySelectorAll('button[data-v]')) {
+  btn.onclick = () => setView(btn.dataset.v);
+}
+sel.onchange = () => loadMotionByIdOrUrl(sel.value);
+
+window.addEventListener('resize', () => {
+  if (headless) return;
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Programmatic API for Playwright screenshot tests
+window.loadMotion = async (url) => { playing = false; followRoot = false; return await loadMotionByIdOrUrl(url); };
+window.setFrame = (f) => { applyFrame(f); };
+window.setView = (preset, opts) => { setView(preset, opts); };
+window.setBonesVisible = (v) => { if (skelHelper) skelHelper.visible = !!v; };
+window.grab = () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.90); };
+
+// Boot
+await initPlayer();
+if (!headless) {
+  // Probe available motions
+  const found = [];
+  for (const id of DEFAULT_MOTIONS) {
+    try {
+      await fetchFirstOk([`/motions/${id}.json`, `/public/motions/${id}.json`], true);
+      found.push(id);
+    } catch (_) {}
+  }
+  for (const id of found) {
+    const opt = document.createElement('option');
+    opt.value = id; opt.textContent = id;
+    sel.appendChild(opt);
+  }
+  const initial = q.get('m') || found[0];
+  if (initial) {
+    sel.value = initial;
+    await loadMotionByIdOrUrl(initial);
+    setView('qf');
+  } else {
+    info.textContent = 'No motion JSON found in public/motions/';
+  }
+
+  let prev = performance.now();
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(0.1, (now - prev) / 1000);
+    prev = now;
+    if (playing && curMotion) {
+      accum += dt * speedMul * curMotion.fps;
+      if (accum >= 1) {
+        const steps = Math.floor(accum);
+        accum -= steps;
+        applyFrame(frameIdx + steps);
+      }
+    }
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(tick);
+}
+window.ready = true;
+</script>
+</body>
+</html>

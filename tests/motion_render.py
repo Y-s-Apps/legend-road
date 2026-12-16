@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Render front/side/back contact sheets for public/motions/*.json -> tests/out/motion_<id>.jpg."""
+import base64
+import glob
+import io
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from PIL import Image, ImageDraw
+from playwright.sync_api import sync_playwright
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+MOTIONS_DIR = os.path.join(ROOT, "public", "motions")
+OUT_DIR = os.path.join(HERE, "out")
+os.makedirs(OUT_DIR, exist_ok=True)
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def pick_frames(motion: dict, n_cols: int = 8):
+    F = motion["frames"]
+    if F <= n_cols:
+        return list(range(F))
+    idxs = [int(round(i * (F - 1) / (n_cols - 1))) for i in range(n_cols)]
+    # If motion has a hit or peak event, snap nearest frame to that exact frame
+    ev = motion.get("events", {})
+    for key in ("hit", "peak"):
+        if key in ev:
+            target_f = min(F - 1, max(0, int(round(ev[key] * motion["fps"]))))
+            nearest = min(range(len(idxs)), key=lambda i: abs(idxs[i] - target_f))
+            idxs[nearest] = target_f
+    return idxs
+
+
+def render_motions(want=None):
+    files = sorted(glob.glob(os.path.join(MOTIONS_DIR, "*.json")))
+    if want:
+        files = [f for f in files if os.path.splitext(os.path.basename(f))[0] in want]
+    if not files:
+        print("No motion JSON files matched.")
+        sys.exit(1)
+
+    port = free_port()
+    srv = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    time.sleep(0.5)
+
+    W, H = 240, 320
+    views = [("front", "FRONT"), ("side", "SIDE"), ("back", "BACK")]
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                args=[
+                    "--use-gl=angle",
+                    "--use-angle=swiftshader",
+                    "--enable-unsafe-swiftshader",
+                    "--ignore-gpu-blocklist",
+                ]
+            )
+            ctx = browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=1)
+            pg = ctx.new_page()
+            pg.on("pageerror", lambda e: print("PAGE ERROR:", e))
+            pg.goto(f"http://127.0.0.1:{port}/tests/dev/motion_view.html?headless=1&w={W}&h={H}")
+            pg.wait_for_function("window.ready === true", timeout=30000)
+
+            for path in files:
+                with open(path, "r", encoding="utf-8") as f:
+                    m = json.load(f)
+                mid = m["id"]
+                rel_url = f"/public/motions/{os.path.basename(path)}"
+                pg.evaluate(f"window.loadMotion({json.dumps(rel_url)})")
+                frames = pick_frames(m, 8)
+                n_cols = len(frames)
+
+                sheet = Image.new("RGB", (W * n_cols, H * len(views) + 28), (16, 24, 34))
+                draw = ImageDraw.Draw(sheet)
+                ev_str = " ".join(f"{k}={v}" for k, v in m.get("events", {}).items())
+                src = m.get("source", {})
+                title = f"{mid} | {m['frames']}f ({m['frames']/m['fps']:.2f}s) loop={m['loop']} {ev_str} | {src.get('db','')} {src.get('subject','')}_{src.get('trial','')}"
+                draw.text((10, 6), title, fill=(235, 245, 255))
+
+                hit_f = None
+                if "hit" in m.get("events", {}):
+                    hit_f = int(round(m["events"]["hit"] * m["fps"]))
+
+                for row_i, (vkey, vlabel) in enumerate(views):
+                    for col_i, fi in enumerate(frames):
+                        pg.evaluate(f"window.setFrame({fi}); window.setView({json.dumps(vkey)}, {{dist: 3.5, height: 1.0}})")
+                        data_url = pg.evaluate("window.grab()")
+                        im = Image.open(io.BytesIO(base64.b64decode(data_url.split(",")[1]))).convert("RGB")
+                        x0, y0 = col_i * W, 28 + row_i * H
+                        sheet.paste(im, (x0, y0))
+                        # Label
+                        cL = "L" if m["contact"]["L"][fi] else "."
+                        cR = "R" if m["contact"]["R"][fi] else "."
+                        tag = f"{vlabel} f={fi} ({fi/m['fps']:.2f}s) [{cL}{cR}]"
+                        if hit_f is not None and fi == hit_f:
+                            tag += " HIT"
+                        draw.rectangle([x0, y0, x0 + W, y0 + 18], fill=(12, 18, 28))
+                        draw.text((x0 + 4, y0 + 2), tag, fill=(255, 210, 90) if (hit_f == fi) else (210, 225, 240))
+
+                out_p = os.path.join(OUT_DIR, f"motion_{mid}.jpg")
+                sheet.save(out_p, quality=88)
+                print(f"Saved {out_p} ({n_cols}x{len(views)} tiles)")
+
+            browser.close()
+    finally:
+        srv.terminate()
+
+
+if __name__ == "__main__":
+    want = set(sys.argv[1:]) if len(sys.argv) > 1 else None
+    render_motions(want)
