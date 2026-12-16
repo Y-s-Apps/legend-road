@@ -102,7 +102,8 @@ export function matchScene(quality, cfg, hooks = {}) {
     if (roll > 0.001 && roll < 3) { ball.rotation.x -= Math.sign(b.vz || 1) * roll / 0.11; ball.rotation.z += (b.vx * sdt) / 0.11; }
     // カメラ：攻めているチームの後ろから、そのチームが攻めるゴールの向きを見る。'wide' は高く広く、'near' は近く低く。
     // ボールを持つチームが 1.2 秒（止まったプレーの再開は 0.3 秒）続けて変わったら、ボールのまわりを ピッチの内側を通って半周する
-    const att = M.phase === 'play' ? M.poss : M.restart?.team ?? M.poss;
+    // ゴールのあとは、キックオフの 1.5 秒前までゴールを見せたまま（すぐ半周しない）
+    const att = M.phase === 'play' ? M.poss : M.restart?.type === 'kickoff' && M.t < M.restart.at - 1.5 ? camTeam : M.restart?.team ?? M.poss;
     if (att >= 0 && att !== camTeam) { camHold += dt; if (camHold > (M.phase === 'play' ? 1.2 : 0.3)) { camTeam = att; camHold = 0; const base = camTeam === 0 ? 0 : Math.PI, k = Math.round((camYaw - base) / (2 * Math.PI)); let g = base + 2 * Math.PI * k; if (Math.abs(g - camYaw) > 3) { const g2 = g + (g > camYaw ? -2 * Math.PI : 2 * Math.PI), mid = (camYaw + g) / 2, mid2 = (camYaw + g2) / 2; g = Math.sin(mid) * bx <= Math.sin(mid2) * bx ? g : g2; } camGoal = g; } } else camHold = 0;
     camYaw += (camGoal - camYaw) * Math.min(1, dt * 2.2);
     const cs = Math.cos(camYaw), sn = Math.sin(camYaw);
