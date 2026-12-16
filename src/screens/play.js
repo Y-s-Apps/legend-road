@@ -6,7 +6,8 @@ import { audio } from '../audio.js';
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // teams：[{ short, kit, colors }]、me：{ name, num, pos }、name(id)。戻り値：hooks（matchScene へ）と、操作の画面の部品
-export function showPlay({ teams, me, name, onBack, onAgain }) {
+// ends：試合終了のボタン [{ label, primary, on }]（なければ「タイトルへ」「もう1試合」）。tag：右上の案内の1行目（なければ「試作」）
+export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
   const root = ui(); root.innerHTML = '';
   const [A, B] = teams, c0 = A.kit?.field.shirt ?? A.colors[0], c1 = B.kit?.field.shirt ?? B.colors[0];
   const el = h(`<section class="screen camtest watch play" aria-label="試合をする（試作）">
@@ -19,14 +20,19 @@ export function showPlay({ teams, me, name, onBack, onAgain }) {
     <div class="stick" aria-hidden="true"><i></i></div>
     <div class="ballmark" aria-hidden="true"></div>
     <div class="nameplate"><p><b>${esc(me.num)}</b> ${esc(me.name)} <span>${esc(me.pos)}</span></p><div class="stam"><i></i></div></div>
-    <div class="howto"><p class="tg"><span class="tag">試作</span>自分の選手を操作する練習試合</p><p><b>左下</b>でスティック（移動）</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p></div>
-    <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"><button class="btn" data-k="back">タイトルへ</button><button class="btn primary" data-k="again">もう1試合</button></div></div>
+    <button class="btn small ff" hidden>早送り</button>
+    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p><p><b>左下</b>でスティック（移動）</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p></div>
+    <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"></div></div>
   </section>`);
   root.append(el);
   audio.crowdBed(0.5);
   $('.back', el).addEventListener('click', onBack);
-  $('.end [data-k="again"]', el).addEventListener('click', onAgain);
-  $('.end [data-k="back"]', el).addEventListener('click', onBack);
+  for (const b of ends || [{ label: 'タイトルへ', on: onBack }, { label: 'もう1試合', primary: true, on: onAgain }]) {
+    const x = h(`<button class="btn${b.primary ? ' primary' : ''}">${b.label}</button>`); x.addEventListener('click', b.on); $('.end .row', el).append(x);
+  }
+  // 自分がピッチにいないとき（交代・退場・出番の前）：早送り
+  const ff = $('.ff', el); let ffOn = false, onFF = null;
+  ff.addEventListener('click', () => { ffOn = !ffOn; ff.textContent = ffOn ? 'ふつうの速さ' : '早送り'; ff.classList.toggle('primary', ffOn); onFF?.(ffOn ? 4 : 1); });
 
   const mm = $('.minimap', el), g = mm.getContext('2d'), W = mm.width, H = mm.height;
   const toMap = ([x, z]) => [W / 2 + (x / 68) * (W - 8), H / 2 + (z / 105) * (H - 8)];
@@ -40,12 +46,13 @@ export function showPlay({ teams, me, name, onBack, onAgain }) {
   const learned = () => { if (++used >= 3) howto.classList.add('off'); };
 
   return {
-    el, pad: $('.pad', el),
+    el, pad: $('.pad', el), set onFF(f) { onFF = f; },
     hooks: {
       hud(M) {
         sc.textContent = `${M.teams[0].score} - ${M.teams[1].score}`;
         clock.textContent = M.phase === 'half' ? 'HT' : M.phase === 'end' ? 'FT' : `${minute(M)}'`;
         if (M.me) stam.style.width = `${Math.round(100 * Math.max(0, Math.min(1, M.me.sta)))}%`;
+        const off = M.me && !M.me.on && M.phase !== 'end'; ff.hidden = !off; if (!off && ffOn) { ffOn = false; ff.textContent = '早送り'; ff.classList.remove('primary'); onFF?.(1); }
       },
       minimap(s) {
         g.clearRect(0, 0, W, H);
@@ -67,6 +74,8 @@ export function showPlay({ teams, me, name, onBack, onAgain }) {
         if (type === 'red') say(`退場 <span class="nb">${esc(name(e.id))}</span>`);
         if (type === 'offside') say('オフサイド');
         if (type === 'restart' && e.kind === 'penalty') say('PK', true);
+        if (type === 'sub' && e.me) { say('ピッチへ！ 出番です', true); return; }
+        if (type === 'sub' && e.out === M.me?.id) { say('交代でベンチへ'); return; }
         if (type === 'sub') say(`交代（${teamName(e.team)}）<wbr><span class="nb">${esc(name(e.in))}</span> ⇄ <span class="nb">${esc(name(e.out))}</span>`);
         if (type === 'halftime') say('ハーフタイム');
         if (type === 'fulltime') {

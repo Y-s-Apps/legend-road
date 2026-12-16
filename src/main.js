@@ -69,7 +69,7 @@ async function goContinue() {
 }
 function goCareer() {
   stage.paused = true;   // キャリアの画面は不透明なので、3Dの描画を休ませる（電池のため）
-  import('./screens/career.js').then(({ showCareer }) => showCareer({ onTitle: goTitle, onPractice: playPractice }));
+  import('./screens/career.js').then(({ showCareer }) => showCareer({ onTitle: goTitle, onPractice: playPractice, onPlayMatch: playCareerMatch }));
 }
 
 // 練習のミニゲーム（src/practice）：キャリアの画面を隠して、全画面で遊ぶ。結果 { score, stats, summary } か、やめたら null
@@ -127,40 +127,76 @@ async function goWatch() {
   start();
 }
 
+// 3Dの試合（自分を操作する）を始める。cfg：createMatch に渡すもの（cfg.me あり）。ends：試合終了のボタン。onEnd(summary)：終わったとき
+async function startLive({ cfg, meInfo, name, ends, tag, onBack, onAgain, onEnd }) {
+  const [{ matchScene, teamKits }, { showPlay }, { createControls }, { makeOverlay }, { toScreen }, E] = await Promise.all([
+    import('./three/matchview.js'), import('./screens/play.js'), import('./play/controls.js'), import('./play/overlay.js'), import('./play/ground.js'), import('./match/engine.js'),
+  ]);
+  const kits = teamKits(cfg.teams[0].colors, cfg.teams[1].colors);
+  cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
+  const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag });
+  const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
+  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick });
+  P.onFF = (k) => s.setSpeed(k);
+  // ベンチから：出番までは画面なしで進める（そのあいだの出来事は出さない）
+  if (s.M.me && !s.M.me.on) { while (!s.M.me.on && s.M.phase !== 'end') E.step(s.M, 1 / 30); s.skipEvents(); }
+  let done = false, alive = true;
+  stage.paused = false;
+  stage.show(s.scene, s.camera, (dt) => {
+    if (!alive) return;
+    s.setSlow(ctl.frame(dt)); s.update(dt);
+    const b = s.ball.position; P.ball(toScreen(s.camera, P.pad, b.x, b.y, b.z));
+    if (s.M.phase === 'end' && !done) { done = true; const sum = E.summary(s.M); P.result(sum, s.M.me); onEnd?.(sum); }
+  });
+  const L = {
+    s, ctl, ov, P, E,
+    // 残りを画面なしで最後まで進めて、結果を返す（途中でやめたとき）
+    finish() { while (s.M.phase !== 'end') { E.humanInput(s.M, { stick: null }); E.step(s.M, 1 / 30); } return E.summary(s.M); },
+    stop() { alive = false; ctl.destroy(); },
+  };
+  window.__play = L;
+  return L;
+}
+
 // 試合をする（試作）：自分の選手（ホームの CF）を操作する練習試合。クラブは毎回ちがう組み合わせ
 // テストでは window.__playTeams（[ホーム, アウェイ]）・__playSeed で決められる。window.__play に場面と操作
 async function goPlay() {
-  const [{ matchScene, teamKits }, { showPlay }, { exhibition }, { createControls }, { makeOverlay }, { toScreen }, E, clubsJ, playersJ, ED] = await Promise.all([
-    import('./three/matchview.js'), import('./screens/play.js'), import('./match/setup.js'), import('./play/controls.js'), import('./play/overlay.js'), import('./play/ground.js'), import('./match/engine.js'),
-    import('./data/clubs.json'), import('./data/players.json'), import('./edit.js'),
-  ]);
+  const [{ exhibition }, clubsJ, playersJ, ED] = await Promise.all([import('./match/setup.js'), import('./data/clubs.json'), import('./data/players.json'), import('./edit.js')]);
   const clubs = ED.editClubs(clubsJ.default), players = ED.editPlayers(playersJ.default);
-  let ctl = null;
-  const leave = () => { ctl?.destroy(); ctl = null; window.__play = null; };
-  const start = () => {
-    leave();
+  let L = null;
+  const start = async () => {
+    L?.stop();
     const ids = clubs.map((c) => c.id), T = window.__playTeams, hm = T?.[0] ?? ids[Math.floor(Math.random() * ids.length)];
     let aw = T?.[1] ?? hm; while (aw === hm) aw = ids[Math.floor(Math.random() * ids.length)];
     const cfg = exhibition(clubs, players, hm, aw, { halfMin: settings.get('matchMin'), seed: window.__playSeed });
     const mine = cfg.teams[0].xi.find((x) => x.role.g === 'CF') || cfg.teams[0].xi.find((x) => x.role.g === 'AM') || cfg.teams[0].xi[10];
     cfg.me = mine.p.id;
-    const kits = teamKits(cfg.teams[0].colors, cfg.teams[1].colors);
-    cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
     const name = (id) => players.find((p) => p.id === id)?.name ?? '';
-    const P = showPlay({ teams: cfg.teams, me: { name: mine.p.name, num: mine.p.num, pos: mine.p.pos_detail || mine.p.pos }, name, onBack: () => { leave(); goTitle(); }, onAgain: start });
-    const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
-    ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick });
-    let done = false;
-    stage.paused = false;
-    stage.show(s.scene, s.camera, (dt) => {
-      if (!ctl) return;
-      s.setSlow(ctl.frame(dt)); s.update(dt);
-      const b = s.ball.position; P.ball(toScreen(s.camera, P.pad, b.x, b.y, b.z));
-      if (s.M.phase === 'end' && !done) { done = true; P.result(E.summary(s.M), s.M.me); }
-    });
-    window.__play = { s, ctl, ov, P, E };
+    L = await startLive({ cfg, meInfo: { name: mine.p.name, num: mine.p.num, pos: mine.p.pos_detail || mine.p.pos }, name, onBack: () => { L?.stop(); goTitle(); }, onAgain: start });
   };
   start();
+}
+
+// キャリアの試合（メンバー発表のあと）：3Dで自分を操作する。戻り値：playRound に渡す結果（ベンチで出番なしは { noEntry }、始められないときは null）
+async function playCareerMatch(s) {
+  const [Lv, { player, club }, { ask }] = await Promise.all([import('./career/live.js'), import('./career/data.js'), import('./ui.js')]);
+  const set = Lv.liveSetup(s, { halfMin: settings.get('matchMin') });
+  if (!set) return null;
+  if (!set.cfg) return { noEntry: true };
+  const { cfg, info } = set, me = s.me, meName = [me.last, me.first].filter(Boolean).join(' ');
+  const synth = new Map(); for (const t of cfg.teams) for (const x of [...t.xi.map((y) => y.p), ...t.bench]) synth.set(x.id, x.name);
+  const name = (id) => (id === 'me' ? meName : player(id)?.name ?? synth.get(id) ?? '');
+  const m = s.week.cur, label = m.comp === 'j1' ? `J1 第${m.r}節` : `${{ levain: 'ルヴァンカップ', emperor: '天皇杯' }[m.comp]} ${m.stage || ''}`;
+  return new Promise((resolve) => {
+    let L = null, out = false;
+    const done = (sum) => { if (out) return; out = true; L?.stop(); stage.paused = true; resolve(Lv.liveResult(s, sum, info)); };
+    startLive({
+      cfg, name, meInfo: { name: meName, num: me.num, pos: me.pos },
+      tag: `${label}・${info.home ? 'ホーム' : 'アウェイ'}${info.subAt ? `・${info.subAt}分から出場` : ''}`,
+      ends: [{ label: '試合結果へ', primary: true, on: () => done(L.finish()) }],
+      onBack: async () => { if (await ask('試合をやめますか？', '残りの時間は自動で進めて、結果を決めます。', 'やめる')) done(L.finish()); },
+    }).then((x) => { L = x; });
+  });
 }
 
 function goCameraTest() {

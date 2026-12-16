@@ -54,7 +54,8 @@ try:
             primary(); pg.wait_for_selector('.menu'); snap('practice')
             click('.menu button'); snap('practice_res')
             primary(); primary(); snap('announce')
-            primary(); pg.wait_for_selector('.feed'); pg.wait_for_timeout(2500); snap('match')
+            click('.cv-foot [data-k="auto"]') if pg.query_selector('.cv-foot [data-k="auto"]') else primary()   # 先発・ベンチのときは「結果だけ見る」（3Dの試合は tests/career_play.py）
+            pg.wait_for_selector('.feed'); pg.wait_for_timeout(2500); snap('match')
             click('.cv-foot .btn'); pg.wait_for_timeout(300); snap('match_end')
             click('.cv-foot .btn'); pg.wait_for_selector('.res-big, .others'); snap('result'); snap('result_bottom', '.cv-body')
             primary(); snap('home_played')

@@ -146,3 +146,4 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--lime); height: 3
 .play .end .row { display: flex; gap: 10px; }
 .play .end .row .btn { flex: 1; width: auto; }
 .play .end .num { font-family: var(--num); font-size: 22px; color: var(--lime); }
+.play .ff { position: absolute; left: 12px; bottom: calc(var(--sb) + 24px); z-index: 2; min-height: 48px; padding: 0 16px; }
