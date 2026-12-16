@@ -47,6 +47,9 @@ export class Stage {
   clear() { this.scene = null; this.camera = null; this.update = null; }
   tick(t) {
     if (document.hidden || !this.scene || this.paused) return;
+    // シートが下から出てくるあいだは描かない（3D と取りあって、シートの動きががくがくするため）。開いているあいだは2コマに1回
+    const sh = this.sheets;
+    if (sh && (performance.now() < sh.movingUntil || (sh.open > 0 && (this._skip = !this._skip)))) return;   // _last はそのまま（次のコマで飛ばした時間も進める）
     const dt = Math.min(0.05, (t - this._last) / 1000); this._last = t;
     this._frames.push(dt); if (this._frames.length > 60) this._frames.shift();
     this.fps = this._frames.length / this._frames.reduce((a, b) => a + b, 0.0001);
