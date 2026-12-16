@@ -5,48 +5,17 @@ import { appSize } from '../viewport.js';
 import { buildStadium } from './stadium.js';
 import { spawnPlayer } from './models.js';
 import { randomLook } from './looks.js';
-import { canvas2d, canvasTex } from './util.js';
+import { kitFor, teamKits } from './kits.js';
+import { makeBall } from './ball3d.js';
 import { createMatch, step } from '../match/engine.js';
 import { DT, HZ } from '../match/const.js';
+
+export { kitFor, teamKits };
 
 const aspect = () => { const { w, h } = appSize(); return w / h; };
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 function turnTo(o, yaw, dt, rate) { let d = yaw - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * Math.min(1, dt * rate); }
 
-// ---- ユニフォーム：クラブの2色から作る（エンブレムと実際のデザインは使わない） ----
-const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-const lum = (h) => { const [r, g, b] = rgb(h); return 0.299 * r + 0.587 * g + 0.114 * b; };
-const dist = (a, b) => { const x = rgb(a), y = rgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
-const ink = (h) => (lum(h) > 0.6 ? '#141821' : '#f4f6fa');
-export function kitFor(colors, away) {
-  const [a, b = '#ffffff'] = colors;
-  if (!away) return { shirt: a, trim: b, sleeve: a, shorts: dist(a, b) > 0.35 ? b : '#1a1a1e', shortsTrim: a, socks: a, sockTrim: b, ink: dist(a, b) > 0.5 ? b : ink(a) };
-  const base = lum(a) > 0.7 ? '#1b2a4a' : '#f4f6fa';
-  return { shirt: base, trim: a, sleeve: base, shorts: base, shortsTrim: a, socks: base, sockTrim: a, ink: lum(base) > 0.6 ? (lum(a) > 0.7 ? '#141821' : a) : '#f4f6fa' };
-}
-const GK_KITS = [
-  { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 },
-  { shirt: '#2e7d32', trim: '#0f2a12', shorts: '#2e7d32', socks: '#2e7d32', ink: '#f4f6fa', gk: 1 },
-  { shirt: '#ff7a1a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#ff7a1a', ink: '#1a1a1e', gk: 1 },
-  { shirt: '#7b2cbf', trim: '#f4f6fa', shorts: '#7b2cbf', socks: '#7b2cbf', ink: '#f4f6fa', gk: 1 },
-];
-// 2チームのユニフォームを、ぶつからないように選ぶ
-export function teamKits(c0, c1) {
-  const k0 = kitFor(c0, false); let k1 = kitFor(c1, false);
-  if (dist(k0.shirt, k1.shirt) < 0.45) k1 = kitFor(c1, true);
-  if (dist(k0.shirt, k1.shirt) < 0.45) k1 = { ...kitFor(c1, true), shirt: '#141821', sleeve: '#141821', shorts: '#141821', socks: '#141821', ink: '#f4f6fa' };
-  const used = [k0.shirt, k1.shirt], gks = [];
-  for (const g of GK_KITS) { if (used.every((u) => dist(u, g.shirt) > 0.45) && gks.every((x) => dist(x.shirt, g.shirt) > 0.45)) gks.push(g); if (gks.length === 2) break; }
-  while (gks.length < 2) gks.push(GK_KITS[gks.length]);
-  return [{ field: k0, gk: gks[0] }, { field: k1, gk: gks[1] }];
-}
-
-function makeBall(scene) {
-  const c = canvas2d(128, 64), g = c.getContext('2d'); g.fillStyle = '#fafafa'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#1b1b1f';
-  for (let i = 0; i < 9; i++) { g.beginPath(); g.arc((i * 37) % 128, 10 + (i * 23) % 50, 7, 0, 7); g.fill(); }
-  const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.4 }));
-  m.castShadow = true; scene.add(m); return m;
-}
 // 選手ごとに決まった見た目（id から）
 function lookOf(id) { let x = 2166136261; for (const ch of String(id)) x = Math.imul(x ^ ch.codePointAt(0), 16777619); x >>>= 0; const r = () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296); return randomLook(r); }
 

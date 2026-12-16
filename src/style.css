@@ -114,3 +114,7 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--lime); height: 3
 .watch .end .fs b { font-family: var(--num); font-size: 26px; margin: 0 6px; }
 .watch .end .st { margin: 8px 0 16px; font-size: 13px; line-height: 1.6; color: var(--sub); }
 .watch .end .btn { width: 100%; }
+
+/* 練習のミニゲーム（src/practice）：遊んでいるあいだはキャリアの画面を隠す。root は全画面で、3D はその後ろ */
+#ui.practicing > :not(.practice-root) { display: none !important; }
+.practice-root { position: absolute; inset: 0; height: var(--app-h, 100%); }

@@ -10,6 +10,7 @@ import { JA, GROUPS, shownAttrs, weightOf, costFor, POSITIONS, COST } from '../c
 import { fmtDot, fmtDate, addDays } from '../career/schedule.js';
 import { esc, band, crest, chip, who, rating, sign, enDay, ICON } from './cutil.js';
 import { openSettings } from './title.js';
+import * as P from '../practice/index.js';
 import './career.css';
 
 const ROLE_COLOR = { start: 'lime', bench: 'gold', out: 'muted' };
@@ -18,7 +19,7 @@ const COND_ARROW = ['', '↓', '↘', '→', '↗', '↑'];
 const NAV = [['home', 'ホーム', ICON.home], ['player', '選手', ICON.player], ['table', '順位', ICON.table], ['news', 'ニュース', ICON.news], ['record', '記録', ICON.record]];
 const grade = (sc) => (sc >= 85 ? ['S', '監督がうなずいていた'] : sc >= 70 ? ['A', '動きのキレが光った'] : sc >= 50 ? ['B', 'いつもどおりこなした'] : sc >= 30 ? ['C', 'ミスが目立った'] : ['D', '監督に呼ばれて指導を受けた']);
 
-export function showCareer({ onTitle }) {
+export function showCareer({ onTitle, onPractice }) {
   let tab = 'home', tsub = 'table';
   const st = () => session.state;
   const root = ui();
@@ -219,11 +220,17 @@ export function showCareer({ onTitle }) {
     for (const [k, t] of menus) {
       const lv = Math.round(t.keys.reduce((a, x) => a + me.attrs[x], 0) / t.keys.length);
       const b = h(`<button><div><p class="t">${t.name}</p><p class="s">${t.keys.map((x) => JA[x]).join('・')}</p></div><p class="lv">${lv}</p></button>`);
-      b.addEventListener('click', () => practiceResult(session.act((x) => C.train(x, k))));
+      b.addEventListener('click', async () => {
+        // ミニゲームがあるメニューは遊んで、その点数で結果を出す（src/practice）。途中でやめたらメニューに戻る
+        if (onPractice && P.available(k)) { const r = await onPractice(k, st()); if (!r) { practice(); return; } practiceResult(session.act((x) => C.train(x, k, r))); return; }
+        practiceResult(session.act((x) => C.train(x, k)));
+      });
       list.append(b);
     }
     frame({ title: '練習', sub: `${fmtDate(C.today(s))}・今週の練習メニューを選ぶ`, back: true, nav: false,
-      body: [h('<p class="tag dim">仮</p>'), h('<p class="muted" style="font-size:13px;line-height:1.6">練習のミニゲームは次の版で入ります。<wbr>いまはメニューを選ぶと、能力とコンディションから結果が決まります。<wbr>右の数字は、そのメニューで使う能力の平均です。</p>'), list] });
+      body: menus.some(([k]) => P.available(k))
+        ? [h('<p class="muted" style="font-size:13px;line-height:1.6">メニューを選ぶと、約30秒のミニゲームが始まります。<wbr>点数で 成長ポイントと 監督の信頼度が決まります。<wbr>右の数字は、そのメニューで使う能力の平均です。</p>'), list]
+        : [h('<p class="tag dim">仮</p>'), h('<p class="muted" style="font-size:13px;line-height:1.6">練習のミニゲームは次の版で入ります。<wbr>いまはメニューを選ぶと、能力とコンディションから結果が決まります。<wbr>右の数字は、そのメニューで使う能力の平均です。</p>'), list] });
   }
   function practiceResult(r) {
     const s = st();
@@ -234,7 +241,7 @@ export function showCareer({ onTitle }) {
           h(`<div class="kv"><div><p class="l">成長ポイント</p><p class="v gold">+${r.gp}</p></div><div><p class="l">監督の信頼度</p><p class="v">±0</p></div><div><p class="l">復帰まで</p><p class="v">${s.me.inj}<small class="muted" style="font-size:12px">週</small></p></div></div>`)] });
       return;
     }
-    const [g, msg] = grade(r.score);
+    const [g, msg0] = grade(r.score), msg = r.played && r.summary ? esc(r.summary) : msg0;
     frame({ title: '練習の結果', sub: `${fmtDate(addDays(s.week.mon, 1))}・${r.name}`, back: true, nav: false, foot,
       body: [h(`<article class="card res-big"><div><p class="rl">監督の評価</p><p class="rt">${g}</p></div><div><p style="font-size:15px;font-weight:900">${msg}</p><p class="muted" style="font-size:12px;margin-top:4px">${r.score}点 ／ 100点</p></div></article>`),
         h(`<div class="kv"><div><p class="l">成長ポイント</p><p class="v gold">+${r.gp}</p></div><div><p class="l">監督の信頼度</p><p class="v ${r.trust > 0 ? 'up' : r.trust < 0 ? 'down' : ''}">${sign(r.trust)}</p></div><div><p class="l">コンディション</p><p class="v t" style="font-family:var(--jp);font-size:15px">${C.COND[s.me.cond]}</p></div></div>`),

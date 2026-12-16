@@ -219,7 +219,8 @@ export const TRAINING = {
   physical: { name: 'フィジカル', keys: ['spd', 'sta', 'phy'] },
   gk: { name: 'セービング', keys: ['gkr', 'gkc', 'gkp'] },
 };
-export function train(s, menu) {
+// played：練習のミニゲームを遊んだときの結果 { score:0〜100, stats, summary }（src/practice）。ないときは能力とコンディションから自動で決める
+export function train(s, menu, played = null) {
   if (s.phase !== 'week') return s.week.train;
   const me = s.me;
   let res;
@@ -228,12 +229,13 @@ export function train(s, menu) {
     const t = TRAINING[menu] || TRAINING.pass;
     res = withRng(s, (r) => {
       const lv = t.keys.reduce((a, k) => a + me.attrs[k], 0) / t.keys.length;
-      const sc = Math.round(clamp(50 + (lv - me.ovr) * 1.2 + (me.cond - 3) * 6 + normal(r) * 14, 5, 100));
+      const auto = Math.round(clamp(50 + (lv - me.ovr) * 1.2 + (me.cond - 3) * 6 + normal(r) * 14, 5, 100));
+      const sc = Number.isFinite(played?.score) ? Math.round(clamp(played.score, 0, 100)) : auto;
       const gp = Math.round((6 + 6 * sc / 100) * ageMult(me.age));
       const dt = clamp(Math.round((sc - 40) / 15), -2, 4);
       let dc = 0; if (sc >= 75 && chance(r, 0.5)) dc = 1; else if (sc < 30 && chance(r, 0.4)) dc = -1;
       const inj = chance(r, 0.003) ? pick(r, [1, 1, 2]) : 0;
-      return { menu, name: t.name, score: sc, gp, trust: dt, cond: dc, inj };
+      return { menu, name: t.name, score: sc, gp, trust: dt, cond: dc, inj, ...(played ? { played: true, summary: played.summary || '', stats: played.stats || {} } : {}) };
     });
     if (res.inj) { me.inj = res.inj; news(s, `練習中にけが。全治${res.inj}週間`); }
   }
