@@ -102,8 +102,9 @@ export function passGame(ctx) {
   return runPracticeShell({
     id: 'pass',
     title: 'パス回し',
-    descHtml: '味方を<b>タップ</b>ですぐパス、<wbr><b>なぞる</b>と線の先へパス。<wbr>相手2人に奪われずにつなごう。',
-    hintHtml: '味方を<b>タップ</b>でパス／<b>なぞって</b>スペース・浮き球',
+    descHtml: '30秒、相手2人に<wbr>取られずにつなごう。',
+    howto: [['tap', '味方を<b>タップ</b>：すぐパス'], ['swipe', '<b>なぞる</b>：線の先へパス。<wbr>ゆっくり描くと弱く、<wbr>すばやく描くと強く'], ['fast', 'もっと<b>速く</b>描くと浮き球'], ['double', 'ボールが来る前に次の味方を<b>タップ</b>すると<wbr>ダイレクト']],
+    hintHtml: '<b>タップ</b>でパス／<b>なぞる</b>と線の先へ／来る前にタップで<b>ダイレクト</b>',
     stick: false,
     ctx,
     scene,
@@ -142,6 +143,7 @@ export function passGame(ctx) {
             tz: tid > 0 ? st.mates[tid].z : end.z,
             curve: e.bulge,
             loft: e.loft,
+            power: 0.55 + e.speed * 0.42,   // 線を描く速さ（短辺を 1 として毎秒）：0.5→弱い 0.76、1.2→ふつう 1.05、2.0→強い 1.4
           });
         }
       } else if (ev === 'swipeCancel') {
@@ -164,8 +166,12 @@ export function passGame(ctx) {
               api.banner('テンポのいい展開！', 'lime', 0.9);
             }
           } else if (ev.type === 'steal') {
-            api.banner(ev.reason === 'out' ? 'パスがずれた' : '奪われた！', 'warn', 1.1);
+            api.banner(ev.reason === 'out' ? 'パスがずれた' : ev.reason === 'mate' ? '味方のパスがカットされた' : '奪われた！', 'warn', 1.1);
             playAudio(ctx.audio, 'ooh', 0.65);
+          } else if (ev.type === 'queued') {
+            api.banner('ダイレクトで出す', 'lime', 0.6);
+          } else if (ev.type === 'direct') {
+            api.banner('ダイレクト！', 'gold', 0.8);
           }
         }
         api.setClock(st.timeLeft);

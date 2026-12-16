@@ -53,8 +53,10 @@ export function createShootLogic(me, seed = 12345) {
     const jx = (rng() - 0.5) * 0.8, jz = (rng() - 0.5) * 0.6;
     const bx = sp.x + jx, bz = sp.z + jz;
     const dx = -bx, dz = -HZ - bz, len = Math.hypot(dx, dz) || 1;
-    st.me.x = bx - (dx / len) * 0.72;
-    st.me.z = bz - (dz / len) * 0.72;
+    // 助走の位置：ボールの 2.5m 後ろ、蹴る足と反対の側へ 0.8m（右足なら左から入る）
+    const side = (me?.foot === 'L' ? -1 : 1) * 0.8, lx = dz / len, lz = -dx / len;
+    st.me.x = bx - (dx / len) * 2.5 + lx * side;
+    st.me.z = bz - (dz / len) * 2.5 + lz * side;
     st.me.fx = dx / len;
     st.me.fz = dz / len;
     st.me.v = 0;
@@ -87,7 +89,8 @@ export function createShootLogic(me, seed = 12345) {
     const aimY = clamp(ty + rng.normal() * sigmaY, 0.18, 3.1);
 
     const cVal = clamp(curve, -0.35, 0.35);
-    const spin = -cVal * lerp(2.2, 6.0, crv01);
+    // ふくらみ 0.1 で 1〜1.5（22m で曲がり 0.45〜0.7m）、0.25 で 2.5〜3.8（1.1〜1.7m）。前は 6 倍までで、ほとんど曲がって見えなかった（ゆうてぃー）
+    const spin = -cVal * lerp(10, 15, crv01);
     const speed = loft ? lerp(16.0, 20.5, pow01) : lerp(19.5, 29.0, pow01);
 
     const sol = aim(st.ball, aimX, aimY, -HZ, speed, spin);
@@ -104,17 +107,25 @@ export function createShootLogic(me, seed = 12345) {
     st.me.fx = vx / dirL; st.me.fz = vz / dirL;
 
     st.phase = 'windup';
+    // 助走して蹴る（ゆうてぃー「ただ足を振っているだけ」）：軸足を置く所（ボールの 0.5m 後ろ・0.2m 横）まで 0.6 秒で走り、
+    // 当たる 0.3 秒前に蹴る動きを始める（view が動きの当たる時刻を setHit で合わせる）
+    const bl = Math.hypot(vx, vz) || 1, ux = vx / bl, uz = vz / bl, sd = (me?.foot === 'L' ? -1 : 1) * 0.2;
+    const px = st.ball.x - ux * 0.5 + uz * sd, pz = st.ball.z - uz * 0.5 - ux * sd;
     st.windup = {
       t: 0,
-      hit: 0.26,
+      hit: 0.6, kicked: false, sx: st.me.x, sz: st.me.z, px, pz,
       vx, vy, vz, spin,
       aimX, aimY,
       curve: Math.abs(cVal),
       loft,
       quick,
     };
-    st.events.push({ type: 'kick', foot: me?.foot || 'R', power: loft ? 0.8 : 1 });
     return true;
+  }
+  // 蹴る動きの当たる時刻に、ボールが飛び出す時刻を合わせる（view から。t＝いまから当たるまでの秒数）
+  function setHit(t) {
+    if (st.phase !== 'windup' || !st.windup?.kicked) return;
+    st.windup.hit = st.windup.t + clamp(t, 0.15, 0.6);
   }
 
   function launchBall() {
@@ -192,11 +203,19 @@ export function createShootLogic(me, seed = 12345) {
     }
 
     if (st.phase === 'windup') {
-      st.windup.t += dt;
-      if (st.windup.t >= st.windup.hit) launchBall();
+      const w = st.windup;
+      w.t += dt;
+      // 助走：軸足を置く所へ（終わりだけ少しゆるめる）
+      const runT = 0.6, f = clamp(w.t / runT, 0, 1), e = f < 0.8 ? f / 0.9 : 0.889 + (1 - (1 - (f - 0.8) / 0.2) ** 2) * 0.111;
+      const nx = lerp(w.sx, w.px, e), nz = lerp(w.sz, w.pz, e);
+      st.me.v = f < 1 ? Math.hypot(nx - st.me.x, nz - st.me.z) / Math.max(dt, 1e-4) : Math.max(0, st.me.v - dt * 8);
+      st.me.x = nx; st.me.z = nz;
+      if (!w.kicked && w.t >= w.hit - 0.3) { w.kicked = true; st.events.push({ type: 'kick', foot: me?.foot || 'R', power: w.loft ? 0.8 : 1 }); }
+      if (w.t >= w.hit) launchBall();
       return;
     }
 
+    if (st.phase === 'flight' || st.phase === 'post') st.me.v = Math.max(0, st.me.v - dt * 6);
     if (st.phase === 'flight') {
       const prevZ = st.ball.z;
       const ev = stepBall(st.ball, dt);
@@ -293,5 +312,5 @@ export function createShootLogic(me, seed = 12345) {
     };
   }
 
-  return { state: st, shoot, step, result };
+  return { state: st, setHit, shoot, step, result };
 }

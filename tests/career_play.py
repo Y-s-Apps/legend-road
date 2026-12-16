@@ -30,7 +30,7 @@ try:
             pg.wait_for_selector('.offer', timeout=30000); pg.click('.offer:nth-of-type(1) .btn.primary'); pg.wait_for_selector('.me-card')
             # 先発に選ばれるように：能力と信頼度を上げる
             pg.evaluate("""(() => { const K = window.__LR.career(), s = K.session.state, me = s.me; for (const k in me.attrs) me.attrs[k] = Math.min(99, me.attrs[k] + 18); me.ovr += 18; me.trust = 100; me.cond = 5; K.session.save(); })()""")
-            primary(); pg.wait_for_selector('.menu'); click('.menu button'); primary(); primary()
+            primary(); pg.wait_for_selector('.menu'); click('.menu button:has-text("フィジカル")'); click('.cv-foot [data-k="home"]'); primary()
             pg.wait_for_selector('.big-role'); snap('announce')
             role = pg.evaluate("document.querySelector('.big-role .r').textContent")
             print('  メンバー発表：', role)

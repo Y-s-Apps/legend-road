@@ -104,7 +104,7 @@ export function createControls(el, view, overlay, on = {}) {
   g.on('swipe', (e) => {
     if (!draw) { if (!me()?.on || M.phase !== 'play') return; }
     const c = classify(e, true);
-    const spin = Math.abs(e.bulge) < 0.025 ? 0 : Math.max(-0.7, Math.min(0.7, e.bulge * 5));
+    const spin = Math.abs(e.bulge) < 0.025 ? 0 : Math.max(-4.5, Math.min(4.5, -e.bulge * 16));   // 線が右へふくらむ → ボールの道すじも右へふくらむ（左へ曲がって戻る＝spin が負）。前は向きが逆だった   // ふくらみ 0.1 で約 1.6（20m で曲がり約 0.7m）、0.25 で約 4（約 1.8m）。前は 0.7 までで、ほとんど曲がらなかった
     if (c?.kind === 'shot') act({ type: 'shot', tx: c.tx, ty: c.ty, power: 0.9, spin, chip: e.loft });
     else if (c?.kind === 'pass') act({ type: 'pass', to: c.to, P: c.to ? null : c.P, loft: e.loft, spin, space: !c.to });
     endDraw();

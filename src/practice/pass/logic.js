@@ -80,8 +80,31 @@ export function createPassLogic(me, seed = 12345) {
     return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
   }
 
+  // 目標へ、加速と減速に限りをつけて動く（前は毎コマ一定の速さで向きが変わり、ぶるぶる震えて見えた）
+  // 止まっているときは 0.35m 未満のずれでは動かない。近いほどゆっくり寄る
+  function moveToward(o, tx, tz, maxSpd, dt, gain = 1.8, acc = 7) {
+    const dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz), sp = Math.hypot(o.vx, o.vz);
+    let want = d < 0.12 || (sp < 0.3 && d < 0.35) ? 0 : Math.min(maxSpd, gain * d);
+    const wx = d > 0 ? (dx / d) * want : 0, wz = d > 0 ? (dz / d) * want : 0;
+    const along = sp > 0.2 ? (wx * o.vx + wz * o.vz) / sp : want;
+    const lim = (along < sp - 0.05 ? acc * 1.7 : acc) * dt;
+    let ex = wx - o.vx, ez = wz - o.vz; const e = Math.hypot(ex, ez);
+    if (e > lim) { ex *= lim / e; ez *= lim / e; }
+    o.vx += ex; o.vz += ez; o.x += o.vx * dt; o.z += o.vz * dt; o.v = Math.hypot(o.vx, o.vz);
+  }
+  // グラウンダーのパスが通るか：通り道のどこかで、相手が（反応 0.3 秒のあと）ボールより先に届きそうなら通らない
+  function laneSafe(ax, az, bx, bz, v = 8.5) {
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
+    for (const o of opps) {
+      const t = clamp(((o.x - ax) * dx + (o.z - az) * dz) / (L * L), Math.min(0.5, 1.2 / L), 1);   // 出し手の足もと 1.2m は体で守れる
+      const px = ax + dx * t, pz = az + dz * t, tb = (L * t) / v;
+      if (Math.hypot(o.x - px, o.z - pz) - 2.6 * Math.max(0, tb - 0.3) < 0.85) return false;   // 相手は向きを変えてから走るので、平均 2.6 m/s ほど
+    }
+    return true;
+  }
+
   // 味方へのパス／スペースへのパスを蹴る
-  function executePass(fromId, { targetId = -1, tx, tz, curve = 0, loft = false }) {
+  function executePass(fromId, { targetId = -1, tx, tz, curve = 0, loft = false, power = 1, direct = false }) {
     const from = mates[fromId];
     let destX = tx, destZ = tz;
     let tid = targetId;
@@ -115,7 +138,7 @@ export function createPassLogic(me, seed = 12345) {
 
     // 自分のパスには spa による精度差を適用
     const isMine = fromId === 0;
-    const errSigma = isMine ? lerp(0.95, 0.14, spa01) : 0.22;
+    const errSigma = (isMine ? lerp(0.95, 0.14, spa01) : 0.22) * (direct ? 1.25 : 1);
     destX += rng.normal() * errSigma;
     destZ += rng.normal() * errSigma;
 
@@ -135,8 +158,9 @@ export function createPassLogic(me, seed = 12345) {
       st.ball.vy = v0 * Math.sin(el);
       st.ball.spin = -cVal * 2.2;
     } else {
-      const arrive = isMine ? lerp(5.8, 11.4, spa01) : 8.2;
-      const v0 = clamp(groundV0(dist, arrive), 8.2, 24.0);
+      // 強さ：自分のパスは線を描く速さで変わる（power 0.6〜1.5。ゆっくり＝弱く、速く＝強く）
+      const arrive = (isMine ? lerp(5.8, 11.4, spa01) : 8.2) * (isMine ? clamp(power, 0.6, 1.5) : 1);
+      const v0 = clamp(groundV0(dist, arrive), 6.0, 24.0);
       // カーブ時は少し膨らませて蹴る
       const spin = -cVal * lerp(1.8, 4.2, spa01);
       const leadAng = -spin * 0.032;
@@ -160,23 +184,25 @@ export function createPassLogic(me, seed = 12345) {
       tz: destZ,
       loft,
       curve: Math.abs(cVal),
-      quick,
+      quick: direct ? 1 : quick,
       clean,
       isMine,
+      direct,
       bypassed: minOppD < 2.3 && (loft || Math.abs(cVal) > 0.05),
       age: 0,
     };
     st.holdTime = 0;
-    st.events.push({ type: 'pass', fromId, targetId: tid, loft, foot: isMine ? (me?.foot || 'R') : 'R' });
+    st.events.push({ type: 'pass', fromId, targetId: tid, loft, direct, foot: isMine ? (me?.foot || 'R') : 'R' });
   }
 
   // プレイヤー入力：タップ（味方へすぐパス）またはなぞり（線・スペース・浮き球・カーブ）
   function sendPass(input) {
     if (st.phase !== 'play') return false;
     if (st.holder !== 0) {
-      // もうすぐ自分に届くなら直前予約を受け付ける
-      if (st.flight && st.flight.targetId === 0 && dist2(st.ball.x, st.ball.z, mates[0].x, mates[0].z) < 4.5) {
-        st.queued = input;
+      // 自分へのパスが飛んでいる間に次の出し先を決めたら、届いた瞬間にダイレクトで蹴る
+      if (st.flight && st.flight.targetId === 0) {
+        st.queued = { ...input, direct: true };
+        st.events.push({ type: 'queued' });
         return true;
       }
       return false;
@@ -190,8 +216,7 @@ export function createPassLogic(me, seed = 12345) {
   }
 
   function triggerTurnover(reason) {
-    st.steals++;
-    st.pts = Math.max(0, st.pts - 3.2);
+    if (reason !== 'mate') { st.steals++; st.pts = Math.max(0, st.pts - 3.2); }
     st.phase = 'reset';
     st.resetTimer = 0.72;
     st.holder = -1;
@@ -218,7 +243,7 @@ export function createPassLogic(me, seed = 12345) {
       let tx = m.bx, tz = m.bz;
       if (i === 0) {
         // 自分は南側の弧を少し動いて受けやすくする
-        const t = Math.sin(st.elapsed * 0.7) * 1.4;
+        const t = Math.sin(st.elapsed * 0.45) * 1.1;
         tx = m.bx + t;
         tz = m.bz;
       } else if (st.flight && st.flight.targetId === i) {
@@ -226,35 +251,28 @@ export function createPassLogic(me, seed = 12345) {
         tx = clamp(st.flight.tx, RONDO_CENTER.x - 13, RONDO_CENTER.x + 13);
         tz = clamp(st.flight.tz, RONDO_CENTER.z - 13, RONDO_CENTER.z + 13);
       } else {
-        // 相手のラインから外れるように弧の上を動く（off が効く）
+        // 相手のラインから外れるように弧の上を動く（off が効く）。0.5 秒ごとに決め、はっきり良いときだけ変える
         const carrier = st.holder >= 0 ? mates[st.holder] : mates[0];
         const baseAng = Math.atan2(m.bz - RONDO_CENTER.z, m.bx - RONDO_CENTER.x);
-        const shiftMax = lerp(0.14, 0.34, off01);
-        let bestAng = baseAng, bestScore = -99;
-        for (const delta of [-shiftMax, 0, shiftMax]) {
-          const a = baseAng + delta;
-          const cx = RONDO_CENTER.x + Math.cos(a) * 6.4;
-          const cz = RONDO_CENTER.z + Math.sin(a) * RONDO_R;
-          const clearance = Math.min(...opps.map((o) => segDist(carrier.x, carrier.z, cx, cz, o.x, o.z)));
-          const sc = clearance - Math.abs(delta) * 0.3;
-          if (sc > bestScore) { bestScore = sc; bestAng = a; }
+        if (m.ang == null) m.ang = baseAng;
+        m.decideT = (m.decideT ?? 0) - dt;
+        if (m.decideT <= 0) {
+          m.decideT = 0.5;
+          const shiftMax = lerp(0.14, 0.34, off01);
+          const score = (a) => {
+            const cx = RONDO_CENTER.x + Math.cos(a) * 6.4, cz = RONDO_CENTER.z + Math.sin(a) * RONDO_R;
+            return Math.min(...opps.map((o) => segDist(carrier.x, carrier.z, cx, cz, o.x, o.z))) - Math.abs(a - baseAng) * 0.3;
+          };
+          let bestAng = m.ang, bestScore = score(m.ang) + 0.4;
+          for (const delta of [-shiftMax, 0, shiftMax]) { const sc = score(baseAng + delta); if (sc > bestScore) { bestScore = sc; bestAng = baseAng + delta; } }
+          m.ang = bestAng;
         }
-        tx = RONDO_CENTER.x + Math.cos(bestAng) * 6.4;
-        tz = RONDO_CENTER.z + Math.sin(bestAng) * RONDO_R;
+        tx = RONDO_CENTER.x + Math.cos(m.ang) * 6.4;
+        tz = RONDO_CENTER.z + Math.sin(m.ang) * RONDO_R;
       }
 
-      const dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz);
       const spd = st.flight?.targetId === i ? lerp(4.8, 6.4, off01) : lerp(2.2, 3.8, off01);
-      if (d > 0.15) {
-        const mv = Math.min(d, spd * dt);
-        m.vx = (dx / d) * (mv / Math.max(dt, 1e-4));
-        m.vz = (dz / d) * (mv / Math.max(dt, 1e-4));
-        m.x += (dx / d) * mv;
-        m.z += (dz / d) * mv;
-        m.v = Math.hypot(m.vx, m.vz);
-      } else {
-        m.vx = m.vz = m.v = 0;
-      }
+      moveToward(m, tx, tz, spd, dt);
       if (st.holder !== i) {
         const bx = st.ball.x - m.x, bz = st.ball.z - m.z, bl = Math.hypot(bx, bz) || 1;
         m.fx = bx / bl; m.fz = bz / bl;
@@ -295,17 +313,7 @@ export function createPassLogic(me, seed = 12345) {
         maxSpd = 3.25;
       }
 
-      const dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz);
-      if (d > 0.12) {
-        const mv = Math.min(d, maxSpd * dt);
-        o.vx = (dx / d) * (mv / Math.max(dt, 1e-4));
-        o.vz = (dz / d) * (mv / Math.max(dt, 1e-4));
-        o.x += (dx / d) * mv;
-        o.z += (dz / d) * mv;
-        o.v = Math.hypot(o.vx, o.vz);
-      } else {
-        o.vx = o.vz = o.v = 0;
-      }
+      moveToward(o, tx, tz, maxSpd, dt, 4, 11);   // 相手は寄せが鋭い（強く止まり、すぐ出る）
       const bx = st.ball.x - o.x, bz = st.ball.z - o.z, bl = Math.hypot(bx, bz) || 1;
       o.fx = bx / bl; o.fz = bz / bl;
     }
@@ -365,19 +373,17 @@ export function createPassLogic(me, seed = 12345) {
         // 味方の判断：基本は自分（0）へ返す。コースが塞がれていれば別の味方か浮き球で返す
         st.mateThink -= dt;
         if (st.mateThink <= 0) {
-          const laneMe = Math.min(...opps.map((o) => segDist(h.x, h.z, mates[0].x, mates[0].z, o.x, o.z)));
-          if (laneMe > 1.5) {
-            executePass(h.id, { targetId: 0, tx: mates[0].x, tz: mates[0].z });
-          } else {
-            // 自分への道が狭いときは浮き球で返すか、開いている味方へつなぐ
-            if (rng() < 0.65) {
-              executePass(h.id, { targetId: 0, tx: mates[0].x, tz: mates[0].z, loft: true });
-            } else {
-              const alts = [1, 2, 3].filter((id) => id !== h.id);
-              const alt = alts[rng() < 0.5 ? 0 : 1];
-              executePass(h.id, { targetId: alt, tx: mates[alt].x, tz: mates[alt].z });
-            }
+          // 通るパスだけを出す（ゆうてぃー「明らかに取られる位置を通る・無理なパスがくる」）：
+          // 自分への道が空いていれば転がす。ふさがっていれば、道の空いている味方へ回すか（その先で自分への道が空く味方を選ぶ）、
+          // 相手の頭をこえる浮き球で自分へ
+          if (laneSafe(h.x, h.z, mates[0].x, mates[0].z)) executePass(h.id, { targetId: 0, tx: mates[0].x, tz: mates[0].z });
+          else {
+            const alt = [1, 2, 3].filter((id) => id !== h.id && laneSafe(h.x, h.z, mates[id].x, mates[id].z))
+              .sort((a, b) => (laneSafe(mates[b].x, mates[b].z, mates[0].x, mates[0].z) ? 1 : 0) - (laneSafe(mates[a].x, mates[a].z, mates[0].x, mates[0].z) ? 1 : 0));
+            if (alt.length && !st.altLast && rng() < 0.6) { st.altLast = true; executePass(h.id, { targetId: alt[0], tx: mates[alt[0]].x, tz: mates[alt[0]].z }); }
+            else { st.altLast = false; executePass(h.id, { targetId: 0, tx: mates[0].x, tz: mates[0].z, loft: true }); }
           }
+          if (st.flight?.targetId === 0) st.altLast = false;
         }
       }
       return;
@@ -396,6 +402,8 @@ export function createPassLogic(me, seed = 12345) {
               triggerTurnover('intercept');
               return;
             }
+            // 味方の転がしたパスが、出てから 0.25 秒より後に相手に引っかかった：通りぬけないように止める（点は引かない）
+            if (!st.flight.loft && st.flight.age > 0.25 && st.ball.y < 1.0) { triggerTurnover('mate'); return; }
           }
         }
       }
@@ -421,8 +429,13 @@ export function createPassLogic(me, seed = 12345) {
           if (i === 0) {
             st.trapLeft = trapDur;
             st.holdTime = 0;
-            if (st.queued && st.trapLeft <= 0) {
-              const q = st.queued; st.queued = null; executePass(0, q);
+            // ダイレクト：届く前に次の出し先を決めていたら、止めずにそのまま蹴る
+            if (st.queued?.direct) {
+              const q = st.queued; st.queued = null; st.trapLeft = 0;
+              const tgt = q.targetId > 0 ? mates[q.targetId] : null;
+              executePass(0, tgt ? { ...q, tx: tgt.x, tz: tgt.z } : q);
+              st.pts += 1.5;
+              st.events.push({ type: 'direct' });
             }
           } else {
             // off が高いほど味方の動き出しと返しパスがスムーズ

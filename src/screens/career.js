@@ -56,7 +56,7 @@ export function showCareer({ onTitle, onPractice, onPlayMatch }) {
     body.append(h(`<p class="muted" style="font-size:13px;line-height:1.6">セーブは自動です（いまの枠：${session.slot}）。<wbr>ファイルに書き出しておくと、端末を変えても続きから遊べます。</p>`));
     const s0 = st();
     if (['week', 'trained', 'announced', 'played', 'done'].includes(s0.phase) && !s0.me.wantMove) add('移籍希望を出す', async () => { close(); if (await ask('移籍希望', '次の移籍の窓（夏・冬）でオファーが増えます。<wbr>いまのクラブでの監督の信頼度は 10 下がります。', '出す')) { session.act(C.requestMove); home(); } });
-    if (['seasonEnd', 'offseason'].includes(s0.phase)) add('現役を引退する', async () => { close(); if (await ask('引退の確認', '現役を引退して、殿堂に入ります。<wbr>このセーブでは、もう試合に出られません。', '引退する', true)) { session.act(C.retire); await S.addHall(st().hall); session.save(); home(); } });
+    if (['seasonEnd', 'offseason'].includes(s0.phase)) add('現役を引退する', async () => { close(); if (await ask('引退の確認', '現役を引退して、殿堂に入ります。<wbr>このセーブでは、もう試合に出られません。', '引退する', true, '現役を続ける')) { session.act(C.retire); await S.addHall(st().hall); session.save(); home(); } });
     add('セーブをファイルに書き出す', () => { const n = S.exportFile(st()); toast(`${n} を保存しました`); });
     add('設定', () => { close(); openSettings(); });
     add('遊び方', () => { close(); import('./howto.js').then((m) => m.openHowto()); });
@@ -242,9 +242,19 @@ export function showCareer({ onTitle, onPractice, onPlayMatch }) {
       return;
     }
     const [g, msg0] = grade(r.score), msg = r.played && r.summary ? esc(r.summary) : msg0;
-    frame({ title: '練習の結果', sub: `${fmtDate(addDays(s.week.mon, 1))}・${r.name}`, back: true, nav: false, foot,
+    // 練習の点数が何になったかを、はっきり出す（ゆうてぃー「練習と成長のつながりがわかりづらい」）
+    const two = h('<div class="two"><button class="btn" data-k="home">ホームへ</button><button class="btn primary" data-k="grow">能力を上げる</button></div>');
+    $('[data-k="home"]', two).addEventListener('click', () => { tab = 'home'; home(); });
+    $('[data-k="grow"]', two).addEventListener('click', () => { tab = 'player'; playerTab(); });
+    const explain = h(`<article class="card pad how-grow">
+      <p class="hg-t">練習の点数で、2つが決まります</p>
+      <div class="hg-row"><p class="hg-k gold">成長ポイント <b>+${r.gp}</b></p><p class="hg-d">選手タブで、好きな能力を上げるのに使います。<wbr>いま <b>${s.me.gp}</b> ポイントたまっています。</p></div>
+      <div class="hg-row"><p class="hg-k">監督の信頼度 <b class="${r.trust > 0 ? 'up' : r.trust < 0 ? 'down' : ''}">${sign(r.trust)}</b></p><p class="hg-d">高いほど、金曜のメンバー発表で先発に近づきます。<wbr>いま <b>${s.me.trust}</b>。</p></div>
+      <p class="hg-n muted">点数が高いほど、どちらも多く増えます。</p></article>`);
+    frame({ title: '練習の結果', sub: `${fmtDate(addDays(s.week.mon, 1))}・${r.name}`, back: true, nav: false, foot: two,
       body: [h(`<article class="card res-big"><div><p class="rl">監督の評価</p><p class="rt">${g}</p></div><div><p style="font-size:15px;font-weight:900">${msg}</p><p class="muted" style="font-size:12px;margin-top:4px">${r.score}点 ／ 100点</p></div></article>`),
         h(`<div class="kv"><div><p class="l">成長ポイント</p><p class="v gold">+${r.gp}</p></div><div><p class="l">監督の信頼度</p><p class="v ${r.trust > 0 ? 'up' : r.trust < 0 ? 'down' : ''}">${sign(r.trust)}</p></div><div><p class="l">コンディション</p><p class="v t" style="font-family:var(--jp);font-size:15px">${C.COND[s.me.cond]}</p></div></div>`),
+        explain,
         ...(r.inj ? [h(`<article class="card pad"><p class="down" style="font-weight:900">練習中にけがをしました（全治${r.inj}週間）</p></article>`)] : [])] });
   }
   function announce() {

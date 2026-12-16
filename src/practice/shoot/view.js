@@ -95,7 +95,8 @@ export function shootGame(ctx) {
   return runPracticeShell({
     id: 'shoot',
     title: 'シュート練習',
-    descHtml: 'ゴールへ<b>なぞって</b>6本シュート。<wbr>線をふくらませるとカーブ、<wbr>速く描くと浮き球になります。',
+    descHtml: 'ゴールへ6本シュート。<wbr>すみを狙うほど高い点。',
+    howto: [['swipe', 'ゴールへ<b>なぞる</b>とシュート。<wbr>線の終わりがねらう所'], ['curve', '線を<b>ふくらませる</b>とカーブ'], ['fast', '<b>速く</b>描くとループ（浮き球）']],
     hintHtml: '<b>なぞって</b>シュート<wbr>（ふくらみ＝カーブ／速く＝浮き球）',
     stick: false,
     ctx,
@@ -146,7 +147,7 @@ export function shootGame(ctx) {
             api.setStat(`${ev.idx + 1}/${st.totalShots}球`);
             placeCamera(0, true);
           } else if (ev.type === 'kick') {
-            meObj.userData.anim.kick({ type: 'shot', foot: ev.foot, power: ev.power });
+            logic.setHit(meObj.userData.anim.kick({ type: 'shot', foot: ev.foot, power: ev.power }));   // ボールが出る時刻を、足が当たる時刻に合わせる
             playAudio(ctx.audio, 'swell', 0.55);
           } else if (ev.type === 'goal') {
             api.banner(ev.corner ? '隅に決まった！' : 'ゴール！', ev.corner ? 'gold' : 'lime');

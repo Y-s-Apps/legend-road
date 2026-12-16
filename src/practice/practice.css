@@ -162,3 +162,21 @@
   margin: 0; font-size: 13px; line-height: 1.6; color: var(--sub);
   word-break: keep-all; overflow-wrap: anywhere;
 }
+
+/* 説明のカード：指の動きの絵つきの操作 */
+.pr-howto { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.pr-howto li { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
+.pr-howto .pr-gi { flex: none; }
+.pr-howto p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--sub); word-break: keep-all; overflow-wrap: anywhere; }
+.pr-howto b { color: var(--text); }
+
+/* プレー中の案内（いまする指の動き）：下の段のすぐ上 */
+.pr-coach {
+  position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: calc(var(--sb) + 168px); transform: translateY(8px);
+  display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);   /* スティック（左下）の上。プレー中の選手の足もとより上 */
+  padding: 4px 14px 4px 6px; border-radius: 14px; background: rgba(7, 11, 20, 0.86); border: 1px solid rgba(200, 255, 46, 0.55);
+  opacity: 0; transition: opacity 0.18s, transform 0.18s; pointer-events: none; z-index: 6;
+}
+.pr-coach.on { opacity: 1; transform: none; }
+.pr-coach p { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.4; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.pr-coach b { color: var(--lime); }

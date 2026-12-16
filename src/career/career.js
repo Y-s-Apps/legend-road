@@ -54,6 +54,8 @@ export function makeOffers(r, me) {
   const top = shuffle(r, by.slice(0, 6))[0];
   return [...rest, top].map((c) => offerFor(r, c.id, me)).sort((a, b) => a.strength - b.strength);
 }
+// 好きなクラブを選ぶ（オファーのほかに。ゆうてぃー「希望のチームに入れる選択肢が欲しい」）：そのクラブの空き番号と出場の見込み
+export const offerAt = (s, clubId) => offerFor(null, clubId, s.me);
 function offerFor(r, clubId, me) {
   const used = new Set(roster(clubId).map((p) => p.num));
   const free = []; for (let n = 2; n <= 50; n++) if (!used.has(n) && !(me.pos !== 'GK' && [1, 21, 31, 41].includes(n))) free.push(n);

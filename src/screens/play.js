@@ -18,7 +18,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
     <p class="banner" role="status" aria-live="polite"></p>
     <p class="pill" aria-live="polite"></p>
     <div class="stick" aria-hidden="true"><i></i></div>
-    <div class="ballmark" aria-hidden="true"></div>
+    <div class="ballmark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 3 L17 10 L4 17 Z" fill="#fff" stroke="rgba(0,0,0,0.55)" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
     <div class="nameplate"><p><b>${esc(me.num)}</b> ${esc(me.name)} <span>${esc(me.pos)}</span></p><div class="stam"><i></i></div></div>
     <button class="btn small ff" hidden>早送り</button>
     <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p><p><b>左下</b>でスティック（移動）</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p></div>
@@ -114,7 +114,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
       const r = el.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2;
       let dx = s.x - cx, dy = s.y - cy; if (s.behind) { dx = -dx; dy = Math.abs(dy) + r.height; }
       const k = Math.min((cx - 22) / Math.max(1, Math.abs(dx)), (cy - 70) / Math.max(1, Math.abs(dy)));
-      ballmark.style.left = `${cx + dx * k}px`; ballmark.style.top = `${cy + dy * k}px`; ballmark.style.transform = `translate(-50%, -50%) rotate(${Math.atan2(dy, dx)}rad)`;
+      ballmark.style.transform = `translate3d(${(cx + dx * k).toFixed(1)}px, ${(cy + dy * k).toFixed(1)}px, 0) rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;
       ballmark.classList.add('on');
     },
   };

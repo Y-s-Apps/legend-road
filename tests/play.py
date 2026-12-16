@@ -54,6 +54,10 @@ try:
                 pg.mouse.up()
                 if r['own']: got = True; break
             print(f'  受けて運んだ：{got}（{r["t"]:.0f}秒、ゴールまで {((r["me"][0]) ** 2 + (r["me"][1] + 52.5) ** 2) ** 0.5:.0f}m）')
+            if not got:
+                # 4回とも途中でとられた（シードしだい）：なぞる → シュートを確かめるために、ゴールの 26m 前で自分にボールを持たせる
+                pg.evaluate("(() => { const M = window.__play.s.M, p = M.me, b = M.ball; p.x = 1; p.z = -26.5; p.vx = p.vz = 0; for (const T of M.teams) for (const q of T.on) if (q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 6) { q.z += q.team === 0 ? 8 : -8; } b.owner = p; b.x = p.x; b.z = p.z - 0.5; b.y = 0.11; b.vx = b.vy = b.vz = 0; })()")
+                r = step(3); got = r['own']; print(f'  （ゴールの前で持たせた：{got}）')
             if got:
                 # なぞる：ボールのあたりからゴールの右下へ（実時間で 0.5 秒かけて）
                 tgt = pg.evaluate("(() => { const { s, P } = window.__play, c = s.camera; c.updateMatrixWorld(); const v = c.position.clone(); v.set(2.6, 0.5, -52.5); v.project(c); const r = P.pad.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height, v.x, v.y, v.z, r.width]; })()")

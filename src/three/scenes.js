@@ -47,7 +47,7 @@ export function titleScene(quality) {
   const ball = makeBall(scene); ball.position.set(0.3, 0.11, 5.45);
   st.aimLight(0, 0);
   const cam = new THREE.PerspectiveCamera(66, aspect(), 0.3, 600);
-  // view：'title'（選手の右後ろからスタジアムを見上げる）| 'face'・'body'（選手作成：前から顔／全身。ゆっくり回る）
+  // view：'title'（選手の右後ろからスタジアムを見上げる）| 'face'・'body'・'feet'（選手作成：前から顔／全身／足もと。ゆっくり回る）
   let view = 'title', yaw = 0, spin = 0, look = null, box = { top: 0, bottom: 0.4 };
   const update = (dt, t) => {
     me.userData.anim.update(dt, 0);
@@ -59,9 +59,10 @@ export function titleScene(quality) {
     } else {
       // 選手作成：画面の上の枠（box：画面の高さに対する割合）の中に、全身（2.05m）か顔（0.42m）がちょうど入るように
       spin += dt * 0.25; yaw += (Math.sin(spin) * 0.5 - yaw) * Math.min(1, dt * 2);
-      const [sub, ty, fov] = view === 'face' ? [0.42, 1.66, 26] : [2.05, 0.98, 30];
+      // 'feet'：スパイクを選ぶとき、足もとのアップ（少し上から見下ろす）
+      const [sub, ty, fov] = view === 'face' ? [0.42, 1.66, 26] : view === 'feet' ? [0.62, 0.1, 28] : [2.05, 0.98, 30];
       const frac = Math.max(0.2, box.bottom - box.top - 0.06), d = sub / (0.86 * frac * 2 * Math.tan((fov * Math.PI) / 360));
-      cam.fov = fov; cam.position.set(Math.sin(yaw) * d, ty + (view === 'face' ? 0.02 : 0.12), 6 - Math.cos(yaw) * d); cam.lookAt(0, ty, 6);
+      cam.fov = fov; cam.position.set(Math.sin(yaw) * d, ty + (view === 'face' ? 0.02 : view === 'feet' ? 0.45 : 0.12), 6 - Math.cos(yaw) * d); cam.lookAt(0, ty, 6);
       // 注視点が枠の真ん中に来るように、写す範囲を縦にずらす
       const W = 1000, H = Math.round(W / cam.aspect), c = (box.top + box.bottom) / 2 + 0.02;
       cam.setViewOffset(W, H, 0, Math.round((0.5 - c) * H), W, H);
@@ -71,7 +72,7 @@ export function titleScene(quality) {
   update(0, 0);
   return {
     scene, camera: cam, update,
-    view(v, b) { view = v; if (b) box = b; },
+    view(v, b) { view = v; if (b) box = b; ball.visible = v !== 'feet'; },   // 足もとのアップでは、ボールがスパイクの前をふさぐので消す
     // 選手作成：見た目を変えたら、選手を作り直す（同じ見た目なら何もしない）
     setMe(o) {
       const key = JSON.stringify(o); if (key === look) return; look = key;

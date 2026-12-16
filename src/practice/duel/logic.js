@@ -190,7 +190,7 @@ export function createDuelLogic(me, seed = 12345) {
     const aimX = clamp(tx, -6.0, 6.0) + rng.normal() * sigma;
     const aimY = clamp(ty + rng.normal() * 0.22, 0.22, 2.6);
     const speed = loft ? 18.0 : lerp(21.0, 27.5, sht01);
-    const spin = -clamp(curve, -0.35, 0.35) * 3.5;
+    const spin = -clamp(curve, -0.35, 0.35) * 10;
 
     const sol = aim(st.ball, aimX, aimY, -HZ, speed, spin);
     if (sol) {

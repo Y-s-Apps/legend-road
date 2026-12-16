@@ -37,15 +37,17 @@ export const LABEL = {
 // me：自分の選手（attrs, ovr, pos, cond）。role：'start' | 'bench' | 'out'。戻り値は結果画面と記録に使う
 export function playOwnMatch(r, { me, fx, myStr, oppStr, role, trust, neutral = false }) {
   const home = fx.h === me.club, opp = home ? fx.a : fx.h;
-  const d = (home ? myStr - oppStr : oppStr - myStr) + normal(r) * FORM_SD, hm = neutral ? (HOME + AWAY) / 2 : HOME, am = neutral ? (HOME + AWAY) / 2 : AWAY;
-  let hg = poisson(r, hm * Math.exp(K * d)), ag = poisson(r, am * Math.exp(-K * d));
-  const myG = home ? hg : ag; let opG = home ? ag : hg;
-
   // 出場時間：先発は 90 分（交代で下がることも）、ベンチは途中出場することがある
   let on = null, off = null;
   if (role === 'start') { on = 0; off = 90; if (me.pos !== 'GK' && chance(r, me.pos === 'CB' ? 0.1 : 0.3)) off = randInt(r, 60, 84); }
   else if (role === 'bench' && chance(r, me.pos === 'GK' ? 0.03 : clamp(0.45 + (trust - 40) * 0.006, 0.3, 0.8))) { on = me.pos === 'GK' ? randInt(r, 30, 80) : randInt(r, 56, 82); off = 90; }   // 控えの GK はけがのときだけ
   const min = on == null ? 0 : off - on;
+  // 自分が飛びぬけていれば、チームを勝たせる（ゆうてぃー「自分の活躍で勝たせて優勝させられないとつまらない」）：
+  // クラブの戦力（上位14人の平均）を上まわる分の 0.55 倍を、出ている時間の割合だけ足す。総合 85 が戦力 72 のクラブで 90 分なら +7（得点の期待が約 1.37 倍）
+  const carry = (min / 90) * clamp(me.ovr - myStr, 0, 16) * 0.55;
+  const d = (home ? myStr + carry - oppStr : oppStr - myStr - carry) + normal(r) * FORM_SD, hm = neutral ? (HOME + AWAY) / 2 : HOME, am = neutral ? (HOME + AWAY) / 2 : AWAY;
+  let hg = poisson(r, hm * Math.exp(K * d)), ag = poisson(r, am * Math.exp(-K * d));
+  const myG = home ? hg : ag; let opG = home ? ag : hg;
   const mf = min / 90, A = me.attrs, R = RATE[me.pos] || RATE.CMF, cnt = {};
   const add = (k, n = 1) => { if (n > 0) cnt[k] = (cnt[k] || 0) + n; };
   // 自分が GK のとき：上手いほど、失点の一部を止める（総合力はクラブの戦力に 14 分の 1 しか入らないので）
