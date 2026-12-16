@@ -156,6 +156,7 @@ export function passGame(ctx) {
         for (; evIdx < st.events.length; evIdx++) {
           const ev = st.events[evIdx];
           if (ev.type === 'pass') {
+            playAudio(ctx.audio, ev.loft ? 'kick' : 'kick_soft', ev.fromId === 0 ? 0.6 : 0.35);
             mateObjs[ev.fromId]?.userData.anim.kick({ type: 'pass', foot: ev.foot, power: ev.loft ? 0.85 : 0.55 });
           } else if (ev.type === 'complete') {
             api.setStat(`${st.completed}本`);

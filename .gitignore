@@ -4,3 +4,5 @@ tests/out/
 *.log
 dist/
 __pycache__/
+scripts/audio_fetch/raw/
+scripts/mocap/raw/

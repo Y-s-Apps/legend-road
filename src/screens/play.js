@@ -2,6 +2,7 @@
 // 上：スコア・時計・戻る、右：ミニマップ、左下：スティック、右下：自分の名前とスタミナ。なぞる・タップ・弾くは画面のどこでも
 import { h, ui, $ } from '../ui.js';
 import { audio } from '../audio.js';
+import { matchSound } from './msound.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -25,7 +26,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"></div></div>
   </section>`);
   root.append(el);
-  audio.crowdBed(0.5);
+  audio.crowdBed(0.6);   // 本物の録音のざわめきは −26 LUFS（前の合成より小さめ）
   $('.back', el).addEventListener('click', onBack);
   for (const b of ends || [{ label: 'タイトルへ', on: onBack }, { label: 'もう1試合', primary: true, on: onAgain }]) {
     const x = h(`<button class="btn${b.primary ? ' primary' : ''}">${b.label}</button>`); x.addEventListener('click', b.on); $('.end .row', el).append(x);
@@ -65,6 +66,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
       },
       event(type, e, M) {
         const mine = M.me && e.id === M.me.id;
+        matchSound(type, e, M, M.me?.on ? M.me : null);
         if (type === 'shot') audio.play('swell', mine ? 0.6 : 0.45);
         if (type === 'save') audio.play('ooh', 0.5);
         if (type === 'post') { audio.play('ooh', 0.6); say('ポスト！'); }
@@ -107,7 +109,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
       if (!t) return;
       pill.textContent = t; pill.classList.add('on'); clearTimeout(pillT); pillT = setTimeout(() => pill.classList.remove('on'), 900);
     },
-    slow(on) { el.classList.toggle('slow', on); audio.crowdBed(on ? 0.18 : 0.5); },
+    slow(on) { el.classList.toggle('slow', on); audio.muffle(on); audio.crowdBed(on ? 0.3 : 0.6); },   // 入る瞬間に低い「ドゥン」、観客の声はこもって小さく
     // ボールが画面の外：画面のふちに向きの印
     ball(s) {
       if (!s || s.inView) { ballmark.classList.remove('on'); return; }
