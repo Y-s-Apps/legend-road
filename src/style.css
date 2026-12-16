@@ -8,10 +8,16 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--jp); overflow: hidden; overscroll-behavior: none; }
-body { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#stage { position: fixed; left: 0; top: 0; width: 100%; height: var(--app-h, 100%); display: block; }
+/* iPhone のホーム画面アプリ（iOS 26、black-translucent＋viewport-fit=cover）では、表示の高さがステータスバーぶん短く（innerHeight 793・screen 852）、
+   その外（下の 59pt）には何も描かれない＝下の黒い帯（WebKit bug 301108。ゆうてぃーの画面の情報：inner 793・lvh 852・#ui 852 なのに 793 から下が黒）。
+   いちばん外の html を 100vh（＝画面いっぱいの 852）にすると、iOS が開いて 1 秒ほどで表示を画面いっぱいに広げる（resize が来るので --app-h も入れなおす）。
+   ブラウザのタブでは 100vh がツールバーの下まで届いてしまうので、ホーム画面アプリのときだけ */
+@media (display-mode: standalone), (display-mode: fullscreen) { html { height: 100vh; } }
+/* 画面いっぱいの部品は body（高さ --app-h）の中の absolute。body より下へはスクロールしない（overflow hidden・touch-action none） */
+body { position: relative; height: var(--app-h, 100%); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#stage { position: absolute; left: 0; top: 0; width: 100%; height: var(--app-h, 100%); display: block; }
 .boot { position: absolute; left: 0; right: 0; top: 46%; margin: 0; text-align: center; font-size: 13px; color: var(--sub); }
-#ui { position: fixed; left: 0; right: 0; top: 0; height: var(--app-h, 100%); }  /* 高さは viewport.js（iPhone のホーム画面アプリの下の黒い帯をなくす） */
+#ui { position: absolute; left: 0; right: 0; top: 0; height: var(--app-h, 100%); }  /* 高さは viewport.js（iPhone のホーム画面アプリの下の黒い帯をなくす） */
 button { font-family: inherit; color: inherit; cursor: pointer; }
 
 .screen { position: absolute; inset: 0; }
@@ -41,7 +47,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .install p { margin: 0; flex: 1; font-size: 13px; line-height: 1.5; }
 
 /* 設定のシート */
-.sheet-wrap { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); background: rgba(0,0,0,0); transition: background 0.25s; z-index: 20; }
+.sheet-wrap { position: absolute; inset: 0; bottom: auto; height: var(--app-h, 100%); background: rgba(0,0,0,0); transition: background 0.25s; z-index: 20; }
 .sheet-wrap.open { background: rgba(0,0,0,0.55); }
 .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 86%; overflow: auto; padding: 8px 18px calc(var(--sb) + 20px); border-radius: 20px 20px 0 0; background: var(--panel); border-top: 1px solid var(--line); transform: translateY(100%); transition: transform 0.25s; touch-action: pan-y; }
 .sheet-wrap.open .sheet { transform: none; }
@@ -87,7 +93,7 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--lime); height: 3
 .update p { margin: 0; flex: 1; font-size: 14px; font-weight: 700; }
 #rotate { display: none; }
 @media (orientation: landscape) and (max-height: 500px) {
-  #rotate { display: flex; position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: 50; align-items: center; justify-content: center; background: var(--bg); }
+  #rotate { display: flex; position: absolute; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: 50; align-items: center; justify-content: center; background: var(--bg); }
   #rotate p { font-size: 18px; font-weight: 700; }
 }
 

@@ -403,6 +403,11 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
       ホーム画面アプリでキーボードを一度出すと、強制終了するまで高さが縮んだままになる不具合もある（scrollTo や visualViewport では直らない。画面いっぱいの要素を一瞬 display:none にすると測りなおす）→ heal()。
       iOS 26 のホーム画面アプリで navigator.standalone が true でない場合に備えて、iOS（navigator に standalone がある）で display-mode が standalone・fullscreen でも screen の高さを使う。
       「画面の情報」に display-mode・vh・lvh・svh・dvh・clientHeight・#ui の高さを足した。強制終了してから開いても帯が出るかと、この行のスクショで原因をしぼる。
+    - 続き（2026-12-17、ブランチ viewport-vh）：画面の情報は inner 793・svh／dvh 793・vh／lvh 852・#ui 852。#ui の高さは足りているのに 793 から下が描かれない
+      ＝ iOS 26 の不具合（WebKit bug 301108：black-translucent＋viewport-fit=cover のホーム画面アプリは、表示がステータスバーぶん短く、その外は描かれない）。
+      直し方：ホーム画面アプリのときだけ html を 100vh（852）にする（開いて約1秒で表示が画面いっぱいに広がる。resize で --app-h も入れなおす）。
+      body・#stage・#ui・シート・#rotate は fixed をやめ、body の中の absolute に。ブラウザのタブでは 100vh がツールバーの下に届くので使わない。
+      参考：github.com/LivingSparks10/ios-pwa-status-bar-gap（3回とも帯なし）。エミュレーターでは出ないので、実機で確かめる。
   - 確かめのシート（ui.js の ask）：5つめの引数でやめるほうの文字（「試合をやめる／続ける」など。同じ「やめる」が2つ並んでいた）。
   - 練習：戻るは 3・2・1 とプレー中は止めてから確認（ゆうてぃーの決定）。説明のカードは1行のめあて＋指の動きの絵（動く SVG。hud.js の gestureIcon、opts.howto）。
     プレー中の案内 api.coach(kind, html)（1対1：DF が近いと「弾いて抜く」、抜いたら「なぞってシュート」、守りは「タップで寄せる」）。
