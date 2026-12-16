@@ -12,13 +12,14 @@ import * as BODY from './three/body.js';
 import { showTitle } from './screens/title.js';
 import { showCameraTest } from './screens/camtest.js';
 import { initPWA } from './pwa.js';
-import { h, toast } from './ui.js';
+import { h, toast, sheets } from './ui.js';
 import { audio } from './audio.js';
 import { pickSlot } from './screens/slots.js';
 import { latestSlot } from './career/save.js';
 
 fitViewport();   // 画面の高さ（iPhone のホーム画面アプリの下の黒い帯をなくす）。Stage より先に
 const stage = new Stage(document.getElementById('stage'));
+stage.sheets = sheets;   // シートが出てくるあいだは 3D を休ませる（ui.js）
 const quality = () => (stage.level === 'low' ? 'low' : 'high');
 
 // 新しい版が届いたら、画面上に案内を出す
@@ -146,7 +147,7 @@ async function startLive({ cfg, meInfo, name, ends, tag, onBack, onAgain, onEnd 
   let done = false, alive = true;
   stage.paused = false;
   stage.show(s.scene, s.camera, (dt) => {
-    if (!alive) return;
+    if (!alive || sheets.open > 0) return;   // 「試合をやめますか？」が出ているあいだは試合を止める
     s.setSlow(ctl.frame(dt)); s.update(dt);
     const b = s.ball.position; P.ball(toScreen(s.camera, P.pad, b.x, b.y, b.z));
     if (s.M.phase === 'end' && !done) { done = true; const sum = E.summary(s.M); P.result(sum, s.M.me); onEnd?.(sum); }
