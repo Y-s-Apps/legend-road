@@ -1,4 +1,4 @@
-import{P as y,u as O,h as r,f as g,$ as c,d as x,e as L}from"./index-D0oI2EQD.js";import{I as w,e as a,b as E}from"./cutil-3ZglViR1.js";function C({state:p,onJoin:f,onBack:$}){const o=p.me,h=y.find(s=>s.id===o.pos),b=O();b.innerHTML="";const l=r(`<section class="cv" aria-label="入団オファー">
+import{P as y,u as O,h as r,f as g,$ as c,d as x,e as L}from"./index-DzSQnRfM.js";import{I as w,e as a,b as E}from"./cutil-Mp6g5G5X.js";function C({state:p,onJoin:f,onBack:$}){const o=p.me,h=y.find(s=>s.id===o.pos),b=O();b.innerHTML="";const l=r(`<section class="cv" aria-label="入団オファー">
     <header class="cv-head"><div><p class="when">入団オファー</p><p class="sub">${a(g(o))}・${h.id}・${o.age}歳・総合 ${o.ovr}</p></div>
       <button class="icon-btn" id="back" aria-label="選手作成にもどる">${w.back}</button></header>
     <div class="cv-body"><p class="muted" style="font-size:13px;line-height:1.6">3つのクラブからオファーが届きました。<wbr>入るクラブと背番号を選んでください。</p></div>

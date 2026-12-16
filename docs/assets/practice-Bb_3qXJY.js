@@ -1,1 +1,0 @@
-const a={},u=n=>!!a[n];async function c(n,s){const r=a[n];if(!r)return null;const t=await r.run(s);return t?{score:Math.round(Math.min(100,Math.max(0,t.score))),stats:t.stats||{},summary:t.summary||""}:null}export{a as GAMES,u as available,c as runPractice};
