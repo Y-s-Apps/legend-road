@@ -2,6 +2,7 @@
 import fs from 'fs';
 import { setData, roster, club, D } from '../src/career/data.js';
 import { createMatch, simulate, summary, autoLineup } from '../src/match/engine.js';
+import { EVEN } from '../src/match/setup.js';
 
 const J = (f) => JSON.parse(fs.readFileSync(new URL(`../src/data/${f}`, import.meta.url)));
 setData({ clubs: J('clubs.json'), players: J('players.json'), cup: J('cup_clubs.json') });
@@ -10,7 +11,8 @@ for (const p of D.players) p.share = Math.min(1, (p.min_cur || 0) / 1620);
 const [mode = 'one', ...args] = process.argv.slice(2);
 export function cfgFor(h, a, seed, o = {}) {
   const side = (id, home) => { const c = club(id), L = autoLineup(roster(id), c.formation); return { club: id, name: c.short, formation: c.formation, style: c.style, xi: L.xi, bench: L.bench, home }; };
-  return { teams: [side(h, true), side(a, false)], seed, halfMin: o.halfMin ?? +(process.env.HALF || 4), trace: o.trace };
+  // EVEN：1試合の中での戦力差の縮め方（ゲームと同じ既定は setup.js の EVEN。EVEN=0 で縮めない）
+  return { teams: [side(h, true), side(a, false)], seed, halfMin: o.halfMin ?? +(process.env.HALF || 4), trace: o.trace, even: process.env.EVEN != null ? +process.env.EVEN : EVEN };
 }
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 function line(S) {

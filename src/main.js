@@ -13,6 +13,7 @@ import { showTitle } from './screens/title.js';
 import { showCameraTest } from './screens/camtest.js';
 import { initPWA } from './pwa.js';
 import { h, toast } from './ui.js';
+import { audio } from './audio.js';
 import { pickSlot } from './screens/slots.js';
 import { latestSlot } from './career/save.js';
 
@@ -30,6 +31,7 @@ initPWA((apply) => {
 
 let title = null;   // タイトルの場面（選手作成でも、カメラを寄せて使う）
 function goTitle() {
+  audio.quiet();   // メニューでは観客の音を鳴らさない（試合・練習から戻ったとき、鳴りつづけないように）
   stage.paused = false;
   title = titleScene(quality());
   stage.show(title.scene, title.camera, title.update);
@@ -68,6 +70,7 @@ async function goContinue() {
   if (K.session.state.phase === 'offers') goOffers(); else goCareer();
 }
 function goCareer() {
+  audio.quiet();
   stage.paused = true;   // キャリアの画面は不透明なので、3Dの描画を休ませる（電池のため）
   import('./screens/career.js').then(({ showCareer }) => showCareer({ onTitle: goTitle, onPractice: playPractice, onPlayMatch: playCareerMatch }));
 }
@@ -75,7 +78,7 @@ function goCareer() {
 // 練習のミニゲーム（src/practice）：キャリアの画面を隠して、全画面で遊ぶ。結果 { score, stats, summary } か、やめたら null
 // s はキャリアの状態（s.me と s.me.club を使う）。テストでは window.__LR.goPractice(menu, me) で、キャリアなしで開ける
 async function playPractice(menu, s) {
-  const [P, { kitFor }, { club }, { audio }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./career/data.js'), import('./audio.js')]);
+  const [P, { kitFor }, { club }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./career/data.js')]);
   const me = s.me, c = me.club ? club(me.club) : null;
   return runPracticeWith(P, menu, {
     me: { pos: me.pos, foot: me.foot || 'R', attrs: { ...me.attrs }, ovr: me.ovr, cond: me.cond, age: me.age, look: me.look, num: me.num, name: [me.last, me.first].filter(Boolean).join(' ') },
@@ -90,12 +93,12 @@ async function runPracticeWith(P, menu, base) {
   let r = null;
   try { r = await P.runPractice(menu, { ...base, stage, root, quality: quality() }); }
   catch (e) { console.error(e); toast('練習を始められませんでした'); }
-  root.remove(); ui.classList.remove('practicing'); stage.paused = was;
+  root.remove(); ui.classList.remove('practicing'); stage.paused = was; audio.quiet();
   return r;
 }
 // テスト用：キャリアなしで練習を開く（me を省くと、総合65のCFの見本）
 async function goPractice(menu, me) {
-  const [P, { kitFor }, { audio }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./audio.js')]);
+  const [P, { kitFor }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js')]);
   const A = {}; for (const k of ['spd', 'acc', 'sta', 'phy', 'jmp', 'drb', 'ctl', 'spa', 'lpa', 'sht', 'pow', 'hed', 'crv', 'def', 'tkl', 'off', 'cmp', 'gkr', 'gkc', 'gko', 'gkp', 'gkk']) A[k] = 65;
   const m = { pos: menu === 'gk' ? 'GK' : 'CF', foot: 'R', attrs: A, ovr: 65, cond: 3, age: 20, look: null, num: menu === 'gk' ? 1 : 9, name: 'テスト 選手', ...(me || {}) };
   const r = await runPracticeWith(P, menu, { me: m, kit: { field: kitFor(['#c8102e', '#1a1a1e'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } }, seed: 12345, audio });
@@ -189,7 +192,7 @@ async function playCareerMatch(s) {
   const m = s.week.cur, label = m.comp === 'j1' ? `J1 第${m.r}節` : `${{ levain: 'ルヴァンカップ', emperor: '天皇杯' }[m.comp]} ${m.stage || ''}`;
   return new Promise((resolve) => {
     let L = null, out = false;
-    const done = (sum) => { if (out) return; out = true; L?.stop(); stage.paused = true; resolve(Lv.liveResult(s, sum, info)); };
+    const done = (sum) => { if (out) return; out = true; L?.stop(); audio.quiet(); stage.paused = true; resolve(Lv.liveResult(s, sum, info)); };
     startLive({
       cfg, name, meInfo: { name: meName, num: me.num, pos: me.pos },
       tag: `${label}・${info.home ? 'ホーム' : 'アウェイ'}${info.subAt ? `・${info.subAt}分から出場` : ''}`,

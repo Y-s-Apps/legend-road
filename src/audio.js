@@ -4,6 +4,7 @@ import { settings } from './settings.js';
 const FILES = { bed: 'bed.mp3', cheer: 'cheer_b.mp3', roar: 'roar.mp3', ooh: 'ooh.mp3', groan: 'groan.mp3', swell: 'swell.mp3' };
 let ctx = null, master = null, bedGain = null, bedSrc = null;
 const buffers = {};
+const live = new Set();   // 鳴っている歓声など（quiet で止める）
 
 function volume() { return settings.get('muted') ? 0 : settings.get('volume') / 100; }
 
@@ -41,6 +42,14 @@ export const audio = {
     if (!ctx) return;
     const buf = await load(name), src = ctx.createBufferSource(), g = ctx.createGain();
     g.gain.value = level; src.buffer = buf; src.connect(g); g.connect(master); src.start();
+    const it = { src, g }; live.add(it); src.onended = () => live.delete(it);
+  },
+  // 静かにする（試合・練習から出たとき、メニューの画面）：ざわめきを下げ、鳴っている歓声も止める
+  quiet() {
+    if (!ctx) return;
+    if (bedGain) bedGain.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+    for (const it of live) { try { it.g.gain.setTargetAtTime(0, ctx.currentTime, 0.08); it.src.stop(ctx.currentTime + 0.4); } catch (e) { /* もう止まっている */ } }
+    live.clear();
   },
   suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); },
   resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },

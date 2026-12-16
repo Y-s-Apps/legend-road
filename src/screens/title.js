@@ -30,7 +30,6 @@ export function showTitle({ onCameraTest, onPlay, onNew, onContinue, latest }) {
       </div>
     </div>
     <div class="install" hidden></div>
-    <p class="tap-hint">画面をタップすると音が鳴ります</p>
     <p class="ver"></p>
   </section>`);
   root.append(el);
@@ -40,15 +39,14 @@ export function showTitle({ onCameraTest, onPlay, onNew, onContinue, latest }) {
   drawMute();
   mute.addEventListener('click', (e) => { e.stopPropagation(); settings.set('muted', !settings.get('muted')); drawMute(); });
 
-  // 最初のタップで音を有効にして、スタンドのざわめきを流す
+  // 最初のタップで音を有効にする（iPhone は最初のタップまで音が出せない）。メニューでは観客の音は流さない
   const unlock = async () => {
-    await audio.unlock(); audio.crowdBed(0.32);
-    $('.tap-hint', el)?.classList.add('gone');
+    await audio.unlock();
     el.removeEventListener('pointerdown', unlock);
   };
   el.addEventListener('pointerdown', unlock);
 
-  $('#new', el).addEventListener('click', () => { audio.play('swell', 0.5); onNew(); });
+  $('#new', el).addEventListener('click', () => onNew());
   // 続きから：最後にセーブした選手を出す（セーブを調べるのは非同期なので、あとから書きかえる）
   const cont = $('#cont', el);
   latest?.then((x) => {
@@ -111,5 +109,13 @@ export function openSettings() {
     toast({ found: '新しい版があります。上の「更新する」を押してください', latest: 'いまの版が最新です', offline: 'つながっていないので確かめられません', unsupported: '開発中の画面では確かめられません' }[r]);
   });
   row('アプリの版', verRow);
+  // 画面の大きさの情報（下が切れる・黒い帯が出るときに、スクリーンショットで送ってもらうため）
+  const cs = getComputedStyle(document.documentElement), pr = (v) => Math.round(parseFloat(v) || 0);
+  const probe = h('<div style="position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none"></div>'); document.body.append(probe);
+  const pb = probe.getBoundingClientRect(); probe.remove();
+  const vv = window.visualViewport;
+  const info = [navigator.standalone ? 'ホーム画面アプリ' : 'ブラウザ', `画面 ${screen.width}×${screen.height}`, `表示 ${innerWidth}×${innerHeight}`, vv ? `vv ${Math.round(vv.width)}×${Math.round(vv.height)}+${Math.round(vv.offsetTop)}` : '',
+    `app-h ${pr(cs.getPropertyValue('--app-h'))}`, `安全域 上${Math.round(pb.top)} 下${Math.round(innerHeight - pb.bottom)}`, `dpr ${devicePixelRatio}`].filter(Boolean);
+  row('画面の情報', h(`<p class="set-note" style="font-family:var(--num)">${info.map((x) => `<span style="white-space:nowrap">${x}</span>`).join('・<wbr>')}</p>`), '下が切れるときは、<wbr>この行が見える状態で<wbr>スクリーンショットを送ってください。');
   sheet('設定', body);
 }

@@ -52,8 +52,8 @@ try:
             primary(); pg.wait_for_selector('.offer', timeout=30000); snap('offers'); snap('offers_bottom', '.cv-body')
             pg.click('.offer:nth-of-type(1) .btn.primary'); pg.wait_for_selector('.me-card'); snap('home'); snap('home_bottom', '.cv-body')
             primary(); pg.wait_for_selector('.menu'); snap('practice')
-            click('.menu button'); snap('practice_res')
-            primary(); primary(); snap('announce')
+            click('.menu button:has-text("フィジカル")'); snap('practice_res')   # ミニゲームのないメニュー（ミニゲームは tests/practice_ui.py）
+            click('.cv-foot [data-k="home"]'); primary(); snap('announce')   # 練習の結果：「ホームへ」（右の「能力を上げる」は選手タブへ）
             click('.cv-foot [data-k="auto"]') if pg.query_selector('.cv-foot [data-k="auto"]') else primary()   # 先発・ベンチのときは「結果だけ見る」（3Dの試合は tests/career_play.py）
             pg.wait_for_selector('.feed'); pg.wait_for_timeout(2500); snap('match')
             click('.cv-foot .btn'); pg.wait_for_timeout(300); snap('match_end')

@@ -12,6 +12,26 @@ function h(html) {
   return t.content.firstElementChild;
 }
 
+// 指の動きの絵（動く SVG）。説明のカードとプレー中の案内で使う。kind：tap・double・swipe・curve・fast・flick・stick
+const FINGER = '<circle r="5" fill="#c8ff2e" stroke="#0e1524" stroke-width="1.5"/>';
+const PATHS = {
+  swipe: ['M10 38 Q22 30 38 10', 1.4], curve: ['M12 40 C2 20 28 12 38 8', 1.5], fast: ['M10 38 Q22 30 38 10', 0.45], flick: ['M18 32 L32 18', 0.32],
+};
+export function gestureIcon(kind) {
+  const svg = (inner) => `<svg class="pr-gi" width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">${inner}</svg>`;
+  if (kind === 'tap' || kind === 'double') {
+    const ring = (b) => `<circle cx="24" cy="24" r="6" fill="none" stroke="#c8ff2e" stroke-width="2"><animate attributeName="r" values="6;18" dur="1.2s" begin="${b}s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.2s" begin="${b}s" repeatCount="indefinite"/></circle>`;
+    return svg(`${ring(0)}${kind === 'double' ? ring(0.22) : ''}<g transform="translate(24 24)">${FINGER}</g>`);
+  }
+  if (kind === 'stick') {
+    return svg(`<circle cx="24" cy="24" r="16" fill="rgba(7,11,20,0.4)" stroke="rgba(242,245,250,0.5)" stroke-width="2"/><g>${FINGER.replace('r="5"', 'r="7"')}<animateMotion dur="2.4s" repeatCount="indefinite" path="M24 24 L24 13 L35 24 L24 35 L13 24 L24 24"/></g>`);
+  }
+  const [d, dur] = PATHS[kind] || PATHS.swipe, hold = kind === 'flick' ? 1.1 : kind === 'fast' ? 0.9 : 0.5, tot = dur + hold;
+  const kt = `0;${(dur / tot).toFixed(3)};1`;
+  return svg(`<path d="${d}" fill="none" stroke="rgba(200,255,46,0.45)" stroke-width="3" stroke-linecap="round"${kind === 'fast' ? ' stroke-dasharray="3 4"' : ''}/>
+    <g>${FINGER}<animateMotion dur="${tot.toFixed(2)}s" repeatCount="indefinite" path="${d}" keyPoints="0;1;1" keyTimes="${kt}" calcMode="linear"/><animate attributeName="opacity" values="1;1;0" keyTimes="${kt}" dur="${tot.toFixed(2)}s" repeatCount="indefinite"/></g>`);
+}
+
 export function playAudio(audio, name, vol = 0.75) {
   try { const r = audio?.play?.(name, vol); if (r?.catch) r.catch(() => {}); } catch (e) { /* 無音環境 */ }
 }
@@ -24,7 +44,9 @@ export function setCrowd(audio, vol) {
 //   opts = { id, title, descHtml, hintHtml, stick, ctx, onStart, onGesture, onUpdate, onFinish, onDispose }
 //   戻り値：Promise<{ score, stats, summary } | null>
 export function runPracticeShell(opts) {
-  const { id, title, descHtml, hintHtml, stick = false, ctx } = opts;
+  const { id, title, descHtml, hintHtml, stick = false, ctx, howto = [] } = opts;
+  // 説明のカード：1行のめあて＋指の動きの絵つきの操作（ゆうてぃー「説明カードがよくわからない」）
+  const rows = howto.map(([k, t]) => `<li>${gestureIcon(k)}<p>${t}</p></li>`).join('');
   const { root, stage, audio } = ctx;
   root.innerHTML = '';
 
@@ -42,12 +64,14 @@ export function runPracticeShell(opts) {
     </header>
     <p class="pr-banner" data-banner role="status" aria-live="polite"></p>
     <div class="pr-count" data-count hidden><span>3</span></div>
+    <div class="pr-coach" data-coach aria-live="polite"></div>
     <div class="pr-foot" data-foot hidden><p class="pr-hint"><span>${hintHtml}</span></p></div>
     <div class="pr-modal" data-intro>
       <div class="pr-card">
         <p class="pr-kicker">練習メニュー</p>
         <h2 class="pr-title">${title}</h2>
         <p class="pr-desc">${descHtml}</p>
+        ${rows ? `<ul class="pr-howto">${rows}</ul>` : ''}
         <button class="pr-btn primary" type="button" data-go>はじめる</button>
       </div>
     </div>
@@ -64,6 +88,8 @@ export function runPracticeShell(opts) {
   const countEl = wrap.querySelector('[data-count]');
   const countSpan = countEl.querySelector('span');
   const footEl = wrap.querySelector('[data-foot]');
+  const coachEl = wrap.querySelector('[data-coach]');
+  let coachKey = '';
   const introEl = wrap.querySelector('[data-intro]');
   const resultEl = wrap.querySelector('[data-result]');
   const backBtn = wrap.querySelector('.pr-back');
@@ -117,6 +143,15 @@ export function runPracticeShell(opts) {
       clockEl.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     },
     setHint(html) { footEl.querySelector('.pr-hint span').innerHTML = html; },
+    // プレー中の案内：いまするとよい指の動きを、絵つきで画面の下に（null で消す）
+    coach(kind, html) {
+      const key = kind ? `${kind}|${html}` : '';
+      if (key === coachKey) return;
+      coachKey = key;
+      if (!kind) { coachEl.classList.remove('on'); return; }
+      coachEl.innerHTML = `${gestureIcon(kind)}<p>${html}</p>`;
+      coachEl.classList.add('on');
+    },
     banner(text, tone = '', dur = 1.4) {
       bannerEl.textContent = text;
       bannerEl.className = `pr-banner on${tone ? ' ' + tone : ''}`;
@@ -130,6 +165,7 @@ export function runPracticeShell(opts) {
       setSlow(false);
       drawStick(null);
       footEl.hidden = true;
+      api.coach(null);
       bannerEl.className = 'pr-banner';
       const score = Math.round(Math.min(100, Math.max(0, res.score)));
       resultData = { score, stats: res.stats || {}, summary: res.summary || '' };

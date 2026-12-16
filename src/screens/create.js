@@ -13,7 +13,7 @@ const ICON_BACK = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 2
 export function showCreate({ scene, onDone, onBack, draft }) {
   const p = draft || { last: '', first: '', back: '', pos: 'OMF', foot: 'R', height: 176, origin: 'hs',
     look: { hairStyle: 'short', hair: HAIR_COLORS[0].hex, faceShape: 'a', skin: SKINS[2].hex, boots: BOOTS[0][0] }, bonus: {} };
-  let step = 0, faceView = false;
+  let step = 0, faceView = false, feet = false;   // feet：スパイクを選んでいるときは足もとのアップ
   const root = ui(); root.innerHTML = '';
   const el = h(`<section class="mk" aria-label="選手作成">
     <div class="mk-top"><div class="row"><button class="icon-btn" id="back" aria-label="もどる">${ICON_BACK}</button><h2 id="ttl"></h2><button class="btn small" id="cam" style="min-height:40px">顔</button></div><div class="mk-steps" aria-hidden="true"></div></div>
@@ -23,11 +23,11 @@ export function showCreate({ scene, onDone, onBack, draft }) {
   const body = $('.mk-body', el), foot = $('.mk-foot', el);
   const sync3d = () => {
     const top = $('.mk-top', el).getBoundingClientRect(), H = el.getBoundingClientRect().height || innerHeight;
-    scene.view(faceView ? 'face' : 'body', { top: top.top / H, bottom: top.bottom / H });
+    scene.view(feet ? 'feet' : faceView ? 'face' : 'body', { top: top.top / H, bottom: top.bottom / H });
     scene.setMe({ ...p.look, height: p.height / 100, name: p.back || null, num: null });
-    $('#cam', el).textContent = faceView ? '全身' : '顔';
+    $('#cam', el).textContent = faceView && !feet ? '全身' : '顔';
   };
-  $('#cam', el).addEventListener('click', () => { faceView = !faceView; sync3d(); });
+  $('#cam', el).addEventListener('click', () => { faceView = feet ? true : !faceView; feet = false; sync3d(); });
   $('#back', el).addEventListener('click', () => (step ? go(step - 1) : onBack()));
 
   const chips = (cls, items, cur, pick) => {
@@ -57,10 +57,14 @@ export function showCreate({ scene, onDone, onBack, draft }) {
     () => {
       const last = h(`<input class="inp" maxlength="6" placeholder="例：山田" autocomplete="off" value="${esc(p.last)}" aria-label="姓">`);
       const first = h(`<input class="inp" maxlength="6" placeholder="例：太郎" autocomplete="off" value="${esc(p.first)}" aria-label="名">`);
-      const back = h(`<input class="inp" maxlength="12" placeholder="例：YAMADA" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(p.back)}" aria-label="背中の表記">`);
+      const back = h(`<input class="inp" maxlength="12" placeholder="例：YAMADA" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" lang="en" value="${esc(p.back)}" aria-label="背中の表記">`);
       last.addEventListener('input', () => { p.last = last.value.trim(); });
       first.addEventListener('input', () => { p.first = first.value.trim(); });
-      back.addEventListener('input', () => { const v = back.value.toUpperCase().replace(/[^A-Z .\-]/g, ''); if (v !== back.value) back.value = v; p.back = v.trim(); sync3d(); });
+      // 日本語の入力（変換中）に value を書きかえると、iPhone では確定のたびに文字が増える → 変換中はさわらず、確定してから英字だけにする
+      const fixBack = () => { const v = back.value.replace(/[Ａ-Ｚａ-ｚ．－　]/g, (c) => (c === '　' ? ' ' : String.fromCharCode(c.charCodeAt(0) - 0xfee0))).toUpperCase().replace(/[^A-Z .\-]/g, '').slice(0, 12); if (v !== back.value) back.value = v; p.back = v.trim(); sync3d(); };
+      back.addEventListener('input', (e) => { if (e.isComposing) return; fixBack(); });
+      back.addEventListener('compositionend', () => setTimeout(fixBack, 0));
+      back.addEventListener('blur', fixBack);
       const two = h('<div class="two"></div>'); two.append(field('姓', last), field('名', first));
       body.append(two, field('背中の表記', back, 'ユニフォームの背中に入る名前です。英字で12文字まで。'));
     },
@@ -77,7 +81,7 @@ export function showCreate({ scene, onDone, onBack, draft }) {
     // 3. 見た目
     () => {
       faceView = true; sync3d();
-      const L = p.look, set = (k) => (v) => { L[k] = v; sync3d(); };
+      const L = p.look, set = (k) => (v) => { L[k] = v; feet = k === 'boots'; if (!feet) faceView = true; sync3d(); };
       body.append(field('髪型', chips('c3', HAIR_STYLES.map((x) => ({ id: x.id, label: x.name })), L.hairStyle, set('hairStyle'))));
       body.append(field('髪の色', swatches(HAIR_COLORS.map((x) => [x.hex, x.name]), L.hair, set('hair'), '髪の色')));
       body.append(field('顔', chips('c3', FACES.map((x) => ({ id: x.id, label: x.name })), L.faceShape, set('faceShape'))));
@@ -135,6 +139,7 @@ export function showCreate({ scene, onDone, onBack, draft }) {
     $('#ttl', el).textContent = STEPS[step];
     $('.mk-steps', el).innerHTML = STEPS.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('');
     if (step !== 2) faceView = false;
+    feet = false;
     views[step](); sync3d();
     foot.classList.toggle('one', step === 0);
     if (step) { const b = h('<button class="btn">もどる</button>'); b.addEventListener('click', () => go(step - 1)); foot.append(b); }

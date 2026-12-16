@@ -116,7 +116,8 @@ export function gkGame(ctx) {
   return runPracticeShell({
     id: 'gk',
     title: 'セービング',
-    descHtml: 'シュート6本＋クロス2本を止めよう。<wbr>シュートは跳ぶ方向へ<b>スワイプ</b>、<wbr>クロスは<b>落下点をタップ</b>で飛び出す。',
+    descHtml: 'シュート6本と<wbr>クロス2本を止めよう。',
+    howto: [['swipe', '跳ぶ方向へ<b>スワイプ</b>。<wbr>長いほど遠く、<wbr>上へ描くほど高く'], ['tap', 'クロスは<b>落ちる所をタップ</b>して<wbr>飛び出す']],
     hintHtml: hintFor('shot'),
     stick: false,
     ctx,

@@ -29,6 +29,7 @@ export function createMatch(cfg) {
     M.teams.push(T);
   });
   for (const T of M.teams) for (const p of T.on) { const s = kickoffSpot(M, T, p, 0); p.x = s.x; p.z = s.z; }
+  evenOut(M, cfg.even ?? 0, cfg.me);
   if (cfg.me != null) {
     M.me = M.teams[0].on.find((p) => p.id === cfg.me) || M.teams[0].bench.find((p) => p.id === cfg.me) || null;
     // 操作の状態：stick（向きと強さ）・moveTo（かんたん操作の行き先）・last（最後に操作した時刻）・press・chase・call・queue（ダイレクトの予約）・assist（自動の位置どり）
@@ -37,6 +38,22 @@ export function createMatch(cfg) {
   setRestart(M, 'kickoff', cfg.kickoff ?? (M.r() < 0.5 ? 0 : 1), 0, 0);
   M.firstKick = M.restart.team;
   return M;
+}
+// 1試合の中では、クラブの戦力の差を小さく見せる（ゆうてぃー「Jリーグは、対戦すると戦力差をそれほど感じない」）：
+// 両チームの先発の総合の平均の差を、even の割合だけ縮める（チームの中の差＝エースと控えの差は、そのまま）。自分の選手は動かさない
+function evenOut(M, even, meId) {
+  if (!(even > 0)) return;
+  const avg = (T) => { const o = T.on.filter((p) => p.id !== meId); return o.reduce((s, p) => s + (p.ovr || 60), 0) / Math.max(1, o.length); };
+  const m = M.teams.map(avg), mid = (m[0] + m[1]) / 2;
+  M.teams.forEach((T, i) => {
+    const d = -(m[i] - mid) * even;
+    for (const p of [...T.on, ...T.bench]) {
+      if (p.id === meId) continue;
+      for (const k of Object.keys(p.a)) if (typeof p.a[k] === 'number') p.a[k] = Math.max(25, Math.min(99, p.a[k] + d));
+      p.ovr = (p.ovr || 60) + d;
+    }
+  });
+  M.even = { even, before: m.map((x) => +x.toFixed(1)) };
 }
 function mkPlayer(M, T, d, role) {
   return {
@@ -388,7 +405,7 @@ function doKick(M, p) {
   }
   // 人が線をふくらませた：曲がるぶんだけ逆へ向けて蹴り、狙った点の近くへ曲がりながら届く
   if (k.human && k.spin && k.kind !== 'cross' && k.kind !== 'throw') {
-    spin = Math.max(-0.6, Math.min(0.6, k.spin));
+    spin = Math.max(-2.5, Math.min(2.5, k.spin));
     const hs = Math.hypot(vx, vz), t = k.kind === 'loft' ? loftV0(d, d > 35 ? 0.62 : 0.5, 0.6).t : d / Math.max(4, hs * 0.75);
     const lat = 0.5 * spin * BALLP.curve * hs * 0.8 * t * t, a = -Math.max(-0.35, Math.min(0.35, lat / d)), ca = Math.cos(a), sa = Math.sin(a);
     [vx, vz] = [vx * ca - vz * sa, vx * sa + vz * ca];
@@ -433,7 +450,7 @@ function shoot(M, p, k, pr) {
   const tx = H ? T.k * H.tx : k.pen ? k.tx : s2 * (GOAL_HW - 0.35 - r() * 0.55), ty = H ? H.ty : k.pen ? k.ty : header ? 0.3 + r() * 0.6 : fk ? 1.5 + r() * 0.6 : r() < 0.55 ? 0.25 + r() * 0.45 : 1.15 + r() * 0.95;
   const dist = Math.hypot(me.x - tx, me.z + HZ), finesse = !H && !header && dist < 24 && sk(p, 'crv') > 0.7 && r() < 0.35;
   let v = H ? (21 + 0.17 * (ab(p, 'pow') - 50)) * (0.8 + 0.25 * (H.power ?? 0.8)) : header ? 10 + 0.08 * (ab(p, 'hed') - 50) : fk ? 23 + 0.06 * (ab(p, 'pow') - 50) : 21 + 0.17 * (ab(p, 'pow') - 50) - (finesse ? 4 : 0);
-  const spin = H ? Math.max(-0.7, Math.min(0.7, (H.spin || 0) * (0.6 + 0.6 * sk(p, 'crv')))) * T.k : fk ? (me.x > 0 ? 1 : -1) * 0.5 * sk(p, 'crv') : finesse ? s2 * -0.55 * T.k : 0;
+  const spin = H ? Math.max(-4.5, Math.min(4.5, (H.spin || 0) * (0.6 + 0.6 * sk(p, 'crv')))) * T.k : fk ? (me.x > 0 ? 1 : -1) * 0.5 * sk(p, 'crv') : finesse ? s2 * -0.55 * T.k : 0;
   let sol;
   if (H && H.chip) {           // ループ：高く上げて、GK の頭をこえて落とす
     const dx = T.k * tx - b.x, dz = T.k * -HZ - b.z, d = Math.hypot(dx, dz), el = 0.82, L = loftV0(d, el, Math.max(0.5, Math.min(2.1, ty)));

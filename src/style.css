@@ -36,8 +36,6 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .title-menu .btn.primary { min-height: 64px; font-size: 18px; }
 .title-menu .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .title-menu .row.r3 { grid-template-columns: 1fr 1fr 1fr; }
-.tap-hint { position: absolute; left: 0; right: 0; bottom: calc(var(--sb) + 36px); margin: 0; text-align: center; font-size: 12px; color: var(--sub); transition: opacity 0.6s; }
-.tap-hint.gone { opacity: 0; }
 .ver { position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + 10px); margin: 0; text-align: center; font-size: 10px; color: #6f7b92; }
 .install { position: absolute; left: 16px; right: 16px; top: calc(var(--st) + 228px); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border: 1px solid rgba(200,255,46,0.5); border-radius: 14px; background: rgba(7,11,20,0.86); }
 .install p { margin: 0; flex: 1; font-size: 13px; line-height: 1.5; }
@@ -139,8 +137,10 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--lime); height: 3
 .play .howto .tg { margin-bottom: 4px; font-size: 12px; color: var(--sub); }
 .play .howto .tag { margin-right: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(200,255,46,0.16); color: var(--lime); font-size: 11px; font-weight: 700; }
 .play .howto.off { opacity: 0; }
-.play .ballmark { position: absolute; width: 0; height: 0; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 14px solid #fff; filter: drop-shadow(0 1px 3px #000); opacity: 0; }
-.play .ballmark.on { opacity: .9; }
+/* ボールが画面の外の印。iPhone では filter をかけた要素を left/top で毎コマ動かすと、前の位置の絵が残って増えて見える → transform だけで動かす・filter を使わない */
+.play .ballmark { position: absolute; left: 0; top: 0; width: 20px; height: 20px; margin: -10px 0 0 -10px; opacity: 0; will-change: transform; contain: strict; }
+.play .ballmark svg { display: block; }
+.play .ballmark.on { opacity: .92; }
 .play::before { content: ''; position: absolute; inset: 0; height: var(--app-h, 100%); background: radial-gradient(ellipse at 50% 55%, transparent 45%, rgba(0,0,0,0.55) 100%); opacity: 0; transition: opacity .18s; pointer-events: none; z-index: 1; }
 .play.slow::before { opacity: 1; }
 .play .end .row { display: flex; gap: 10px; }

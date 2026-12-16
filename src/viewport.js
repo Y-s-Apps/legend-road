@@ -14,10 +14,15 @@ export function appSize() {
 }
 
 // CSS の --app-h に高さを入れる（body・#stage・#ui・シートが使う）
+// iOS 26 では、キーボードを閉じたあと表示の位置（visualViewport.offsetTop）が戻らず、画面がずれて下が切れたままになることがある（WebKit の既知の不具合）。
+// 文字の入力から離れたら、いちばん上へ戻して大きさを入れなおす（ゆうてぃー「すべての画面で下が切れる」。背中の表記を入れたあとから）
 export function fitViewport() {
   const apply = () => document.documentElement.style.setProperty('--app-h', appSize().h + 'px');
+  const reset = () => { if (scrollX || scrollY) scrollTo(0, 0); apply(); };
   apply();
   addEventListener('resize', apply);
   addEventListener('orientationchange', () => setTimeout(apply, 250));
+  addEventListener('focusout', (e) => { if (e.target?.matches?.('input, textarea')) { setTimeout(reset, 60); setTimeout(reset, 400); } });
+  window.visualViewport?.addEventListener('resize', () => { if (!document.activeElement?.matches?.('input, textarea')) setTimeout(reset, 60); });
   return apply;
 }

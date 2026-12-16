@@ -107,7 +107,8 @@ export function duelGame(ctx) {
   return runPracticeShell({
     id: 'duel',
     title: '1対1',
-    descHtml: '攻め3回・守り2回の勝負。<wbr>攻めは<b>スティック</b>と<b>弾く</b>で抜いてシュート、<wbr>守りは<b>タップ</b>で寄せ・<b>弾く</b>でスライディング。',
+    descHtml: '攻め3回・守り2回。<wbr>DFを抜いてシュート、<wbr>守りでは奪い返そう。',
+    howto: [['stick', '左下の<b>スティック</b>で運ぶ'], ['flick', '<b>弾く</b>とフェイント。<wbr>下＝切り返し・横＝またぎ・<wbr>上＝持ち出し'], ['swipe', '抜いたらゴールへ<b>なぞって</b>シュート'], ['tap', '守り：相手を<b>タップ</b>で寄せて<wbr>タックル']],
     hintHtml: hintFor('atk'),
     stick: true,
     ctx,
@@ -189,6 +190,14 @@ export function duelGame(ctx) {
             }
           }
         }
+        // いまする指の動きを、絵つきで出す（ゆうてぃー「1対1 は操作がわからなかった」）
+        const dm = Math.hypot(st.opp.x - st.me.x, st.opp.z - st.me.z);
+        if (st.phase !== 'play') api.coach(null);
+        else if (st.mode === 'atk') {
+          if (st.beat) api.coach('swipe', 'ゴールへ<b>なぞって</b>シュート！');
+          else if (dm < 5) api.coach('flick', '<b>弾いて</b>抜く！<wbr> 下＝切り返し／横＝またぎ');
+          else api.coach('stick', '<b>スティック</b>でDFへ向かおう');
+        } else api.coach(dm < 6 ? 'tap' : 'stick', dm < 6 ? '相手を<b>タップ</b>で寄せる／<wbr>相手へ<b>弾く</b>とスライディング' : '<b>スティック</b>で間合いをとる');
         api.setClock(st.timeLeft);
         if (st.phase === 'done') {
           api.finish(logic.result());
