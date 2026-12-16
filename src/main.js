@@ -194,7 +194,7 @@ async function playCareerMatch(s) {
       cfg, name, meInfo: { name: meName, num: me.num, pos: me.pos },
       tag: `${label}・${info.home ? 'ホーム' : 'アウェイ'}${info.subAt ? `・${info.subAt}分から出場` : ''}`,
       ends: [{ label: '試合結果へ', primary: true, on: () => done(L.finish()) }],
-      onBack: async () => { if (await ask('試合をやめますか？', '残りの時間は自動で進めて、結果を決めます。', 'やめる')) done(L.finish()); },
+      onBack: async () => { if (await ask('試合をやめますか？', '残りの時間は自動で進めて、<wbr>結果を決めます。', '試合をやめる', false, '続ける')) done(L.finish()); },
     }).then((x) => { L = x; });
   });
 }

@@ -2,6 +2,7 @@
 import '../practice.css';
 import { createGestures } from '../../play/gesture.js';
 import { gradeOf } from './rng.js';
+import { ask } from '../../ui.js';
 
 const BACK_SVG = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>';
 
@@ -76,6 +77,7 @@ export function runPracticeShell(opts) {
   let resolved = false;
   let resolvePromise = null;
   let resultData = null;
+  let held = false;   // やめるかを聞いている間は止める
 
   // スティックの視覚表示（操作中だけ表示）
   const stickCtx = stickCv.getContext('2d');
@@ -153,7 +155,7 @@ export function runPracticeShell(opts) {
     gestures.on(ev, (e) => {
       if (ev === 'stick') drawStick(e);
       if (ev === 'stickEnd') drawStick(null);
-      if (phase !== 'play') return;
+      if (phase !== 'play' || held) return;
       if (ev === 'swipeStart') setSlow(true);
       if (ev === 'swipe' || ev === 'swipeCancel') setSlow(false);
       opts.onGesture?.(ev, e, api);
@@ -173,8 +175,16 @@ export function runPracticeShell(opts) {
   }
 
   introEl.querySelector('[data-go]').addEventListener('click', startCountdown);
-  // 結果が出たあとの戻るは「おわる」と同じ（点数を捨てない）
-  backBtn.addEventListener('click', () => close(phase === 'result' ? resultData : null));
+  // 戻る：説明のときはすぐ戻る。3・2・1 とプレー中は、止めてから聞く（ゆうてぃー「確認を挟むようにしよう」）。結果が出たあとは「おわる」と同じ（点数を捨てない）
+  backBtn.addEventListener('click', async () => {
+    if (phase === 'result') { close(resultData); return; }
+    if (phase !== 'count' && phase !== 'play') { close(null); return; }
+    if (held) return;
+    held = true; setSlow(false);
+    const quit = await ask('練習をやめますか？', 'メニューを選ぶ画面に戻ります。<wbr>この練習の点数はつきません。', '練習をやめる', false, '続ける');
+    held = false;
+    if (quit) close(null);
+  });
 
   function close(val) {
     if (resolved) return;
@@ -191,7 +201,7 @@ export function runPracticeShell(opts) {
 
   // 毎フレーム更新
   const update = (dt, t) => {
-    if (resolved) return;
+    if (resolved || held) return;
     if (bannerTimer > 0) {
       bannerTimer -= dt;
       if (bannerTimer <= 0) bannerEl.className = 'pr-banner';

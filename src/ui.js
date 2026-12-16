@@ -38,10 +38,11 @@ export function segmented(name, options, value, onPick) {
 }
 
 // 確かめるシート（ブラウザの confirm は使わない）。戻り値：はい＝true
-export function ask(title, text, ok = 'はい', danger = false) {
+// no はやめるほうのボタンの文字（ok が「やめる」のときは「続ける」などにして、同じ文字のボタンが2つ並ばないように）
+export function ask(title, text, ok = 'はい', danger = false, no = 'やめる') {
   return new Promise((resolve) => {
     let v = false;
-    const body = h(`<div><p style="margin:0;font-size:14px;line-height:1.7;word-break:keep-all;overflow-wrap:anywhere">${text}</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn" data-close>やめる</button><button class="btn primary"${danger ? ' style="background:#ff8a7a"' : ''}>${ok}</button></div></div>`);
+    const body = h(`<div><p style="margin:0;font-size:14px;line-height:1.7;word-break:keep-all;overflow-wrap:anywhere">${text}</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn" data-close>${no}</button><button class="btn primary"${danger ? ' style="background:#ff8a7a"' : ''}>${ok}</button></div></div>`);
     body.querySelector('.primary').addEventListener('click', () => { v = true; close(); });
     const close = sheet(title, body, () => resolve(v));
   });

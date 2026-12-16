@@ -56,7 +56,7 @@ export function showCareer({ onTitle, onPractice, onPlayMatch }) {
     body.append(h(`<p class="muted" style="font-size:13px;line-height:1.6">セーブは自動です（いまの枠：${session.slot}）。<wbr>ファイルに書き出しておくと、端末を変えても続きから遊べます。</p>`));
     const s0 = st();
     if (['week', 'trained', 'announced', 'played', 'done'].includes(s0.phase) && !s0.me.wantMove) add('移籍希望を出す', async () => { close(); if (await ask('移籍希望', '次の移籍の窓（夏・冬）でオファーが増えます。<wbr>いまのクラブでの監督の信頼度は 10 下がります。', '出す')) { session.act(C.requestMove); home(); } });
-    if (['seasonEnd', 'offseason'].includes(s0.phase)) add('現役を引退する', async () => { close(); if (await ask('引退の確認', '現役を引退して、殿堂に入ります。<wbr>このセーブでは、もう試合に出られません。', '引退する', true)) { session.act(C.retire); await S.addHall(st().hall); session.save(); home(); } });
+    if (['seasonEnd', 'offseason'].includes(s0.phase)) add('現役を引退する', async () => { close(); if (await ask('引退の確認', '現役を引退して、殿堂に入ります。<wbr>このセーブでは、もう試合に出られません。', '引退する', true, '現役を続ける')) { session.act(C.retire); await S.addHall(st().hall); session.save(); home(); } });
     add('セーブをファイルに書き出す', () => { const n = S.exportFile(st()); toast(`${n} を保存しました`); });
     add('設定', () => { close(); openSettings(); });
     add('遊び方', () => { close(); import('./howto.js').then((m) => m.openHowto()); });
