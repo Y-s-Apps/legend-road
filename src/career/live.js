@@ -52,7 +52,7 @@ export function liveSetup(s, o = {}) {
     if (!chance(r, p)) return { cfg: null, info: { noEntry: true, myId, oppId, home } };
     subAt = me.pos === 'GK' ? randInt(r, 30, 80) : randInt(r, 56, 82);
   }
-  const cfg = { teams: [side(myId, true), side(oppId, false)], even: o.even ?? EVEN, halfMin: o.halfMin ?? 4, seed: o.seed ?? (r.state ? r.state() : Date.now() >>> 0), me: 'me', meSubAt: subAt, meLook: me.look || null };
+  const cfg = { teams: [side(myId, true), side(oppId, false)], even: o.even ?? EVEN, halfMin: o.halfMin ?? 4, seed: o.seed ?? (r.state ? r.state() : Date.now() >>> 0), me: 'me', meSubAt: subAt, meLook: me.look || null, meTrust: me.trust ?? 50 };   // meTrust：セットプレーのキッカーに選ばれやすさ（能力＋信頼度）
   return { cfg, info: { myId, oppId, home, subAt, role: m.role, label: m.comp } };
 }
 

@@ -14,10 +14,14 @@
 //   g.on('swipeCancel', () => …)     なぞっている途中で指が消えた（電話など）
 //   g.on('down', (e) => …)           ジェスチャーの指が触れた（スティック以外）。e = { x, y, t }
 //   g.on('longpress', (e) => …)      動かさずに 0.4 秒。e = { x, y }。離すと 'longpressEnd'
-//   g.on('stick', (s) => …)          スティックが動いた。s = { x, y, mag, dash, cx, cy, px, py }（x は右が＋、y は上が＋。mag は 0〜1）
+//   g.on('stick', (s) => …)          スティックが動いた。s = { x, y, mag, dash, cx, cy, px, py }（x は右が＋、y は上が＋。mag は 0〜1。cx・cy は中心＝決まった場所）
 //   g.on('stickEnd', () => …)
 //   g.stick      いまのスティック { active, x, y, mag, dash, cx, cy, px, py }
 //   g.setStick(true|false)   スティックの範囲を使うか（かんたん操作・GK・練習のメニューによって切り替える）
+// スティックの出方は2つ：
+//   固定（opt.fixed か opt.center。試合。2026-12-17、ゆうてぃー「固定の方が良かった」）：左下の決まった場所。中心は opt.center()（画面の部品の位置。なければ el の左から 72px・下の安全域から 96px）。
+//     中心から fixZone の円の中に触れるとスティック。ほかはぜんぶジェスチャー（右の指）
+//   置いた所に出る（練習のミニゲーム。Gemini の作業中なので、練習もそろえるのはその PR のあと）：画面の左 40%・下 45% のどこでも
 //   g.destroy()
 export const G = {
   tapT: 0.2, tapD: 12,          // タップ：0.2秒未満・12px未満（少し長くても、動かさずに 0.4 秒までならタップにする）
@@ -26,8 +30,17 @@ export const G = {
   longT: 0.4,                   // 長押し
   loft: 2.3,                    // 浮き球：なぞる速さが毎秒 2.3 以上（短辺を 1 とする。LEGEND GOALS と同じ）
   stickR: 56, dash: 0.7,        // スティック：半径 56px、70% 以上でダッシュ
-  zoneX: 0.4, zoneY: 0.45,      // スティックの範囲：画面の左 40%・下 45%
+  fixX: 72, fixY: 96,           // スティックの中心：左から 72px、下（安全域の上）から 96px（style.css の .play .stick と同じ）
+  fixZone: 100,                 // 中心からこの半径の中に触れるとスティック
+  zoneX: 0.4, zoneY: 0.45,      // 置いた所に出るときの範囲：画面の左 40%・下 45%
 };
+// 下の安全域（iPhone のホームバー）の高さ：env() を CSS で測る
+let sbPx = null;
+function safeBottom() {
+  if (sbPx != null) return sbPx;
+  try { const d = document.createElement('div'); d.style.cssText = 'position:absolute;visibility:hidden;height:env(safe-area-inset-bottom,0px)'; document.body.append(d); sbPx = d.getBoundingClientRect().height || 0; d.remove(); } catch (e) { sbPx = 0; }
+  return sbPx;
+}
 
 export function createGestures(el, opt = {}) {
   const fns = {}, ptrs = new Map();
@@ -36,7 +49,17 @@ export function createGestures(el, opt = {}) {
   const stick = { active: false, x: 0, y: 0, mag: 0, dash: false, cx: 0, cy: 0, px: 0, py: 0 };
   const emit = (t, e) => { for (const f of fns[t] || []) f(e); };
   const short = () => { const r = el.getBoundingClientRect(); return Math.max(1, Math.min(r.width, r.height)); };
-  const inZone = (x, y) => { const r = el.getBoundingClientRect(); return x - r.left < r.width * G.zoneX && y - r.top > r.height * (1 - G.zoneY); };
+  const center = () => { const c = opt.center?.(); if (c) return c; const r = el.getBoundingClientRect(); return { x: r.left + G.fixX, y: r.top + r.height - safeBottom() - G.fixY }; };
+  const fixed = !!(opt.fixed || opt.center);
+  const inZone = (x, y) => {
+    if (fixed) { const c = center(); return Math.hypot(x - c.x, y - c.y) <= G.fixZone; }
+    const r = el.getBoundingClientRect(); return x - r.left < r.width * G.zoneX && y - r.top > r.height * (1 - G.zoneY);
+  };
+  const aim = (x, y) => {                          // 中心からの向きと強さ
+    let dx = x - stick.cx, dy = y - stick.cy; const d = Math.hypot(dx, dy);
+    if (d > G.stickR) { dx *= G.stickR / d; dy *= G.stickR / d; }
+    stick.x = dx / G.stickR; stick.y = -dy / G.stickR; stick.mag = Math.min(1, d / G.stickR); stick.dash = stick.mag >= G.dash; stick.px = x; stick.py = y;
+  };
 
   function down(ev) {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
@@ -45,7 +68,9 @@ export function createGestures(el, opt = {}) {
     const t = now(), x = ev.clientX, y = ev.clientY;
     if (useStick && stickId === null && inZone(x, y)) {
       stickId = ev.pointerId;
-      Object.assign(stick, { active: true, x: 0, y: 0, mag: 0, dash: false, cx: x, cy: y, px: x, py: y });
+      const c = fixed ? center() : { x, y };
+      Object.assign(stick, { active: true, x: 0, y: 0, mag: 0, dash: false, cx: c.x, cy: c.y, px: x, py: y });
+      aim(x, y);
       emit('stick', { ...stick });
       return;
     }
@@ -56,13 +81,7 @@ export function createGestures(el, opt = {}) {
   }
   function move(ev) {
     const x = ev.clientX, y = ev.clientY, t = now();
-    if (ev.pointerId === stickId) {
-      let dx = x - stick.cx, dy = y - stick.cy; const d = Math.hypot(dx, dy);
-      if (d > G.stickR) { dx *= G.stickR / d; dy *= G.stickR / d; }
-      stick.x = dx / G.stickR; stick.y = -dy / G.stickR; stick.mag = Math.min(1, d / G.stickR); stick.dash = stick.mag >= G.dash; stick.px = x; stick.py = y;
-      emit('stick', { ...stick });
-      return;
-    }
+    if (ev.pointerId === stickId) { aim(x, y); emit('stick', { ...stick }); return; }
     const p = ptrs.get(ev.pointerId); if (!p) return;
     const last = p.pts[p.pts.length - 1];
     if (Math.hypot(x - last.x, y - last.y) < 2) return;

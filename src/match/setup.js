@@ -2,7 +2,7 @@
 import { autoLineup } from './team.js';
 
 // clubs・players：データ（エディット済みでよい）。o：{ halfMin, seed, neutral }
-export const EVEN = 0.45;
+export const EVEN = 0.2;   // 2026-12-17 に 0.45 から（試合エンジンの形を変えて戦力差が効きにくくなったので、main と同じ強い側 52% ほどに戻す。ゆうてぃー「戻そう」）
 export function exhibition(clubs, players, homeId, awayId, o = {}) {
   const side = (id, home) => {
     const c = clubs.find((x) => x.id === id), roster = players.filter((p) => p.club === id).map((p) => ({ ...p, share: p.share ?? Math.min(1, (p.min_cur || 0) / 1620) }));
