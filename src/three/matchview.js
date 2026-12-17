@@ -32,11 +32,17 @@ export function matchScene(quality, cfg, hooks = {}) {
     const gk = p.pos === 'GK', k = gk ? kits[T.i].gk : kits[T.i].field;
     const isMe = p === M.me;
     const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id, data.get(p.id)), ...(isMe && cfg.meLook ? cfg.meLook : {}), height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, isMe ? 'game' : 'far');
-    o.visible = p.on; o.position.set(p.x, 0, p.z); o.rotation.y = yawTo(p.fx, p.fz);
+    o.visible = p.on; o.position.set(p.x, 0, p.z); o.rotation.order = 'YXZ'; o.rotation.y = yawTo(p.fx, p.fz);   // YXZ：向き（y）のあとに、体の傾き（x＝前後、z＝左右）を体の向きで
     if (gk) o.userData.anim.mode = 'gk';
     scene.add(o); objs.set(p, o);
   }
   const ball = makeBall(scene);
+  // ボールの真下の影（高さがわかるように。画質が下がって本物の影が消えても出る）。高いほど大きく薄く
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.15, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+  blob.renderOrder = 1; scene.add(blob);
+  // 体の傾き：GK の飛びつき（横へ倒れる）と、ボールにさわった選手の踏みこみ（ボールのほうへ体を伸ばす）。side＝体の右（+1）か左（−1）
+  const sideOf = (o, wx, wz) => { const y = o.rotation.y, rx = Math.cos(y), rz = -Math.sin(y), fx = -Math.sin(y), fz = -Math.cos(y); return { side: wx * rx + wz * rz, fwd: wx * fx + wz * fz }; };
+  const reachTo = (p, e) => { const o = objs.get(p); if (!o || e.x == null) return; const d = sideOf(o, e.x - o.position.x, e.z - o.position.z), n = Math.hypot(d.side, d.fwd) || 1; o.userData.reach = { t: 0, side: d.side / n, fwd: d.fwd / n }; };
   const cam = new THREE.PerspectiveCamera(M.me ? 70 : 60, aspect(), 0.3, 700);
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   let camYaw = 0, camGoal = 0, camTeam = 0, camHold = 0;   // カメラの向き（0＝−z を見る。チーム1が攻めるときは π）
@@ -74,6 +80,7 @@ export function matchScene(quality, cfg, hooks = {}) {
       const e = M.events[ev];
       if (e.type === 'shot' && e.wall) for (const id of e.wall) { const o = objs.get(byId.get(id)); if (o) o.userData.jump = 0; }   // FK の壁：跳ぶ
       if (e.type === 'kickStart' && e.kind === 'throw') { hooks.event?.(e.type, e, M); continue; }   // スローインの動きはまだない（蹴る動きにはしない）
+      if ((e.type === 'block' || e.type === 'touch') && byId.get(e.id)) reachTo(byId.get(e.id), e);   // 当てた・さわった選手：ボールのほうへ体を伸ばす
       if (e.type === 'kickStart') { const p = byId.get(e.id), o = p && objs.get(p); if (o) { const kind = e.kind === 'shot' ? 'shot' : 'pass'; o.userData.anim.kick({ type: kind, foot: p.weak ? (p.foot === 'R' ? 'L' : 'R') : p.foot, power: kind === 'shot' ? 1 : e.kind === 'loft' || e.kind === 'cross' || e.kind === 'clear' ? 0.85 : 0.5 }); } }
       hooks.event?.(e.type, e, M);
     }
@@ -88,8 +95,22 @@ export function matchScene(quality, cfg, hooks = {}) {
       turnTo(o, yawTo(p.fx, p.fz), sdt, p === M.me ? 18 : v > 4 ? 8 : 12);   // 自分の選手は向きの変わりを速く（指についてくるように）
       const A = o.userData.anim;
       if (p.pos === 'GK' || p.role?.g === 'GK') A.mode = Math.abs(M.ball.z - T.k * HZ) < 40 ? 'gk' : 'move';
-      else A.mode = (p.task === 'press' || p.task === 'contain' || p.task === 'mark') && v < 3 && Math.hypot(M.ball.x - p.x, M.ball.z - p.z) < 6 ? 'jockey' : 'move';
+      else A.mode = (p.task === 'press' || p.task === 'mark') && v < 3 && Math.hypot(M.ball.x - p.x, M.ball.z - p.z) < 6 ? 'jockey' : 'move';
       A.update(sdt, v);
+      // GK の飛びつき：エンジンの dive のあいだ、飛ぶ向きへ横に倒れる（0.3 秒で 75°）。終わったら 0.35 秒で起きる
+      let lz = 0, lx = 0, ly = 0;
+      const U = o.userData;
+      if (p.state === 'dive' && (p.pos === 'GK' || p.role?.g === 'GK')) {
+        if (!U.dive) U.dive = { t: 0, side: Math.sign(sideOf(o, p.diveX ?? 1, 0).side) || 1 };
+        U.dive.t += sdt; const k = Math.min(1, U.dive.t / 0.3), e = k * k * (3 - 2 * k);
+        lz = -U.dive.side * 1.3 * e; ly = 0.25 * Math.sin(Math.min(1, U.dive.t / 0.45) * Math.PI) * (1 - 0.6 * e);
+        U.rise = 1;
+      } else if (U.dive) { U.dive = null; }
+      if (!U.dive && U.rise > 0) { U.rise = Math.max(0, U.rise - sdt / 0.35); lz = (U.lastLz || 0) * U.rise; }
+      else if (U.dive) U.lastLz = lz;
+      // さわった選手の踏みこみ：0.12 秒で伸ばして 0.25 秒で戻る（横は 0.35、前は 0.3 ラジアン）
+      if (U.reach) { U.reach.t += sdt; const t = U.reach.t, k = t < 0.12 ? t / 0.12 : Math.max(0, 1 - (t - 0.12) / 0.25); lz += -U.reach.side * 0.35 * k; lx += -U.reach.fwd * 0.3 * k; if (t > 0.37) U.reach = null; }
+      o.rotation.z = lz; o.rotation.x = lx; if (U.jump == null) o.position.y = ly;
       if (o.userData.jump != null) { const t = (o.userData.jump += sdt); o.position.y = t < 0.55 ? 0.38 * Math.sin((Math.PI * t) / 0.55) : 0; if (t >= 0.55) o.userData.jump = null; }
     }
     for (const o of objs.values()) if (!onSet.has(o)) o.visible = false;
@@ -97,6 +118,7 @@ export function matchScene(quality, cfg, hooks = {}) {
     const b = M.ball, bx = (b.px ?? b.x) + (b.x - (b.px ?? b.x)) * a, by = (b.py ?? b.y) + (b.y - (b.py ?? b.y)) * a, bz = (b.pz ?? b.z) + (b.z - (b.pz ?? b.z)) * a;
     const roll = Math.hypot(b.x - ball.position.x, b.z - ball.position.z);
     ball.position.set(bx, Math.max(0.11, by), bz);
+    blob.position.set(bx, 0.015, bz); { const h = Math.max(0, by - 0.11); blob.scale.setScalar(1 + h * 0.12); blob.material.opacity = 0.36 / (1 + h * 0.3); blob.visible = ball.visible !== false; }
     if (roll > 0.001 && roll < 3) { ball.rotation.x -= Math.sign(b.vz || 1) * roll / 0.11; ball.rotation.z += (b.vx * sdt) / 0.11; }
     // カメラ（自分の選手）：仕様書のビハインド。後ろ 6.5m・高さ 3.4m・視野 70°から、攻める向き（−z）を見る（カメラの試作と同じ）
     const meO = M.me && M.me.on ? objs.get(M.me) : null;

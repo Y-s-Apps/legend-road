@@ -58,15 +58,13 @@ export function shapeTarget(role, att, b, off, st) {
     // 最前線は相手の最終ラインまで（ボールから 40m 先まで）。最終ラインはボールの 20m ほど後ろ
     const back = Math.max(-6, Math.min(40, 0.62 * b.z + 22 + st.line * 0.5));
     const front = Math.max(off + 0.8, Math.min(back - 30, b.z - 40));
-    const z = back - Math.min(0.95, role.da + (role.g === 'SB' ? TUNE.sbUp : 0)) * (back - front);
+    const z = back - role.da * (back - front);
     return { x: clampX(role.x * role.w * st.width + b.x * 0.22), z: Math.max(off + 0.6, z) };
   }
   const back = Math.max(4, Math.min(45 + TUNE.defLine, 0.58 * b.z + 22 + st.line + TUNE.defLine));
   const len = 27;
   const z = back - role.d * len;
-  // ボールがゴールに近い（30m 以内）ほど内へしぼる（ゴール前を固める）
-  const nr = 1 - TUNE.narrow * Math.max(0, Math.min(1, (b.z - 18) / 14));
-  return { x: clampX(role.x * 0.78 * nr + b.x * 0.42), z };
+  return { x: clampX(role.x * 0.78 + b.x * 0.42), z };
 }
 
 // ゴールキーパーの立ち位置：ボールとゴールの中心を結ぶ線の上（ボールが遠いと前へ）

@@ -1,7 +1,7 @@
 // 試合の AI：チームの立ち位置（攻め・守り）、守りの役目（寄せる・カバー・マーク）、ボールを持った選手の判断（パス・シュート・ドリブル）
 // 考えるときは「チームの向き」（自分たちは −z へ攻める）に直す。T.k = 1（チーム0）/ −1（チーム1）を x と z にかける
 import { HX, HZ, GOAL_HW, BOX_D, BOX_HW, BALL_R, TUNE } from './const.js';
-import { groundV0, groundT, groundVAt, loftV0 } from './ball.js';
+import { groundV0, groundT, groundVAt, loftFor } from './ball.js';
 import { shapeTarget, gkTarget } from './team.js';
 
 // ---- 選手の動きの力（能力 × 疲れ × ホーム） ----
@@ -31,20 +31,6 @@ export function Vd(x, z, opps) {
   let n = 0; const gx = -x, gz = -HZ - z, gd = Math.hypot(gx, gz) || 1;
   for (const { o, q } of opps) { if (o.role.g === 'GK') continue; const dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz); if (d > 14 || d < 0.5) continue; if ((dx * gx + dz * gz) / (d * gd) > 0.85) n++; }
   return V(x, z) * Math.pow(0.8, n);
-}
-// そこでボールを持ったら打てるシュートの値（判断と同じものさし。m が P で受ける／運ぶ。head＝頭で合わせる）
-// ゴールまでの通り道にいる相手（GK も）1人ごとに TUNE.laneK 倍、まわりの寄せで最大 0.75 倍。遠いと 0
-export function shotLook(m, P, opps, head = false) {
-  const dg = Math.hypot(P.x, P.z + HZ); if (dg > 26 || P.z < -HZ + 0.5) return 0;
-  let block = 0, pr = 0;
-  for (const { o, q } of opps) {
-    const d = Math.hypot(q.x - P.x, q.z - P.z);
-    if (o.role.g !== 'GK' && d < 4) pr += 1 - d / 4;
-    if (q.z < P.z && d < 12 && segDist(q.x, q.z, P.x, P.z, 0, -HZ) < 1.1) block++;
-  }
-  const skill = 0.75 + 0.5 * (sk(m, head ? 'hed' : 'sht') - 0.6);
-  const xg = xgEst(P.x, P.z) * skill * Math.pow(TUNE.laneK, block) * (1 - 0.25 * Math.min(1, pr)) * (head ? 0.55 : 1);
-  return shotV(xg, dg);
 }
 // シュートの値（判断のものさし）：xG の目安 × TUNE.shotMul。ゴールから TUNE.longFrom m をこえると、遠いほど損（1.5乗）
 export const shotV = (xg, dg) => xg * TUNE.shotMul + 0.014 + TUNE.shootBias - TUNE.longShot * Math.pow(Math.max(0, dg - TUNE.longFrom), 1.5);
@@ -127,33 +113,15 @@ function defendAI(M, T, c) {
   // 寄せるかどうか：相手が深い（相手のゴール前）なら、近い選手だけ
   const deep = cp.z < -18, pressOK = !deep || order[0]?.t < 1.1 * st.press || st.press > 1.2;
   const used = new Set();
-  // ゴールから 30m 以内（シュートを打たれる所）
-  const shotZone = Math.hypot(cp.x, gz - cp.z) < 30;
   if (order[0] && pressOK) {
-    let pick = order[0];
-    // ゴール前では、ゴール側（ボールより自分のゴールに近い所）にいる選手が前へ出て寄せる（シュートの前に立つ）。
-    // 後ろから追っている選手は、そのまま追いかける（chase：近づけばタックル）
-    if (shotZone && TUNE.gsPress) {
-      const gsd = order.find((o) => tf(T, o.p).z > cp.z + 0.5 && o.t < order[0].t + TUNE.gsPress);
-      if (gsd && gsd !== order[0]) { const b = order[0].p; b.tx = c.x; b.tz = c.z; b.run = 2; b.task = 'chase'; used.add(b); pick = gsd; }
-    }
-    const p = pick.p, d = Math.hypot(p.x - c.x, p.z - c.z);
-    // 構えて遅らせる：ゴールから 24〜40m で、ボールよりゴール側に味方が 6人以上そろっているときは、飛びこまずに少し離れて前に立つ（タックルはしない）
-    const dg = Math.hypot(cp.x, gz - cp.z), set = TUNE.contain && dg > 24 && dg < 40 && field.filter((q) => tf(T, q).z > cp.z + 1).length >= 6;
-    const k = set ? TUNE.contain : d > 3 ? 1.6 : TUNE.pressK, g = toG(cp, k), w = W(T, g.x, g.z);
-    p.tx = w.x; p.tz = w.z; p.run = d > 2 ? 2 : 1; p.task = set ? 'contain' : 'press'; used.add(p); T.pressP = p;
+    const p = order[0].p, d = Math.hypot(p.x - c.x, p.z - c.z);
+    const k = d > 3 ? 1.6 : 0.7, g = toG(cp, k), w = W(T, g.x, g.z);
+    p.tx = w.x; p.tz = w.z; p.run = d > 2 ? 2 : 1; p.task = 'press'; used.add(p); T.pressP = p;
   }
-  // カバー：ふだんは寄せる選手の 6.5m 後ろ（寄せる選手の次に早く着く選手）。
-  // ゴールから 30m 以内では、シュートの通り道（ボールから TUNE.laneD m 先）に立つ。いちばん早くその点に着ける選手（寄せる選手のほか）が入る
-  if (shotZone && order.length > 1) {
-    const g = toG(cp, TUNE.laneD), w = W(T, g.x, g.z);
-    const b = order.filter((o) => !used.has(o.p)).map((o) => ({ p: o.p, t: reachT(o.p, w.x, w.z) - (o.p === T.coverP0 ? 0.25 : 0) })).sort((a, c) => a.t - c.t)[0];
-    if (b && b.t < 2.5) { const p = b.p; p.tx = w.x; p.tz = w.z; p.run = 2; p.task = 'cover'; used.add(p); T.coverP = p; }
-  } else if (order[1]) {
+  if (order[1]) {
     const p = order[1].p, g = toG(cp, 6.5), w = W(T, g.x * 0.85, g.z);
     if (Math.hypot(p.x - w.x, p.z - w.z) < 25) { p.tx = w.x; p.tz = w.z; p.run = 1.6; p.task = 'cover'; used.add(p); T.coverP = p; }
   }
-  T.coverP0 = T.coverP;
   // マーク：自分の持ち場（形の目安）の近くの、いちばん危ない相手
   const O = M.teams[1 - T.i], taken = new Set([c]);
   const att = O.on.filter((o) => o !== c && o.role.g !== 'GK').map((o) => ({ o, q: tf(T, o) })).sort((a, b) => b.q.z - a.q.z);
@@ -169,10 +137,7 @@ function defendAI(M, T, c) {
     if (p.role.g === 'CB' || p.role.g === 'SB') { if (best.q.z > home.z + 7) continue; }
     taken.add(best.o);
     // 自分のゴール前はぴったり、中盤はゆるく（持ち場に半分残る）
-    // ペナルティエリアの中はぴったり。その外（ゴールから 30m まで）は TUNE.markGap m 空けて、持ち場へ少し残る（ゾーン）
-    const inBox = best.q.z > HZ - BOX_D - 1, nearBox = best.q.z > HZ - 30;
-    const tight = inBox ? 1.3 : nearBox ? 1.3 + TUNE.markGap : 3.5, k = inBox ? 0.8 : nearBox ? 0.8 - 0.1 * TUNE.markGap : 0.5;
-    const g = toG(best.q, tight), mx = k * g.x + (1 - k) * home.x, mz = k * g.z + (1 - k) * home.z, w = W(T, mx, mz);
+    const nearBox = best.q.z > HZ - 30, tight = nearBox ? 1.3 : 3.5, g = toG(best.q, tight), k = nearBox ? 0.8 : 0.5, mx = k * g.x + (1 - k) * home.x, mz = k * g.z + (1 - k) * home.z, w = W(T, mx, mz);
     p.tx = w.x; p.tz = w.z; p.task = 'mark'; p.run = 1.4;
   }
 }
@@ -202,7 +167,7 @@ function attackAI(M, T, bp, off) {
     p.tx = w.x; p.tz = w.z; p.task = 'support'; p.run = 1.3;
   }
   // サイドの深い位置にボール：ゴール前へ走りこむ（ニア・ファー・PK のあたり・こぼれ球）
-  if (cp.z < -HZ + TUNE.crossZ + 2 && Math.abs(cp.x) > 8) {
+  if (cp.z < -HZ + 32 && Math.abs(cp.x) > 8) {
     const sx = Math.sign(cp.x), zones = [[sx * 2.5, -HZ + 6], [-sx * 4, -HZ + 7.5], [0, -HZ + 11], [-sx * 2, -HZ + 17]];
     const pool = others.filter((p) => ['CF', 'WG', 'AM'].includes(p.role.g) || (p.role.g === 'CM' && zones.length));
     const used = new Set();
@@ -274,10 +239,10 @@ export function decide(M, p) {
   if (dGoal < 36 && me.z < -HZ + 36 && p.role.g !== 'GK') {
     let block = 0; for (const { q } of opps) { if (q.z < me.z && segDist(q.x, q.z, me.x, me.z, 0, -HZ) < 1.1 && Math.hypot(q.x - me.x, q.z - me.z) < 12) block++; }
     const skill = 0.75 + 0.5 * (sk(p, 'sht') - 0.6);
-    let xg = xgEst(me.x, me.z) * skill * Math.pow(TUNE.laneK, block) * (1 - 0.25 * Math.min(1, pr));
+    let xg = xgEst(me.x, me.z) * skill * Math.pow(0.62, block) * (1 - 0.25 * Math.min(1, pr));
     if (dGoal > 22) xg *= 0.7 + 0.6 * (sk(p, 'pow') - 0.5);
     // 遠いほど損（ゴールから 18m をこえた分）：ペナルティエリアの近くまで運んでから打つ
-    opts.push({ type: 'shot', v: shotV(xg, dGoal) + (me.z < -HZ + BOX_D && Math.abs(me.x) < BOX_HW ? TUNE.boxShot : 0), xg });   // 箱の中では打てるときに打つ
+    opts.push({ type: 'shot', v: shotV(xg, dGoal), xg });
   }
   // パス
   const mates = T.on.filter((m) => m !== p && m.state !== 'down');
@@ -307,7 +272,7 @@ export function decide(M, p) {
     }
   }
   // クロス：サイドの深い位置から
-  if (Math.abs(me.x) > 10 && me.z < -HZ + TUNE.crossZ) {
+  if (Math.abs(me.x) > 10 && me.z < -HZ + 30) {
     const sx = Math.sign(me.x);
     for (const [P, kind] of [[{ x: sx * 2.5, z: -HZ + 5.5 }, 'cross'], [{ x: 0, z: -HZ + 11 }, 'cross'], [{ x: -sx * 3, z: -HZ + 6.5 }, 'cross'], [{ x: sx * 4, z: -HZ + 13 }, 'cutback']]) {
       let best = null, bt = 1e9;
@@ -328,8 +293,7 @@ export function decide(M, p) {
     let open = 9; for (const { q } of opps) open = Math.min(open, Math.hypot(q.x - Q.x, q.z - Q.z));
     const pl = 1 / (1 + Math.exp((open - 2.4) / 0.6)) * 0.45;
     // 運ぶのは遅い：前が空いているときだけ得（寄せられていると損）
-    const vq = TUNE.lookCarry ? Math.max(Vd(Q.x, Q.z, opps), TUNE.lookCarry * shotLook(p, Q, opps)) : Vd(Q.x, Q.z, opps);   // 運んだ先で打てるシュート
-    const v = vq * (1 - pl) - pl * lossHere - 0.0045 - 0.004 * Math.min(1, pr) + (me.z - Q.z) * 0.0004 * (open > 5 ? 1 : 0.3);
+    const v = Vd(Q.x, Q.z, opps) * (1 - pl) - pl * lossHere - 0.0045 - 0.004 * Math.min(1, pr) + (me.z - Q.z) * 0.0004 * (open > 5 ? 1 : 0.3);
     if (!bestCarry || v > bestCarry.v) bestCarry = { type: 'carry', v, dx: T.k * dx, dz: T.k * dz };
   }
   if (bestCarry) opts.push(bestCarry);
@@ -398,7 +362,7 @@ function evalPass(M, p, me, m, P, kind, opps, T) {
       tb = groundT(v0, va) + wind;
     }
   } else {
-    const r = loftV0(d, d > 35 ? 0.62 : 0.5, 0.6); v0 = r.v0; tb = r.t + wind;
+    const r = loftFor('loft', d); v0 = r.v0; tb = r.t + wind;
     if (v0 > 32) return null;
   }
   if (kind !== 'through' && tr > tb + 0.45) return null;
@@ -431,10 +395,8 @@ function evalPass(M, p, me, m, P, kind, opps, T) {
   // 受けたあとの価値：まわりの空き
   let sp = 9; for (const { q } of opps) sp = Math.min(sp, Math.hypot(q.x - P.x, q.z - P.z) - 0.6 * Math.min(tb, 1.5) * 6);
   const room = Math.max(0, Math.min(1, (sp + 1) / 5));
-  let val = Vd(P.x, P.z, opps) * (0.75 + 0.35 * room);
-  // 受けたら打てる（箱の中・近く）：受けて打つシュートの値。まわりが空いているほど高い
-  if (TUNE.look) val = Math.max(val, TUNE.look * shotLook(m, P, opps, !ground) * (0.55 + 0.45 * room));
-  const risk = (1 - ps) * (LOSS((P.x + me.x) / 2, (P.z + me.z) / 2) * 0.6 * (T.st.direct < 1 ? 1.2 : 1) + TUNE.turnover);   // 失うと攻撃が終わる（どこでも少し損）
+  const val = Vd(P.x, P.z, opps) * (0.75 + 0.35 * room);
+  const risk = (1 - ps) * LOSS((P.x + me.x) / 2, (P.z + me.z) / 2) * 0.6 * (T.st.direct < 1 ? 1.2 : 1);
   // 前へ急ぐ：前へのパスをひいき（後ろへのパスは少し下げる）
   const prog = (me.z - P.z) * 0.0007 * TUNE.tempo * T.st.direct;
   return { type: 'pass', kind, v: ps * (val + prog) - risk - (ground ? 0 : 0.016 / T.st.direct), to: m, P: { x: T.k * P.x, z: T.k * P.z }, v0, ps, d };
@@ -442,12 +404,12 @@ function evalPass(M, p, me, m, P, kind, opps, T) {
 function evalCross(M, p, me, m, P, kind, opps, T, tr) {
   const d = Math.hypot(P.x - me.x, P.z - me.z);
   const low = kind === 'cutback';
-  const r = low ? null : loftV0(d, 0.42, 1.5);
+  const r = low ? null : loftFor('cross', d);
   const tb = low ? 1.0 + d / 14 : r.t + WINDUP.cross;
   if (!low && r.v0 > 31) return null;
   let td = 9; for (const { o, q } of opps) { const t = reachT(o, T.k * P.x, T.k * P.z, TUNE.reaction) - (o.role.g === 'GK' && q.z < -HZ + 7 ? 0.35 : 0); td = Math.min(td, t); }
   const win = (1 / (1 + Math.exp(-(td - Math.max(tr, tb - 0.2)) / 0.3))) * (low ? 0.85 : 0.75);
-  const hx = xgEst(P.x, P.z) * (low ? 0.9 : 0.45) * TUNE.crossK;
+  const hx = xgEst(P.x, P.z) * (low ? 0.9 : 0.45);
   const v = win * hx + (1 - win) * 0.006 - 0.004;
   return { type: 'pass', kind: low ? 'ground' : 'cross', v, to: m, P: { x: T.k * P.x, z: T.k * P.z }, v0: low ? groundV0(d, 9) : r.v0, ps: win, d, cross: !low };
 }
