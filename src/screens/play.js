@@ -22,9 +22,9 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
     <div class="ballmark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 3 L17 10 L4 17 Z" fill="#fff" stroke="rgba(0,0,0,0.55)" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
     <div class="nameplate"><p><b>${esc(me.num)}</b> ${esc(me.name)} <span>${esc(me.pos)}</span></p><div class="stam"><i></i></div></div>
     <button class="btn small ff" hidden>早送り</button>
-    <div class="duel" aria-live="polite"><p class="dz"><span>× 0.25</span><i></i></p><p class="dl line"><b>縦へ突破</b><span>抜いてクロス</span></p><p class="dl in"><b>中へカットイン</b><span>切り込んでシュート</span></p><p class="dq"><b>どっちで勝負する？</b><span>行きたい方へ弾く。<wbr>なぞればパス・シュート</span></p></div>
+    <div class="duel" aria-live="polite"><p class="dz"><span>× 0.25</span><i></i></p><p class="dl line"><b>縦へ突破</b><span>抜いてクロス</span></p><p class="dl in"><b>中へカットイン</b><span>切り込んでシュート</span></p><p class="dq"><b>どっちで勝負する？</b><span>行きたい方をタップか弾く。<wbr>なぞればパス・シュート</span></p></div>
     <div class="setp" aria-live="polite"><p class="dq"><b></b><span></span></p></div>
-    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p><p><b>左下</b>でスティック（移動）</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p></div>
+    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p><p><b>左下</b>のスティックで移動</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p><p><b>あいている所をタップ</b>でパスを要求</p></div>
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"></div></div>
   </section>`);
   root.append(el);
@@ -117,13 +117,16 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
       $('.end .st', el).innerHTML = `評価点 <b class="num">${p.rating.toFixed(1)}</b><br>ゴール ${goals}・アシスト ${ast}・シュート ${s.shots}<br>パス ${s.passOk}/${s.passes}・タックル ${s.tkl}`;
     },
     // 指の操作の見た目
+    // スティックは左下の決まった場所（style.css の .play .stick）。つまみだけ動かす（半径 56px まで）
     stick(s) {
-      if (!s) { stk.classList.remove('on'); return; }
+      if (!s) { stk.classList.remove('on', 'dash'); knob.style.transform = ''; return; }
       learned();
-      stk.classList.add('on'); stk.style.left = `${s.cx}px`; stk.style.top = `${s.cy}px`;
-      knob.style.transform = `translate(${s.px - s.cx}px, ${s.py - s.cy}px)`;
+      stk.classList.add('on');
+      knob.style.transform = `translate(${(s.x * 56).toFixed(1)}px, ${(-s.y * 56).toFixed(1)}px)`;
       stk.classList.toggle('dash', s.dash);
     },
+    // スティックの中心（gesture.js に渡す。画面の部品と、さわって動く場所をぴったり合わせる）
+    stickCenter() { const r = stk.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; },
     act(type, r) {
       learned();
       const t = r === 'queued' ? 'ダイレクトで蹴る' : r === 'ok' ? PILL[type] : null;
