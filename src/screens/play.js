@@ -2,7 +2,7 @@
 // 上：スコア・時計・戻る、右：ミニマップ、左下：スティック、右下：自分の名前とスタミナ。なぞる・タップ・弾くは画面のどこでも
 import { h, ui, $ } from '../ui.js';
 import { audio } from '../audio.js';
-import { matchSound } from './msound.js';
+import { matchSound, createCrowd } from './msound.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -22,11 +22,12 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
     <div class="ballmark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 3 L17 10 L4 17 Z" fill="#fff" stroke="rgba(0,0,0,0.55)" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
     <div class="nameplate"><p><b>${esc(me.num)}</b> ${esc(me.name)} <span>${esc(me.pos)}</span></p><div class="stam"><i></i></div></div>
     <button class="btn small ff" hidden>早送り</button>
+    <div class="duel" aria-live="polite"><p class="dz"><span>× 0.25</span><i></i></p><p class="dl line"><b>縦へ突破</b><span>抜いてクロス</span></p><p class="dl in"><b>中へカットイン</b><span>切り込んでシュート</span></p><p class="dq"><b>どっちで勝負する？</b><span>行きたい方へ弾く。<wbr>なぞればパス・シュート</span></p></div>
     <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p><p><b>左下</b>でスティック（移動）</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p></div>
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"></div></div>
   </section>`);
   root.append(el);
-  audio.crowdBed(0.6);   // 本物の録音のざわめきは −26 LUFS（前の合成より小さめ）
+  let crowd = null;   // 観客の声（最初の hud で試合の M をもらって作る）
   $('.back', el).addEventListener('click', onBack);
   for (const b of ends || [{ label: 'タイトルへ', on: onBack }, { label: 'もう1試合', primary: true, on: onAgain }]) {
     const x = h(`<button class="btn${b.primary ? ' primary' : ''}">${b.label}</button>`); x.addEventListener('click', b.on); $('.end .row', el).append(x);
@@ -40,6 +41,16 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
   const dot = (p, c, r) => { const [x, y] = toMap(p); g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
   const sc = $('.sc', el), clock = $('.clock', el), banner = $('.banner', el), pill = $('.pill', el), stk = $('.stick', el), knob = $('.stick i', el), howto = $('.howto', el), stam = $('.stam i', el), ballmark = $('.ballmark', el);
   let bannerT = null, pillT = null, used = 0;
+  const duelEl = $('.duel', el), dz = $('.dz span', duelEl), dzBar = $('.dz i', duelEl), dLine = $('.dl.line', duelEl), dIn = $('.dl.in', duelEl);
+  // スロー：なぞる（draw）・決断（decide）・決断の後の一手（follow）。暗がりと色落ち、観客の声のこもり（決断と、なぞる。一手のあいだは歓声を消さない）
+  const slows = new Set();
+  const applySlow = () => {
+    const d = slows.has('decide'), f = slows.has('follow');
+    el.classList.toggle('slow', slows.size > 0); el.classList.toggle('slow-decide', d); el.classList.toggle('slow-follow', f && !d);
+    document.body.classList.toggle('slowfx', d || f); document.body.classList.toggle('slowfx-soft', f && !d);
+    const m = d || (slows.has('draw') && !f);
+    if (m !== audio.muffled) audio.muffle(m);
+  };
   const say = (text, gold) => { banner.innerHTML = text; banner.classList.toggle('gold', !!gold); banner.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => banner.classList.remove('on'), 2600); };
   const teamName = (i) => esc(teams[i].short);
   const minute = (M) => { const base = M.half === 1 ? 45 : 90, m = Math.floor(M.clock); return m >= base ? `${base}+${Math.min(m - base + 1, M.at[M.half - 1] || 1)}` : `${m + 1}`; };
@@ -50,6 +61,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
     el, pad: $('.pad', el), set onFF(f) { onFF = f; },
     hooks: {
       hud(M) {
+        (crowd ??= createCrowd(M)).tick();
         sc.textContent = `${M.teams[0].score} - ${M.teams[1].score}`;
         clock.textContent = M.phase === 'half' ? 'HT' : M.phase === 'end' ? 'FT' : `${minute(M)}'`;
         if (M.me) stam.style.width = `${Math.round(100 * Math.max(0, Math.min(1, M.me.sta)))}%`;
@@ -67,11 +79,10 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
       event(type, e, M) {
         const mine = M.me && e.id === M.me.id;
         matchSound(type, e, M, M.me?.on ? M.me : null);
-        if (type === 'shot') audio.play('swell', mine ? 0.6 : 0.45);
-        if (type === 'save') audio.play('ooh', 0.5);
-        if (type === 'post') { audio.play('ooh', 0.6); say('ポスト！'); }
-        if (type === 'goal') { audio.play('roar', 0.95); say(`ゴール！<wbr> <b>${e.min + 1}'</b> <span class="nb">${esc(e.og ? 'オウンゴール' : name(e.id))}</span>（${teamName(e.team)}）`, true); }
-        if (type === 'tackle' && mine) audio.play('swell', 0.35);
+        (crowd ??= createCrowd(M)).event(type, e);
+        if (type === 'post') say('ポスト！');
+        if (type === 'goal') { say(`ゴール！<wbr> <b>${e.min + 1}'</b> <span class="nb">${esc(e.og ? 'オウンゴール' : name(e.id))}</span>（${teamName(e.team)}）`, true); }
+        if (type === 'tackle' && mine) audio.react('cheer', 0.45);   // 自分が奪った：拍手
         if (type === 'yellow') say(`警告 <span class="nb">${esc(name(e.id))}</span>`);
         if (type === 'red') say(`退場 <span class="nb">${esc(name(e.id))}</span>`);
         if (type === 'offside') say('オフサイド');
@@ -81,7 +92,6 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
         if (type === 'sub') say(`交代（${teamName(e.team)}）<wbr><span class="nb">${esc(name(e.in))}</span> ⇄ <span class="nb">${esc(name(e.out))}</span>`);
         if (type === 'halftime') say('ハーフタイム');
         if (type === 'fulltime') {
-          audio.play('cheer', 0.6);
           clearTimeout(bannerT); banner.classList.remove('on'); clock.textContent = 'FT'; sc.textContent = `${M.teams[0].score} - ${M.teams[1].score}`;
           const end = $('.end', el), [a, b] = M.teams;
           $('.fs', end).innerHTML = `${teamName(0)} <b>${a.score} - ${b.score}</b> ${teamName(1)}`;
@@ -107,9 +117,40 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
       learned();
       const t = r === 'queued' ? 'ダイレクトで蹴る' : r === 'ok' ? PILL[type] : null;
       if (!t) return;
-      pill.textContent = t; pill.classList.add('on'); clearTimeout(pillT); pillT = setTimeout(() => pill.classList.remove('on'), 900);
+      pill.textContent = t; pill.classList.remove('gold'); pill.classList.add('on'); clearTimeout(pillT); pillT = setTimeout(() => pill.classList.remove('on'), 900);
     },
-    slow(on) { el.classList.toggle('slow', on); audio.muffle(on); audio.crowdBed(on ? 0.3 : 0.6); },   // 入る瞬間に低い「ドゥン」、観客の声はこもって小さく
+    // 入る瞬間に低い「ドゥン」、観客の声はこもって小さく（audio.muffle）
+    slow(on, kind = 'draw') {
+      if (on) slows.add(kind); else slows.delete(kind);
+      if (kind === 'decide' && on) howto.classList.add('off');
+      applySlow();
+    },
+    // 決断スローの表示（毎コマ）：矢印の先に「縦へ突破」「中へカットイン」、上に × 0.25 と残りの時間
+    duel(info) {
+      duelEl.classList.toggle('on', !!info);
+      if (!info) return;
+      const r = el.getBoundingClientRect(), top = 118, bottom = r.height - 230;
+      for (const [lab, tip] of [[dLine, info.line], [dIn, info.in]]) {
+        if (!tip || tip.behind) { lab.style.opacity = 0; continue; }
+        const w = lab.offsetWidth || 130, h = lab.offsetHeight || 44, left = tip.x < info.me.x;
+        const x = Math.max(10, Math.min(r.width - w - 10, left ? tip.x - w - 6 : tip.x + 6)), y = Math.max(top, Math.min(bottom, tip.y - h - 10));
+        lab.style.opacity = 1; lab.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      }
+      dzBar.style.transform = `scaleX(${Math.max(0, Math.min(1, info.remain / (info.dur || 1))).toFixed(3)})`;
+      const kt = info.k < 1 ? `× ${+info.k.toFixed(2)}` : '残り';   // スローの強さ：標準 ×0.25・控えめ ×0.63・なし（実時間。残りの時間だけ）
+      if (dz.textContent !== kt) dz.textContent = kt;
+    },
+    // 決断の結果：抜いた＝一気に歓声（0.3 秒で最大）、止められた＝どよめき
+    duelResult(d) {
+      if (d.ok) {
+        audio.muffle(false, { fast: true });
+        audio.react('cheer', 0.9, { offset: 0.35 });
+        audio.react('swell', 0.75, { offset: 1.95, layer: true });
+        crowd?.surge(1, 3);
+      } else { audio.muffle(false); audio.react('groan', 0.85); }
+      pill.textContent = d.ok ? (d.side === 'line' ? '縦へ抜けた！' : '中へ抜けた！') : '止められた';
+      pill.classList.toggle('gold', !!d.ok); pill.classList.add('on'); clearTimeout(pillT); pillT = setTimeout(() => pill.classList.remove('on'), 1100);
+    },
     // ボールが画面の外：画面のふちに向きの印
     ball(s) {
       if (!s || s.inView) { ballmark.classList.remove('on'); return; }

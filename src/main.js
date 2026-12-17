@@ -140,7 +140,7 @@ async function startLive({ cfg, meInfo, name, ends, tag, onBack, onAgain, onEnd 
   cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
   const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag });
   const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
-  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick });
+  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelResult: P.duelResult });
   P.onFF = (k) => s.setSpeed(k);
   // ベンチから：出番までは画面なしで進める（そのあいだの出来事は出さない）
   if (s.M.me && !s.M.me.on) { while (!s.M.me.on && s.M.phase !== 'end') E.step(s.M, 1 / 30); s.skipEvents(); }
@@ -221,7 +221,7 @@ const boot = h('<p class="boot" role="status">読み込み中…</p>'); document
 Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読めなかった', e)), new Promise((r) => setTimeout(r, 8000))]).then(() => { boot.remove(); goTitle(); });
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
-  stage, goTitle, goCameraTest, goWatch, goPlay, goPractice,
+  stage, goTitle, goCameraTest, goWatch, goPlay, goPractice, audio,
   career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）

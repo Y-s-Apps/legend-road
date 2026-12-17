@@ -162,7 +162,7 @@ function setRestart(M, type, ti, x, z, o = {}) {
   const b = M.ball;
   M.phase = 'dead'; M.pass = null; M.offside = null; M.shot = null;
   Object.assign(b, { x, y: BALL_R, z, vx: 0, vy: 0, vz: 0, spin: 0, owner: null, held: false, frozen: true, path: null });
-  for (const T of M.teams) for (const p of T.on) { p.kick = null; p.carry = null; if (p.state === 'kick' || p.state === 'feint') p.state = 'run'; p.gkPlan = null; p.running = false; }
+  for (const T of M.teams) for (const p of T.on) { p.kick = null; p.carry = null; p.duel = null; p.feintDuel = null; if (p.state === 'kick' || p.state === 'feint') p.state = 'run'; p.gkPlan = null; p.running = false; }
   const T = M.teams[ti];
   M.restart = { type, team: ti, x, z, at: M.t + DELAY[type] + (o.extra || 0), ...o };
   if (type !== 'kickoff') M.stop[M.half - 1] += type === 'throw' ? 0.3 : 1;
@@ -335,11 +335,12 @@ function ownerTick(M) {
 }
 function resolveTakeOn(M, c) {
   c.state = 'run';
-  const d = c.feint; c.feint = null;
-  if (M.ball.owner !== c || !d || Math.hypot(d.x - c.x, d.z - c.z) > 2.8 || d.state !== 'run') { c.stats.drbOk++; return; }
-  const p = Math.min(0.88, beatP(c, d) + (c.feintBonus || 0)), hd = c.feintDir; c.feintDir = null; c.feintBonus = 0;
+  const d = c.feint, D = c.feintDuel; c.feint = null; c.feintDuel = null;
+  if (M.ball.owner !== c || !d || Math.hypot(d.x - c.x, d.z - c.z) > (D ? 4.5 : 2.8) || d.state !== 'run') { c.stats.drbOk++; if (D && M.ball.owner === c) duelGo(M, c, D, d, true); return; }
+  const p = Math.min(0.88, Math.max(0.12, beatP(c, d) + (c.feintBonus || 0))), hd = c.feintDir; c.feintDir = null; c.feintBonus = 0;
   if (M.r() < p) {
     c.stats.drbOk++; d.state = 'stun'; d.st = 0.8; d.cdT = 1.2;
+    if (D) return duelGo(M, c, D, d);
     const T = M.teams[c.team], side = Math.sign(tf(T, c).x - tf(T, d).x) || (M.r() < 0.5 ? 1 : -1);
     const dir = hd || { x: T.k * side * 0.55, z: -T.k * 0.84 }; c.vx += dir.x * 1.6; c.vz += dir.z * 1.6; if (!hd) c.carry = { dx: dir.x, dz: dir.z }; c.nextDecide = M.t + 0.35;
     ev(M, 'beat', { id: c.id, by: d.id });
@@ -348,8 +349,17 @@ function resolveTakeOn(M, c) {
     lossMark(M, c);
     c.state = 'stun'; c.st = 0.4;
     if (M.r() < 0.6) setOwner(M, d); else loose(M, d, 4);
-    ev(M, 'tackle', { id: d.id, on: c.id });
+    ev(M, 'tackle', { id: d.id, on: c.id, duel: D ? D.side : undefined });
   }
+}
+// 決断スローで選んだ 1対1 に勝った：選んだ向き（縦＝外を大きく、中＝内へ短く）へボールを持ち出して追う
+function duelGo(M, c, D, d, free = false) {
+  const b = M.ball, H = M.hin, dir = D.dir, v = D.side === 'line' ? 6.8 + 0.03 * (ab(c, 'spd') - 60) : 5.0 + 0.02 * (ab(c, 'drb') - 60);
+  b.owner = null; b.held = false; b.vx = dir.x * v; b.vz = dir.z * v; b.vy = 0; b.y = BALL_R; b.spin = 0;
+  b.last = c; b.lastTeam = c.team; b.kind = 'loose'; b.path = predict(b, 4); b.pathT = M.t; c.cdB = 0.15; M.pass = null; gkPlan(M);
+  c.vx += dir.x * 1.4; c.vz += dir.z * 1.4; c.fx = dir.x; c.fz = dir.z; c.carry = null;
+  if (H && c === M.me) { H.chase = { until: M.t + 1.6 }; H.stick = null; }
+  ev(M, 'beat', { id: c.id, by: d?.id, duel: D.side, free: free || undefined });
 }
 
 // ============ キック ============
@@ -946,6 +956,13 @@ export function humanAct(M, c) {
     return 'no';
   }
   if (!own || p.state !== 'run') return 'no';
+  if (c.type === 'duel') {                        // 決断スローで選んだ向き：DF に寄っていって、近づいたら仕掛ける（humanTick）。DF が 4.5m より離れていれば勝負なしで抜ける
+    const l = Math.hypot(c.dir?.x || 0, c.dir?.z || 0); if (!l || !c.def?.on) return 'no';
+    p.duel = { def: c.def, dir: { x: c.dir.x / l, z: c.dir.z / l }, side: c.side, bonus: c.bonus || 0, until: M.t + 1.2 };
+    H.moveTo = null; H.press = null; H.chase = null;
+    ev(M, 'duel', { id: p.id, side: c.side });
+    return 'ok';
+  }
   const dl = Math.hypot(c.dir?.x || 0, c.dir?.z || 0);
   if (!dl) return 'no';
   const dir = { x: c.dir.x / dl, z: c.dir.z / dl };
@@ -1000,6 +1017,21 @@ function humanTick(M) {
   if (H.press && (M.t > H.press.until || b.owner !== H.press.on)) H.press = null;
   if (H.chase && (M.t > H.chase.until || b.owner)) H.chase = null;
   const own = b.owner === p, st = H.stick;
+  if (p.duel) {                                   // 決断スローの 1対1：DF の横へ向かって運び、近づいたら（1.2 秒まで）仕掛ける
+    const D = p.duel, d = D.def;
+    if (!own || !d.on || M.phase !== 'play') p.duel = null;
+    else {
+      const dist = Math.hypot(d.x - p.x, d.z - p.z);
+      if (dist < 2.3 || M.t > D.until || d.state !== 'run') {
+        p.duel = null; p.state = 'feint'; p.st = 0.22; p.feint = d; p.feintDir = D.dir; p.feintBonus = D.bonus; p.feintDuel = D; p.carry = null; p.stats.drb++;
+        const sp = Math.hypot(p.vx, p.vz); p.vx = p.vx * 0.5 + D.dir.x * (1.6 + sp * 0.3); p.vz = p.vz * 0.5 + D.dir.z * (1.6 + sp * 0.3); p.fx = D.dir.x; p.fz = D.dir.z;
+        return;
+      }
+      const ux = (d.x - p.x) / dist, uz = (d.z - p.z) / dist;
+      p.tx = p.x + (ux * 0.7 + D.dir.x * 0.3) * 4; p.tz = p.z + (uz * 0.7 + D.dir.z * 0.3) * 4; p.run = 1.3; p.task = 'human';
+      return;
+    }
+  }
   if (st) {
     H.moveTo = null; H.press = null; H.chase = null;
     const k = own ? 4 : 6;
