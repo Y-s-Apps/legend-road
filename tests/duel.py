@@ -84,9 +84,9 @@ try:
                 res = None
                 for _ in range(40):
                     r = step(3)
-                    res = pg.evaluate("(() => { const M = window.__play.s.M; return M.events.slice(-30).reverse().find((e) => (e.type === 'beat' && e.id === M.me.id && e.duel) || (e.type === 'tackle' && e.on === M.me.id)) || null; })()")
+                    res = pg.evaluate("(() => { const M = window.__play.s.M; return M.events.slice(-30).reverse().find((e) => (e.type === 'beat' && e.id === M.me.id && e.duel) || ((e.type === 'tackle' || e.type === 'foul') && e.on === M.me.id)) || null; })()")
                     if res: break
-                print(f'  勝負：{res and ("抜いた" if res["type"] == "beat" else "止められた")}（{r["duel"]}、倍率 {r["slow"]}、音 {r["audio"]}）')
+                print(f'  勝負：{res and ("抜いた" if res["type"] == "beat" else "反則で止められた" if res["type"] == "foul" else "止められた")}（{r["duel"]}、倍率 {r["slow"]}、音 {r["audio"]}）')
                 if not res: print('  NG：勝負がつかない'); ok = False; continue
                 r = step(6); snap(f'result{tryN}')
                 if res['type'] == 'beat':

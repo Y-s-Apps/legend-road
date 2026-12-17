@@ -95,31 +95,40 @@ export const groundT = (v0, va) => (Math.atan(v0 * RBA) - Math.atan(va * RBA)) /
 export const groundReach = (v0) => Math.log((A + B * v0 * v0) / A) / (2 * B);
 
 // ---- 浮き球：仰角 el（ラジアン）、横の距離 d の地点で高さ hEnd（落ちてくるところ）になる速さを二分法で ----
-function flight(v0, el, hEnd, dMax) {
-  const q = { x: 0, y: BALL_R, z: 0, vx: 0, vy: v0 * Math.sin(el), vz: -v0 * Math.cos(el), spin: 0 };
+function flight(v0, el, hEnd, dMax, top = 0) {
+  const q = { x: 0, y: BALL_R, z: 0, vx: 0, vy: v0 * Math.sin(el), vz: -v0 * Math.cos(el), spin: 0, top };
   const h = 1 / 60;
   for (let t = 0; t < 6; t += h) {
     const py = q.y, pz = q.z;
     integrate(q, h);
     if (py > hEnd && q.y <= hEnd + 0.001) { const f = Math.min(1, (py - hEnd) / Math.max(1e-6, py - q.y)); return { d: -(pz + (q.z - pz) * f), t: t + h * f }; }
+    if (t > 0.05 && q.y <= BALL_R + 0.001 && q.vy <= 0) return { d: 0, t };     // 落ちる高さまで上がらずに地面に着いた：届かない（短い）
     if (-q.z > dMax + 30) break;
   }
   return { d: -q.z, t: 6 };
 }
 const LOFT = new Map();
-export function loftV0(d, el, hEnd = BALL_R) {
-  const key = `${Math.round(d * 2)}|${el.toFixed(2)}|${hEnd.toFixed(2)}`, c = LOFT.get(key);
+// top：縦の回転（負＝逆回転。浮き上がって、遠くまで長く飛ぶ）
+export function loftV0(d, el, hEnd = BALL_R, top = 0) {
+  const key = `${Math.round(d * 2)}|${el.toFixed(2)}|${hEnd.toFixed(2)}|${top.toFixed(2)}`, c = LOFT.get(key);
   if (c) return c;
-  const r = loftSolve(Math.round(d * 2) / 2, el, hEnd);
+  const r = loftSolve(Math.round(d * 2) / 2, el, hEnd, top);
   if (LOFT.size < 20000) LOFT.set(key, r);
   return r;
 }
-function loftSolve(d, el, hEnd) {
+function loftSolve(d, el, hEnd, top) {
   let lo = 3, hi = 45;
-  for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; if (flight(mid, el, hEnd, d).d < d) lo = mid; else hi = mid; }
+  for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; if (flight(mid, el, hEnd, d, top).d < d) lo = mid; else hi = mid; }
   const v0 = (lo + hi) / 2;
-  return { v0, t: flight(v0, el, hEnd, d).t };
+  return { v0, t: flight(v0, el, hEnd, d, top).t };
 }
+// 蹴る種類ごとの浮き球（仰角・逆回転・落ちる高さ）：'loft'（浮き球のパス）・'long'（ゴールキック・パント）・'cross'
+// 実際の目安：30m の浮き球 20 m/s 前後・最高 4〜5m、50m のロング 26 m/s 前後・最高 10m 前後、60m のゴールキック 28〜30 m/s・最高 13〜16m、クロス 20〜25 m/s・最高 3〜5m
+export function loftFor(kind, d, el) {
+  const L = LOFTK[kind] || LOFTK.loft, e = el ?? (kind === 'loft' && d > 35 ? L.elFar : L.el);
+  return { ...loftV0(d, e, L.hEnd, L.top), el: e, top: L.top };
+}
+const LOFTK = { loft: { el: 0.46, elFar: 0.54, top: -0.6, hEnd: 0.6 }, long: { el: 0.6, top: -0.8, hEnd: 0.6 }, cross: { el: 0.4, top: -0.3, hEnd: 1.5 } };
 
 // ---- シュートなど：from から速さ v・曲がり spin（縦の回転 top）で、ゴールの面（z = tz）の (tx, ty) を通るように向きを決める ----
 // 戻り値 { vx, vy, vz, t }（t は面に着くまでの時間）。届かないときは null

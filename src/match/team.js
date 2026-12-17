@@ -1,6 +1,6 @@
 // 布陣・先発の選び方・チームの形（ボールの位置と攻守で、各選手の立ち位置の目安を決める）
 // 立ち位置は「チームの向き」で考える：自分たちは −z へ攻め、自分のゴールは +z（z = +52.5）。チーム1 は x・z を反転して使う
-import { HX, HZ } from './const.js';
+import { HX, HZ, TUNE } from './const.js';
 
 // 役割：g＝グループ（GK CB SB CM AM WG CF）、x＝ふだんの左右、d＝守るときの深さ（0＝最終ライン、1＝最前線）、da＝攻めるときの深さ、
 // w＝攻めるときの幅の倍率、run＝裏へ走る、ov＝外を上がる（サイドバック）
@@ -61,7 +61,7 @@ export function shapeTarget(role, att, b, off, st) {
     const z = back - role.da * (back - front);
     return { x: clampX(role.x * role.w * st.width + b.x * 0.22), z: Math.max(off + 0.6, z) };
   }
-  const back = Math.max(4, Math.min(45, 0.58 * b.z + 22 + st.line));
+  const back = Math.max(4, Math.min(45 + TUNE.defLine, 0.58 * b.z + 22 + st.line + TUNE.defLine));
   const len = 27;
   const z = back - role.d * len;
   return { x: clampX(role.x * 0.78 + b.x * 0.42), z };
@@ -71,7 +71,8 @@ export function shapeTarget(role, att, b, off, st) {
 export function gkTarget(b, gkp = 70) {
   const gx = 0, gz = HZ, dx = b.x - gx, dz = b.z - gz, d = Math.hypot(dx, dz) || 1;
   // 遠いときは前へ（裏のボールに備える）。シュートの届く距離（35m 以内）では ゴールラインから 1〜2.5m
-  let k = d > 50 ? 14 : d > 38 ? 2.5 + (d - 38) * 0.9 : Math.max(0.8, Math.min(2.5, 0.5 + d * 0.06));
+  // 近いシュート（〜20m）では前に出て角度を消す（TUNE.gkOut m まで）
+  let k = d > 50 ? 14 : d > 38 ? 2.5 + (d - 38) * 0.9 : Math.max(0.8 + TUNE.gkOut * Math.max(0, Math.min(1, (20 - Math.abs(d - 10)) / 10)), Math.min(2.5, 0.5 + d * 0.06));
   k *= 0.9 + (gkp - 50) * 0.004;
   return { x: Math.max(-4.5, Math.min(4.5, gx + (dx / d) * k * 1.2)), z: gz + (dz / d) * k };
 }

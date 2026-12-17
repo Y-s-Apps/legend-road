@@ -107,6 +107,8 @@ export function createDirector(M, emit = () => {}) {
         phase = 'follow'; t = 0; dur = DUEL.followMax; emit('follow', { dur, hint: afterHint(p, M.teams[p.team], prefer) });
       }
     } else if (e.type === 'tackle' && e.on === p.id && pending) { emit('result', { ok: false, side: pending.side }); pending = null; }
+    // 一手のスローは、蹴った瞬間に終える（シュート・クロスが飛ぶあいだと、ゴールに入るところは実時間。ゆうてぃー「ゴールに入ってからの反応が遅い」）
+    if (e.type === 'kick' && e.id === p.id && phase === 'follow') end('kick');
   }
   return {
     get phase() { return phase; },
