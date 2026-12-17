@@ -227,11 +227,16 @@ def bake_ao(meshes, rays=96):
         a = mo.ao(d['P'], d['T'], d['N'], allP, allT, rays=rays)
         d['C'] = np.clip(0.42 + 0.62 * a ** 0.8, 0, 1)
 
-def face_light(body, M):
+def face_light(body, M, flat=0.0):
     """顔の頂点の陰は浅くする：細かいくぼみ（鼻の穴・くちびるの合わせ目）は顔の画像が受けもつ。頂点の陰は三角形が粗く、黒い穴に見える"""
     sv = body['sv']; ok = sv >= 0; i = sv[ok]
     lips = np.maximum(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV'][i]), 0); face = sample_mask(mask_image('mpfb_face.jpg'), M['mpfbUV'][i]) * M['W'][i, bi['head']]
-    lo = np.maximum(0.70 * np.clip(face * 2, 0, 1), 0.72 * (lips > 0.3)); C = body['C']; C[ok] = np.maximum(C[ok], lo)
+    # 鼻の下・鼻の穴のあたり（顔の正面の真ん中）も浅く：軽い体（body_lod1）では鼻の穴の奥の頂点が残ると、遠目に黒いひげ・開いた口に見える
+    Pf = body['P'][ok]; zh = M['zh']
+    mid = M['W'][i, bi['head']] * mo.sm(1.56, 1.585, Pf[:, 1]) * mo.sm(1.70, 1.675, Pf[:, 1]) * mo.sm(zh - 0.05, zh - 0.085, Pf[:, 2]) * mo.sm(0.045, 0.03, np.abs(Pf[:, 0]))
+    lo = np.maximum(np.maximum(0.70 * np.clip(face * 2, 0, 1), 0.72 * (lips > 0.3)), 0.72 * mid * (flat > 0)); C = body['C']; C[ok] = np.maximum(C[ok], lo)
+    if flat > 0:                    # 法線も正面（−Z）へ寄せる：粗い三角形では鼻の下の下向きの面が上唇まで広がって暗くなる
+        N = body['N']; k = (flat * mid)[:, None]; n = N[ok] * (1 - k) + np.array([0, 0, -1.0]) * k; N[ok] = n / np.linalg.norm(n, axis=1, keepdims=True)
 
 def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, morph_eps=2.2e-4, norm_eps=0.025, **kw):
     import head
@@ -241,7 +246,7 @@ def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=Fal
     if tex:
         head.textures(M0, einfo, outdir, zh); head.strands_texture(os.path.join(outdir, 'hair_strands.png')); head.strands_texture(os.path.join(outdir, 'hair_strands_curly.png'), 'curly', 11); print('顔と髪の画像を書いた')
     meshes = [('body', body), ('eyes', ey)]
-    bake_ao(meshes); ey['C'][:] = np.maximum(ey['C'], 0.85); face_light(body, M)
+    bake_ao(meshes); ey['C'][:] = np.maximum(ey['C'], 0.85); face_light(body, M, flat=0.35 if lod else 0.0)
     is_game = len(hair_layers) <= 4
     for st in head.STYLES:
         bangs = st in ('fringe', 'center', 'mash')
@@ -254,7 +259,7 @@ def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=Fal
             M2 = regions(reduce(dict(M0), cur_lod, face_w=2.0, hand_w=0.1), L); b2 = build_body(M2, L, boots_glb, 220, morph_eps=4.0e-4, norm_eps=0.04)
             if len(b2['T']) <= 2984 or cur_lod <= 1150: break
             cur_lod -= 12
-        m2 = [('body_lod1', b2)]; bake_ao(m2, 64); face_light(b2, M2); meshes += m2
+        m2 = [('body_lod1', b2)]; bake_ao(m2, 64); face_light(b2, M2, flat=0.6); meshes += m2
     out = os.path.join(outdir, name); write_glb(out, meshes, M['J'])
     tot = len(body['T']) + len(ey['T']) + max(len(d['T']) for n, d in meshes if n.startswith('hair_'))
     print(f'{name}：{os.path.getsize(out) // 1024} KB、1人ぶん {tot} 三角形（body {len(body["T"])}・目 {len(ey["T"])}）')

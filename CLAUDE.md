@@ -32,7 +32,7 @@
 |---|---|---|---|
 | Gemini | アウェイ席の観客の声 | audio-spec/BRIEF3.md・PROMPT3.md、ブランチ audio-away | 発注書を書いた（2026-12-17）。ゆうてぃーが Antigravity に貼る |
 | Gemini | 練習のミニゲームに、トラップ・ダイブを使うメニュー | practice-spec/BRIEF2.md・PROMPT2.md、ブランチ practice-motions | 発注書を書いた（2026-12-17）。ゆうてぃーが Antigravity に貼る |
-| Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 発注書を書いた（2026-12-17）。ゆうてぃーが Antigravity で Carbon を選んで貼る |
+| Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 届いた（PR #44）。ソーイが確かめ、遠くの選手の顔の影を直して PR（ブランチ claude/project-thread-0m5gcn。中身は §7「Carbon の顔と髪を確かめた」）。ゆうてぃーの見た目の確認待ち |
 
 ---
 
@@ -177,11 +177,13 @@ scripts/model_mpfb/       選手モデルを MPFB2 の素体（CC0）から作�
                           mpfb.py（素体・係数・関節・重みを読む）、pose.py（気をつけの姿勢・指・17本の骨）、build.py（足を外す・軽くする・部位に切る）、
                           assemble.py（服の殻とふちの段・スパイク・UV・陰・GLB）、head.py（目・髪・顔と生え際の画像）、meshops.py（切る・ならす・軽くする・陰）、
                           faces.py（顔のパターン＝MPFB の顔の係数の組）、dbg.py＋tests/dev/meshview.html（形だけを撮る）、assets/boots.npz（スパイク。GPT の1回目の形）
-public/models/            選手モデル：player.glb（試合用）、player_hi.glb（アップ用）、face_01.png、head_detail.png、scalp_full／fade／buzz.png（地肌に見える髪）、hair_strands.png・hair_strands_curly.png（毛流れ）
+public/models/            選手モデル：player.glb（試合用）、player_hi.glb（アップ用）、face_01.png（くちびる・まつげ）、brows.png（まゆ。白＝髪より少し暗い色でぬる）、head_detail.png、scalp_full／fade／buzz／part.png（地肌に見える髪。part＝センターパートの分け目）、hair_strands.png・hair_strands_curly.png（毛流れ）
 src/three/models.js       モデルと画像を読みこむ。spawnPlayer(o, 'hi'|'game'|'far')。読めないときは手作りの体（makePlayer）
-src/three/looks.js        見た目の選択肢（three.js なし。画面の選択肢にもそのまま使える）：HAIR_STYLES 8・HAIR_COLORS 7・FACES 6・SKINS 6、randomLook(rnd, o, origin)＝選手ごとの決まった見た目、
+src/three/looks.js        見た目の選択肢（three.js なし。画面の選択肢にもそのまま使える）：HAIR_STYLES 10・HAIR_COLORS 7・FACES 12（a〜l）・SKINS 6、randomLook(rnd, o, origin)＝選手ごとの決まった見た目、
                           originOf(p)＝出生地と名前から出身（jp・kr・mix・br・eu・af・la・me・sea）。肌・顔・髪の色の出やすさを出身で変える
-tests/variety.py          髪型・髪色・顔を、ゲームと同じ読みこみで並べて撮る（styles|colors|faces|face|parts|mouth|mix。--models DIR で public に置く前のモデルを見る）→ tests/out/variety_*.jpg
+tests/variety.py          髪型・髪色・顔を、ゲームと同じ読みこみで並べて撮る（styles|colors|faces|face|parts|mouth|mix|camcmp。--models DIR で public に置く前のモデルを見る。アップは 1.6m・視野 11.5°、--cam wide で前の 0.62m・28°）→ tests/out/variety_*.jpg
+tests/face_check.py       選手モデルの検査：大きさと三角形の上限、骨の位置（main とのずれ 3mm 未満）、メッシュ・モーフの名前と looks.js の id、出やすさの配列の長さ、日本人の同じ顔の割合（25% 以下）
+tests/face_ui.py          選手作成の「見た目」を3機種でスクロールして撮り、髪型 10・顔 12 のボタンがはみ出さない・2行にならないかを見る → tests/out/face_ui_*
 tests/closeup.py          GLB の選手の顔・上半身・全身を、アップ用の光で大きく撮る
 src/career/               キャリアの中身（画面なし。node でも動く）：
                           rng.js（シード付き乱数。状態に位置を保存）、data.js（クラブと選手。setData で渡す）、attrs.js（能力・ポジションの型・総合力・成長のポイント）、
@@ -648,3 +650,16 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
   - 守らせること：骨の位置は 3mm 未満のずれ、メッシュとモーフの名前・UV・いまの id、大きさ（player.glb 1,000KB・player_hi.glb 2,000KB まで）と三角形の上限、作り直しは毎回同じバイト。さわってよいのは scripts/model_mpfb・public/models・looks.js などの決まった所だけ。
   - 作り直せることを確かめた：fetch_mpfb.sh が顔の targets（head・nose・chin など）を取っていなかった（macrodetails だけ）ので、targets をぜんぶ取るように直した。そのうえで assemble.py --tex --hi が、いまの public/models と1バイトもちがわないファイルを作った（8秒）。
   - いまの見た目（tests/variety.py）：顔はアップで横に広くほおがふくらんで見え、a・b・c がよく似ている。試合用の髪は、毛先とてっぺんの輪郭が階段のようにぎざぎざ（twoblock・mash・volume・curly）、後ろに点々の穴（fade・twoblock）、short と volume が正面から同じ。
+- Carbon の顔と髪を確かめた（2026-12-17、PR #44。ソーイが確かめて、ブランチ claude/project-thread-0m5gcn でつないだ）：
+  - 届いたもの：髪型 10（fringe＝前髪おろし・center＝センターパート。分け目は scalp_part.png）、顔 12（a〜f の id と性格はそのまま、g 切れ長・h 童顔・i 面長・j たれ目・k 大人顔・l くっきり）、
+    まゆを brows.png に分けて髪の色より少し暗くぬる（gltfPlayer.js の browColor・kit.js）、髪の材質に alphaToCoverage とミップマップの濃さの補い（材質は1つのまま）、遠く用は切り抜きのしきい値を下げる、試合用の耳・アップバング・e と f の鼻。
+  - 「顔がつぶれて見える」の原因（REPORT の数字）：素体 asian-male-young の頬骨の幅が 15.5cm（日本人の平均 14〜14.5cm）＋アップの撮り方（0.62m・28° で顔の真ん中が +24% 大きく写る）。
+    → pose.py の TARGETS に骨を動かさない頭の係数（head-scale-horiz-decr 0.4 など）で 14.35cm に。tests/variety.py・closeup.py は 1.6m・11.5° で撮る。ゲームの選手作成のカメラ（scenes.js の 'face'）は約 3m から撮っていてゆがみは出ていない。
+  - ソーイが確かめたこと：§6 の範囲の外は変えていない。骨の位置のずれ 0.000mm、メッシュ・モーフの名前と id はそろう、player.glb 927KB・player_hi.glb 1,873KB、試合用 1人 8,470・アップ用 19,545 三角形、body_lod1 2,978（上限の中）。
+    作り直しは同じ環境では毎回同じバイト。Carbon の環境（Windows）とソーイの環境（Linux）では、形・骨・画像の画素は同じで、小数の丸め（1e-18 の符号）と PNG の圧縮だけちがう（main でも同じ）。外の素材はなし（MPFB2 の CC0 だけ。作り直すと画像が画素まで同じ）。
+    face_check・face_ui（3機種）・smoke・camshots・watch・anim model・variety（全モード）・closeup・career_ui（3機種）OK。
+    career_ui は Linux の決まったフォントの場所（NotoSansCJK-Bold.ttc）を読むので、フォントがない環境ではシートを作るところで止まる（個々の画面は撮れる）。
+  - ソーイが直したこと：遠く用の体（body_lod1）で、正面を向いた選手の鼻の下に黒いかたまりが出た（6〜10m から見ると、ちょびひげか開いた口に見える。12 の顔すべて）。
+    原因は軽くした粗い三角形で、鼻の下の下向きの面（光が当たらない）が上唇まで広がること。→ assemble.py の face_light(flat)：顔の正面の真ん中（鼻〜口）の頂点の陰を浅くし、法線を正面へ寄せる（遠く用 0.6、試合用 0.35。アップ用は変えない）。player.glb だけ作り直した。
+  - 見た目で残っているところ（ゆうてぃーに見てもらう）：前髪おろしの毛先が四角い歯のようにそろって見える、明るい髪色（金・アッシュ）で毛流れの画像がジグザグの縞に見える、明るい色のパーマが木目のよう、
+    試合用の後頭部に縦の合わせ目がうっすら、fade の刈り上げの上に段（ふち）が見える。体格のモーフと頭の法線マップは見送り（大きさの余裕を残すため）。
