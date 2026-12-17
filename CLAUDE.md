@@ -24,7 +24,7 @@
 | 2 | 試合エンジンの薄いところ | シュートの多くがミドル、クロスとスルーパスが少ない。**キックの軌道・さわった判定（2026-12-17 夕の実機の感想）もここで**。#40 の感想（GK の向き・ゴールのあとの反応・勝手に歩く）も | できた（PR #41、マージ済み。中身は §7「試合エンジンの薄いところ（2026-12-17）」）。実機の確認待ち |
 | 3 | かんたん操作 | タップで移動＋なぞる（仕様書「かんたん（片手）」）。決断スローはタップで選ぶ | まだ |
 | 4 | 3D の試合に効かせる | 難易度・スキル・天気・ナイター | まだ |
-| 5 | GK の操作のしくみ | 構え・飛ぶ向き・キャッチかはじくか。ダイブの見た目は、あとで public/motions の gk_dive に差し替える | まだ |
+| 5 | GK の操作のしくみ＋動きの組みこみ | 構え・飛ぶ向き・キャッチかはじくか。public/motions の 19 の動きを anim.js に組みこむ（練習の clip.js と同じ形の anim.play。practice-spec/BRIEF2.md §3）：GK のダイブ・起き上がり、トラップ、スライディング、走り・キック・止まる・切り返し・ヘディング・喜ぶ（2026-12-17、ゆうてぃー「いいよ」。Fable ではなくここでソーイが） | まだ |
 
 並べて進めるもの：
 
@@ -32,8 +32,7 @@
 |---|---|---|---|
 | Gemini | アウェイ席の観客の声 | audio-spec/BRIEF3.md・PROMPT3.md、ブランチ audio-away | 発注書を書いた（2026-12-17）。ゆうてぃーが Antigravity に貼る |
 | Gemini | 練習のミニゲームに、トラップ・ダイブを使うメニュー | practice-spec/BRIEF2.md・PROMPT2.md、ブランチ practice-motions | 発注書を書いた（2026-12-17）。ゆうてぃーが Antigravity に貼る |
-| Fable 5.2 | public/motions の 19 の動きを anim.js に組みこむ | （練習の clip.js と同じ形の anim.play を用意する。practice-spec/BRIEF2.md §3） | Fable が使えるとき（別料金。ゆうてぃーがよいと言ったら） |
-| Fable 5.2 | 選手の顔と髪の残り | §7「ゆうてぃーの感想（2026-12-15、一覧を見て）」 | 同上 |
+| Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 発注書を書いた（2026-12-17）。ゆうてぃーが Antigravity で Carbon を選んで貼る |
 
 ---
 
@@ -45,6 +44,8 @@
 - ゆうてぃーにしかできない作業（リポジトリ作成、Pages の設定、実機での確認）は、手順をつけて頼む。
 - 作業ごとのおすすめモデル（2026-12-17 に変更。ゆうてぃーは Claude の Pro プランで、Pro では Fable は使ったぶんだけの別料金＝usage credits）：
   ぜんぶ Claude Opus 5.5 で進める（ロジック・3D・試合エンジンは high、土台・不具合修正・リリースは medium）。Fable 5.2 は、ゆうてぃーが別料金でよいと言ったときだけ。
+  Gemini 4 Carbon（2026-12-17、ゆうてぃー「Antigravity で使える」）：有料の Google AI Pro の Antigravity で使える（Google の枠。別料金なし）。力は Opus 5.5 と同じくらい〜少し上、Fable より下（Artificial Analysis の総合 Fable 65・Carbon 60・Opus 5.5 59）。トークンを多めに使う。
+  → Fable 待ちだった仕事のうち、ほかとつながりの少ない「顔と髪」は Carbon に発注書で頼む。つながりの強い「動きの組みこみ」は §0 の 5 でソーイが（ゆうてぃー「いいよ」）。
 - 分担（2026-12-17、ゆうてぃー「Opus 5.5 でいいところまで全体的に作る」「CLI で枠組みを作る」）：入口と出口がはっきりした、ほかとつながりの少ない仕事は Gemini（Antigravity・Gemini CLI。Google の枠）に
   発注書（○○-spec/BRIEF*.md）＋ブランチで頼み、ソーイが確かめてつなぐ（練習・動き・音・Blender の動き）。試合エンジン・操作・カメラ・キャリア・UI のように、つながりの強いところはソーイが作る。
 - 1つの仕事ごとに新しいチャットにする（長いチャットほど枠を多く使う）。前の話は CLAUDE.md に残す。
@@ -127,6 +128,7 @@ tests/practice_ui.py      練習の画面を3機種で撮る（説明・プレ�
 practice-spec/            練習のミニゲームの発注書：BRIEF.md（仕様・入口と出口・合格テスト）、PROMPT.md（Antigravity に貼る文）。REPORT.md は Gemini が書く
 motion-spec/              選手の動き（モーションキャプチャ）の発注書：BRIEF.md・PROMPT.md。Gemini が public/motions/*.json と LICENSES.md・REPORT.md を作る
 audio-spec/               観客の声と試合の音（本物の録音）の発注書：BRIEF.md・PROMPT.md。Gemini が public/audio/*.mp3 を差し替え、LICENSES.md・REPORT.md を書く
+face-spec/                選手の顔と髪の仕上げの発注書（Gemini 4 Carbon）：BRIEF.md・PROMPT.md。Carbon が REPORT.md と前後の画像 shots/ を書く
 src/three/stage.js        3Dの描画、画質の自動調整（重いと 高→中→低 に下げる）
 src/three/stadium.js      ピッチ、ゴール、スタンドと観客、屋根と照明、広告ボード、光
 src/three/body.js         選手の体。骨17本のスキンメッシュを数値から作る（外部の3Dデータなし）。形は全選手で共有
@@ -171,7 +173,7 @@ tests/kick.py             キックを走りながら蹴って、数字（軸足
 tests/dev/headcmp.html    開発用：GLB を形だけ（肌色1色）で、頭のアップを同じ光で撮る
 src/viewport.js           画面の本当の大きさ（iPhone のホーム画面アプリで innerHeight が短くなる不具合の対策）。CSS の --app-h
 scripts/model_spec/mpfb_pure.py  MPFB2 の素体に係数をそのまま当てた体を GLB にする（届いたモデルが MPFB2 の形をどれだけ動かしたか見比べる）
-scripts/model_mpfb/       選手モデルを MPFB2 の素体（CC0）から作る：fetch_mpfb.sh（素材を取る）→ assemble.py --tex --hi（public/models/ に書く）
+scripts/model_mpfb/       選手モデルを MPFB2 の素体（CC0）から作る：fetch_mpfb.sh（素材を取る。targets はぜんぶ）→ assemble.py --tex --hi（public/models/ に書く。約8秒、毎回同じバイト）
                           mpfb.py（素体・係数・関節・重みを読む）、pose.py（気をつけの姿勢・指・17本の骨）、build.py（足を外す・軽くする・部位に切る）、
                           assemble.py（服の殻とふちの段・スパイク・UV・陰・GLB）、head.py（目・髪・顔と生え際の画像）、meshops.py（切る・ならす・軽くする・陰）、
                           faces.py（顔のパターン＝MPFB の顔の係数の組）、dbg.py＋tests/dev/meshview.html（形だけを撮る）、assets/boots.npz（スパイク。GPT の1回目の形）
@@ -641,3 +643,8 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
     tests/watch.py・play.py・duel.py（3機種）・setpiece.py・smoke、試合を見る（3D）の動画（tests/dev/watch_event.py：goal・save・kick:cross・kick:through・out:corner・kick:loft）。
   - 残り：シュートのブロックは 2%（実際の J1 は 2割ほど）。決断スローになる 1対1 が減った（main 2.8 → 0.9〜1.5回／試合。ラインが下がりサイドからの攻めが増えたため）。
     オフサイドが 3.3 に増えた。自動の位置どりを切ったので、ボットの human_sim では自分の関わりが減る（実際に遊ぶ人はスティックで動く）。
+- 顔と髪の仕上げを Gemini 4 Carbon に頼む（2026-12-17、ゆうてぃー「Antigravity で Gemini Carbon が使える。Fable の代わりにならないかな」→ ソーイの案「顔と髪は Carbon、動きの組みこみはソーイ」に「いいよ」）：
+  - 発注書 face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair。中身：前髪おろし（fringe）・センターパート（center）、髪のまだらとぎざぎざ、顔 6 → 12（a〜f の id は残す）と「つぶれて見える」原因（カメラか素体か）を数字で、試合用の耳・アップバング・e と f の鼻・まゆを髪の色に。余裕があれば体格のモーフ・法線マップ。
+  - 守らせること：骨の位置は 3mm 未満のずれ、メッシュとモーフの名前・UV・いまの id、大きさ（player.glb 1,000KB・player_hi.glb 2,000KB まで）と三角形の上限、作り直しは毎回同じバイト。さわってよいのは scripts/model_mpfb・public/models・looks.js などの決まった所だけ。
+  - 作り直せることを確かめた：fetch_mpfb.sh が顔の targets（head・nose・chin など）を取っていなかった（macrodetails だけ）ので、targets をぜんぶ取るように直した。そのうえで assemble.py --tex --hi が、いまの public/models と1バイトもちがわないファイルを作った（8秒）。
+  - いまの見た目（tests/variety.py）：顔はアップで横に広くほおがふくらんで見え、a・b・c がよく似ている。試合用の髪は、毛先とてっぺんの輪郭が階段のようにぎざぎざ（twoblock・mash・volume・curly）、後ろに点々の穴（fade・twoblock）、short と volume が正面から同じ。
