@@ -58,6 +58,9 @@ try:
                     r = step(3)
                 r = step(40)   # カメラが落ち着くまで
                 if not (r['ready'] and r['setp']): print(f'  NG {label}：キッカーの待ちにならない', r); ok = False; continue
+                step(9)   # カメラを切り替えたときの暗転（0.25 秒）が明けてから撮る
+                fade = pg.evaluate("+getComputedStyle(document.querySelector('.play .cutfade')).opacity")
+                if fade > 0.05: print(f'  NG {label}：切り替えの暗転が残っている（{fade}）'); ok = False
                 snap(f'{key}_ready')
                 lay = pg.evaluate(LAYOUT)
                 bad = []
