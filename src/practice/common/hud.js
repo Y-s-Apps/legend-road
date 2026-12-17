@@ -44,7 +44,7 @@ export function setCrowd(audio, vol) {
 //   opts = { id, title, descHtml, hintHtml, stick, ctx, onStart, onGesture, onUpdate, onFinish, onDispose }
 //   戻り値：Promise<{ score, stats, summary } | null>
 export function runPracticeShell(opts) {
-  const { id, title, descHtml, hintHtml, stick = false, ctx, howto = [] } = opts;
+  const { id, title, descHtml, hintHtml, stick = false, swipeSlow = true, ctx, howto = [] } = opts;
   // 説明のカード：1行のめあて＋指の動きの絵つきの操作（ゆうてぃー「説明カードがよくわからない」）
   const rows = howto.map(([k, t]) => `<li>${gestureIcon(k)}<p>${t}</p></li>`).join('');
   const { root, stage, audio } = ctx;
@@ -54,6 +54,7 @@ export function runPracticeShell(opts) {
     <div class="pr-touch" aria-hidden="true"></div>
     <canvas class="pr-stick-cv" hidden></canvas>
     <div class="pr-slow-edge" hidden></div>
+    <div class="pr-slow-vignette" hidden></div>
     <header class="pr-top">
       <div class="pr-pill" aria-live="off">
         <span class="pr-tag">${title}</span>
@@ -82,6 +83,7 @@ export function runPracticeShell(opts) {
   const touchEl = wrap.querySelector('.pr-touch');
   const stickCv = wrap.querySelector('.pr-stick-cv');
   const slowEdge = wrap.querySelector('.pr-slow-edge');
+  const slowVig = wrap.querySelector('.pr-slow-vignette');
   const statEl = wrap.querySelector('[data-stat]');
   const clockEl = wrap.querySelector('[data-clock]');
   const bannerEl = wrap.querySelector('[data-banner]');
@@ -158,11 +160,14 @@ export function runPracticeShell(opts) {
       bannerTimer = dur;
     },
     setSlow,
+    setVignette(on) { slowVig.hidden = !on; },
     setStick(v) { gestures.setStick(v); if (!v) drawStick(null); },
     finish(res) {
       if (phase === 'result' || phase === 'done') return;
       phase = 'result';
       setSlow(false);
+      slowVig.hidden = true;
+      try { audio?.muffle?.(false); } catch (e) { /* 無音環境 */ }
       drawStick(null);
       footEl.hidden = true;
       api.coach(null);
@@ -192,8 +197,8 @@ export function runPracticeShell(opts) {
       if (ev === 'stick') drawStick(e);
       if (ev === 'stickEnd') drawStick(null);
       if (phase !== 'play' || held) return;
-      if (ev === 'swipeStart') setSlow(true);
-      if (ev === 'swipe' || ev === 'swipeCancel') setSlow(false);
+      if (swipeSlow && ev === 'swipeStart') setSlow(true);
+      if (swipeSlow && (ev === 'swipe' || ev === 'swipeCancel')) setSlow(false);
       opts.onGesture?.(ev, e, api);
     });
   }
@@ -227,6 +232,8 @@ export function runPracticeShell(opts) {
     resolved = true;
     phase = 'done';
     setSlow(false);
+    slowVig.hidden = true;
+    try { audio?.muffle?.(false); } catch (e) { /* 無音環境 */ }
     setCrowd(audio, 0);
     gestures.destroy();
     opts.onDispose?.();

@@ -19,12 +19,16 @@ import { shootGame } from './shoot/view.js';
 import { passGame } from './pass/view.js';
 import { duelGame } from './duel/view.js';
 import { gkGame } from './gk/view.js';
+import { trapGame } from './trap/view.js';
+import { pkGame } from './pk/view.js';
 
 export const GAMES = {
   shoot: { title: 'シュート練習', run: shootGame },
   pass: { title: 'パス回し', run: passGame },
   duel: { title: '1対1', run: duelGame },
   gk: { title: 'セービング', run: gkGame },
+  trap: { title: 'トラップ', run: trapGame },
+  pk: { title: 'PK ストップ', run: pkGame },
 };
 
 export const available = (menu) => !!GAMES[menu];
