@@ -111,7 +111,8 @@ scripts/sim_league.py     他会場の計算式でリーグを3,000シーズン�
 scripts/make_icons.py     アプリのアイコンを描く（cairo）
 scripts/audio_gen.py      観客音の合成（LEGEND GOALS から。2026-12-17 に本物の録音へ替えたので、いまは使っていない）
 scripts/audio_fetch/      本物の録音を取って整える（Gemini。fetch.py＝Freesound から CC0 を確かめて取る、process.py＝切り出し・音量・ループ）。元の録音は raw/（.gitignore）
-public/audio/             観客の声と試合の音 13（観客の声 7＝bed・bed_hot・swell・ooh・groan・roar・cheer_b はミラントアの同じ録音、kick・kick_soft・post・whistle_short・whistle_long・slow）。出どころは audio-spec/LICENSES.md
+public/audio/             観客の声と試合の音 14（観客の声 7＝bed・bed_hot・swell・ooh・groan・roar・cheer_b はミラントアの同じ録音、cheer_j＝ゆうてぃーが J1 の観客席で撮った録音、kick・kick_soft・post・whistle_short・whistle_long・slow）。出どころは audio-spec/LICENSES.md
+scripts/audio_user/       ゆうてぃーが撮った録音から作る音：make_cheer_j.py（cheer_j.mp3）。元の録音は raw/（.gitignore。リポジトリには入れない）
 tests/audio_check.py      音の長さ・音量（LUFS・ピーク）・ループのつなぎ目・大きさを測る。tests/audio_preview.html は試聴のページ（npm run dev で開く）
 scripts/mocap/            CMU のモーションキャプチャ → 17本の骨（Gemini。fetch.py・asf_amc.py・retarget.py・skeleton.py・build.py）。元のデータは raw/（.gitignore）
 public/motions/           選手の動き 10（run_jog・run_sprint・shot_r/l・pass_r/l・stop・cut_180・header・celebrate）。まだゲームでは使っていない（anim.js への組みこみは Fable 5.2 で）
@@ -482,4 +483,11 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
       スローの時間は決断＋一手で試合の 1〜1.5%（なぞるスローは別。仕様書の上限は 1割）。AI だけの試合（match_sim）と human_sim の数字は main と同じ。
     - 確かめたこと：tests/duel.py（3機種で 0.25 倍・矢印と文字が画面の中で重ならない・こもる音 → 弾いて実時間 → 抜いて 0.35 倍）、play.py・career_play・practice_ui・watch・smoke OK。
   - まだのもの：実機での音の聞こえ方（耳での確認）、アウェイの観客席の声（いまはホームの観客だけ）、決断スローの矢印の見やすさ（実機で）、かんたん操作の決断スロー（タップで選ぶ）。
+- Jリーグの観客の声を足した（2026-12-17、ブランチ crowd-jleague。ゆうてぃーが J1 の試合のゴールのあとを観客席で撮った動画 6.3 秒を「歓声の参考に」持ってきた → 「使えるところがあるなら使いたい」）：
+  - 数字で比べると、声の高さの分布と音量の揺れはミラントアの歓声とほとんど同じ。違いは手拍子（と、スマホが観客席の中にあるぶんの低い音）。
+  - 使ったのは盛り上がりの山（はじめの 1.6 秒）を除いた、手拍子まじりの部分。1.2〜1.8 秒の切れ端に切って左右べつべつに並べ直した 20 秒のループ（scripts/audio_user/make_cheer_j.py → public/audio/cheer_j.mp3、−21 LUFS、314KB）。
+  - 聞き比べ（A＝いままで／B＝重ねる）でゆうてぃーが B に決めた。ホームのゴール（中立も）の 3 秒後から 0.64（歓声が鳴っているあいだ）→ 0.8 で重ね、熱さが冷めるのに合わせて消す（createCrowd の goalAt・audio.layer）。アウェイのゴールでは重ねない。
+  - 設定のクレジットを今の素材に直した（Freesound は itmightgetloud と効果音の5人、「ゴールのあとの手拍子まじりの歓声：作者が J1 の観客席で撮った録音」）。
+  - 動画に応援歌・場内の音楽・アナウンスが入っていないかは、ソーイは耳で確かめられない（数字では音楽らしい音程の線はなかった）。入っていたら、ゆうてぃーに言ってもらってその部分を外す。
+- ゆうてぃーの決定（2026-12-17）：Gemini の Blender の動き（PR #32）のライセンスは CC0 のままでよい。トラップの作り直しと gk_getup_l は motion-spec/FIX2.md で Gemini に頼んだ（実行中）。
 

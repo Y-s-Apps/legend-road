@@ -4,8 +4,9 @@ import { settings } from './settings.js';
 // 本物の録音（Freesound の CC0。audio-spec/LICENSES.md）。slow だけは効果音の合成
 // 観客の声（bed・bed_hot・swell・roar・ooh・groan・cheer）は、ぜんぶ同じスタジアム（FC St. Pauli のミラントア）の録音。
 // どれも音量 1.0 で鳴らしてつり合うように、大きさをそろえてある（bed −25・bed_hot −21・swell −19・groan −19・ooh −18・cheer −17・roar −15 LUFS）
+// cheer_j だけは、ゆうてぃーが J1 の試合の観客席で撮った録音から作った層（手拍子まじりの歓声、−21 LUFS のループ）。ホームのゴールの余韻に重ねる（scripts/audio_user/）
 const FILES = {
-  bed: 'bed.mp3', bed_hot: 'bed_hot.mp3', cheer: 'cheer_b.mp3', roar: 'roar.mp3', ooh: 'ooh.mp3', groan: 'groan.mp3', swell: 'swell.mp3',
+  bed: 'bed.mp3', bed_hot: 'bed_hot.mp3', cheer_j: 'cheer_j.mp3', cheer: 'cheer_b.mp3', roar: 'roar.mp3', ooh: 'ooh.mp3', groan: 'groan.mp3', swell: 'swell.mp3',
   kick: 'kick.mp3', kick_soft: 'kick_soft.mp3', post: 'post.mp3', whistle_short: 'whistle_short.mp3', whistle_long: 'whistle_long.mp3', slow: 'slow.mp3',
 };
 // 観客の反応：強いものが鳴っているあいだは、弱いものを重ねない。duck＝鳴っているあいだ、ざわめきを何倍に下げるか
@@ -14,7 +15,7 @@ const REACT = { swell: { pri: 1, duck: 0.8 }, ooh: { pri: 2, duck: 0.7 }, groan:
 let ctx = null, master = null;
 // 観客の声の流れ：[bed → bedG, bed_hot → hotG] → duckG（反応のあいだ下げる）→ moodG（失点のあと静まる）→ levelG（画面ごとの大きさ）→ lp（スローでこもらせる）→ slowG（スローで小さく）→ crowdG（quiet で 0）→ master
 //                 反応 → それぞれの g → lp（同じ観客なので、こもり方もいっしょ）
-let bedG = null, hotG = null, duckG = null, moodG = null, levelG = null, lp = null, slowG = null, crowdG = null, beds = null;
+let bedG = null, hotG = null, jG = null, duckG = null, moodG = null, levelG = null, lp = null, slowG = null, crowdG = null, beds = null;
 let heat = 0, cur = null, muffled = false;
 const buffers = {}, loading = {};
 const live = new Set();   // 鳴っている反応・効果音（quiet で止める）
@@ -47,12 +48,13 @@ function graph() {
   bedG = ctx.createGain(); hotG = ctx.createGain();
   const [a, b] = mix(heat); bedG.gain.value = a; hotG.gain.value = b;
   bedG.connect(duckG); hotG.connect(duckG);
+  jG = ctx.createGain(); jG.gain.value = 0; jG.connect(moodG);   // Jリーグの観客の声の層（ざわめきのダッキングは受けない。大きさは layer() で）
 }
 async function startBeds() {
   if (beds) return beds;
-  beds = Promise.all([load('bed'), load('bed_hot')]).then(([b0, b1]) => {
+  beds = Promise.all([load('bed'), load('bed_hot'), load('cheer_j')]).then(([b0, b1, b2]) => {
     const t = now() + 0.05;
-    for (const [buf, g] of [[b0, bedG], [b1, hotG]]) { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(g); s.start(t); }
+    for (const [buf, g] of [[b0, bedG], [b1, hotG], [b2, jG]]) { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(g); s.start(t); }
     return true;
   }).catch((e) => { beds = null; throw e; });
   return beds;
@@ -94,6 +96,8 @@ export const audio = {
     to(bedG.gain, a, tau); to(hotG.gain, b, tau);
   },
   get heatNow() { return heat; },
+  // Jリーグの観客の声の層（手拍子まじりの歓声）の大きさ。0〜1。tau：近づく速さ（秒）
+  layer(v, tau = 0.7) { if (jG) to(jG.gain, Math.max(0, v), tau); },
   // 静まる（アウェイのゴールのあと）：ざわめきを sec 秒のあいだ 0.6 倍に、そのあと 2 秒ほどで戻す
   hush(sec) {
     if (!moodG) return;
@@ -146,7 +150,7 @@ export const audio = {
   quiet() {
     if (!ctx) return;
     if (levelG) to(levelG.gain, 0, 0.15);
-    if (lp) { to(lp.frequency, 18000, 0.1); to(slowG.gain, 1, 0.1); to(duckG.gain, 1, 0.1); to(moodG.gain, 1, 0.1); }
+    if (lp) { to(lp.frequency, 18000, 0.1); to(slowG.gain, 1, 0.1); to(duckG.gain, 1, 0.1); to(moodG.gain, 1, 0.1); to(jG.gain, 0, 0.1); }
     muffled = false;
     for (const it of live) { try { to(it.g.gain, 0, 0.08); it.src.stop(now() + 0.4); } catch (e) { /* もう止まっている */ } }
     live.clear(); cur = null;
@@ -155,7 +159,7 @@ export const audio = {
   // テスト用：いまの音の様子
   debug() {
     if (!ctx || !bedG) return null;
-    return { t: now(), heat, bed: bedG.gain.value, hot: hotG.gain.value, duck: duckG.gain.value, mood: moodG.gain.value, level: levelG.gain.value, lp: lp.frequency.value, slow: slowG.gain.value, cur: cur?.name ?? null, live: live.size };
+    return { t: now(), heat, bed: bedG.gain.value, hot: hotG.gain.value, layer: jG.gain.value, duck: duckG.gain.value, mood: moodG.gain.value, level: levelG.gain.value, lp: lp.frequency.value, slow: slowG.gain.value, cur: cur?.name ?? null, live: live.size };
   },
   // テスト用：鳴っている音をそのまま録る（MediaRecorder に渡す MediaStream）
   tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); master.connect(d); return d.stream; },

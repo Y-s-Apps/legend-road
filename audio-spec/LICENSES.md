@@ -1,6 +1,6 @@
 # 音声ファイルの出どころとライセンス（LICENSES.md）
 
-`public/audio/*.mp3`（全 13 ファイル）のうち外部録音を使用する **12 ファイルはすべて CC0 1.0 Universal（パブリックドメイン）** の実録音（Freesound.org）から加工して作成しています。残る `slow.mp3` のみ、発注書その1 §2 の許可に基づき効果音として自前合成（`scripts/audio_fetch/process.py`）しています。
+`public/audio/*.mp3`（全 14 ファイル）のうち外部録音を使用する **12 ファイルはすべて CC0 1.0 Universal（パブリックドメイン）** の実録音（Freesound.org）から加工して作成しています。`slow.mp3` は発注書その1 §2 の許可に基づき効果音として自前合成（`scripts/audio_fetch/process.py`）、`cheer_j.mp3` はこのゲームの作者（ゆうてぃー）が J1 の試合の観客席で自分で撮った録音から作っています（下の「作者の録音」）。
 
 - 観客の声 7 ファイル（`bed.mp3`, `bed_hot.mp3`, `swell.mp3`, `roar.mp3`, `ooh.mp3`, `groan.mp3`, `cheer_b.mp3`）はすべて、FC St. Pauli ミラントア・スタジアム（約 29,546 人）で録られた同一パック「Sound Of Sankt Pauli」（作者 `itmightgetloud`）の CC0 1.0 録音 5 本から作成しています。
 - 1回目で使用していた別スタジアム・別作者の観客録音（FunWithSound・ShangusBurger・mrrap4food・FoolBoyMedia）はすべて外しました。
@@ -35,6 +35,14 @@
 | `whistle_short.mp3` | Freesound | 538422 | Rosa-Orenes256 | Referee whistle sound.wav | https://freesound.org/people/Rosa-Orenes256/sounds/538422/ | CC0 1.0 |
 | `whistle_long.mp3` | Freesound | 817398 | Chaos-Kid | Coach whistle | https://freesound.org/people/Chaos-Kid/sounds/817398/ | CC0 1.0 |
 | `slow.mp3` | 自前合成 | — | LEGEND ROAD (`scripts/audio_fetch/process.py`) | Low slow-motion entry impact | — | プロジェクト内製（発注書 §2 許可） |
+
+### 作者の録音（1 ファイル。2026-12-17 に追加）
+
+| ファイル名 | ソース | 作者 | 中身 | 作り方 | ライセンス |
+|---|---|---|---|---|---|
+| `cheer_j.mp3` | 作者が自分で撮った動画の音（J1 の試合のゴールのあと、観客席から、6.3 秒・モノラル） | ゆうてぃー | 手拍子まじりの歓声。盛り上がりの山（はじめの 1.6 秒）は使わない | `scripts/audio_user/make_cheer_j.py`（1.2〜1.8 秒の切れ端に切って左右べつべつに並べ直した 20 秒のループ、−21 LUFS）。元の録音は `scripts/audio_user/raw/`（.gitignore。リポジトリには入れない） | 作者の録音（このゲームで使う） |
+
+- ホームのゴールの余韻（ゴールの 3 秒後から）に重ねる（`src/screens/msound.js` の createCrowd、`src/audio.js` の layer）。
 
 ## ゲーム内クレジット表記（任意）
 
