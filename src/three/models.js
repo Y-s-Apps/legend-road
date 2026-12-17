@@ -1,5 +1,5 @@
 // 選手の3Dモデルと顔・髪の画像を読みこむ。モデルは MPFB2 の素体（CC0）から scripts/model_mpfb で作ったもの：
-//   player.glb（試合用。body・body_lod1・eyes・hair_<髪型>。body と eyes には顔のパターンのモーフ face_b〜）、player_hi.glb（アップ用）
+//   player.glb（試合用。body・body_lod1・eyes・hair_<髪型>。body と eyes には顔のパターンのモーフ face_b〜face_l と顔立ちの face_eu・face_af）、player_hi.glb（アップ用）
 // 読みこめたら spawnPlayer がこのモデルで選手を作り、だめなら手作りの体（player.js の makePlayer）で作る
 import { makePlayer } from './player.js';
 import { hairStyle } from './looks.js';
@@ -22,7 +22,7 @@ export async function loadModels() {
 }
 export const modelsReady = () => !!M;
 
-// o は makePlayer と同じ＋ hairStyle（looks.js の HAIR_STYLES の id）、faceShape（FACES の id）。
+// o は makePlayer と同じ＋ hairStyle（looks.js の HAIR_STYLES の id）、faceShape（FACES の id）、race（RACES の id＝顔立ち）、eyeColor（目の色）。
 // detail：'hi'（アップ用）| 'game'（試合用）| 'far'（遠くの選手用の軽い体）
 export function spawnPlayer(o, detail = 'game') {
   if (!M) return makePlayer(o);

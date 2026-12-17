@@ -1,8 +1,8 @@
 # 選手作成の「見た目」画面を 3 機種（se・15・max）で検査し、上から下までスクロールして撮る（face-spec/BRIEF.md §3-4）：
 #   python3 tests/face_ui.py [機種 ...]
-#   - 髪型 10 個・顔 12 個のボタンが横にはみ出さないこと
+#   - 髪型 10 個・顔 12 個・顔立ち 4 個のボタンが横にはみ出さないこと
 #   - ボタンの文字が 2 行に折り返さないこと（すべてのボタンで文字の行数が 1 行）
-#   - 新しい髪型（前髪おろし・センターパート）と新しい顔を選んだ状態も撮る
+#   - 新しい髪型（前髪おろし・センターパート）と新しい顔、顔立ち（欧米・アフリカ）と目の色を選んだ状態も撮る
 #   出力：tests/out/face_ui_<機種>_*.png、つなげた tests/out/face_ui_sheet.jpg
 import os, sys, subprocess, time
 from playwright.sync_api import sync_playwright
@@ -16,7 +16,7 @@ want = [a for a in sys.argv[1:] if a in DEVICES] or ['15', 'se', 'max']
 
 CHECK_CHIPS = """(() => {
   const W = innerWidth, issues = [];
-  const btns = [...document.querySelectorAll('.mk-body .chips.c3 .chip-btn')];
+  const btns = [...document.querySelectorAll('.mk-body .chips.c3 .chip-btn, .mk-body .chips.c4 .chip-btn')];
   const heights = btns.map(b => Math.round(b.getBoundingClientRect().height));
   const minH = Math.min(...heights);
   for (const b of btns) {
@@ -55,7 +55,7 @@ try:
             pg.click('.mk-foot .btn.primary'); pg.wait_for_timeout(1200)
 
             res = pg.evaluate(CHECK_CHIPS)
-            cond = res['count'] == 22 and not res['issues'] and not errs
+            cond = res['count'] == 26 and not res['issues'] and not errs
             print(('OK   ' if cond else 'NG   ') + f'{dev} ({W}x{H})：ボタン {res["count"]} 個（高さ {res["minH"]}〜{res["maxH"]}px）' + (f' 問題={res["issues"]}' if res['issues'] else '') + (f' err={errs[:2]}' if errs else ''))
             ok &= cond
 
@@ -78,6 +78,11 @@ try:
             snap('faces_mid', 0.62)
             pg.click('.mk-body .fl:nth-child(3) .chips.c3 button:nth-child(11)'); pg.wait_for_timeout(800)
             snap('faces_bot', 1.0)
+            # 顔立ち（欧米＋青い目、アフリカ＋濃い肌）
+            pg.click('.mk-body .fl:nth-child(4) .chips.c4 button:nth-child(2)'); pg.click('.mk-body .fl:nth-child(6) .swatches button:nth-child(5)'); pg.wait_for_timeout(900)
+            snap('race_eu', 0.62)
+            pg.click('.mk-body .fl:nth-child(4) .chips.c4 button:nth-child(3)'); pg.click('.mk-body .fl:nth-child(5) .swatches button:nth-child(6)'); pg.click('.mk-body .fl:nth-child(6) .swatches button:nth-child(2)'); pg.wait_for_timeout(900)
+            snap('race_af', 1.0)
             ctx.close()
 
         # 確認用シート（1枚に並べる）

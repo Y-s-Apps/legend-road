@@ -54,4 +54,9 @@ FACES = {
           ('nose/nose-flaring-incr', 0.45), ('nose/nose-width3-incr', 0.40), ('nose/nose-nostrils-width-incr', 0.35), ('nose/nose-scale-vert-decr', 0.22), ('nose/nose-scale-depth-incr', 0.15),
           ('mouth/mouth-scale-horiz-incr', 0.26), ('mouth/mouth-upperlip-volume-incr', 0.42), ('mouth/mouth-lowerlip-volume-incr', 0.40),
           ('eyebrows/eyebrows-trans-down', 0.28), ('eyebrows/eyebrows-trans-forward', 0.28)] + LR('eye-scale-incr', 0.42) + LR('eye-height2-incr', 0.38) + LR('eye-eyefold-up', 0.45) + LR('eye-epicanthus-out', 0.36) + LR('cheek-bones-incr', 0.34),
+    # ここから下は「顔立ち」（looks.js の RACES）：顔のパターン a〜l に重ねて使う、人種の係数の入れかえ。素体のアジア系（asian-male-young 1.0）を置きかえる
+    # eu：欧米（目のまわりが深く、鼻すじが高く細い。鼻先が下へ長く垂れすぎないよう整える）
+    'eu': ETH('caucasian', 1.0) + [('nose/nose-scale-vert-decr', 0.26), ('nose/nose-point-up', 0.18), ('nose/nose-trans-up', 0.10)],
+    # af：アフリカ（鼻が広く、くちびるが厚い。鼻先が下へ長くなりすぎないよう整える）
+    'af': ETH('african', 1.0) + [('nose/nose-scale-vert-decr', 0.30), ('nose/nose-trans-up', 0.20), ('nose/nose-point-up', 0.22)],
 }

@@ -155,8 +155,25 @@ def build_body(M, L, boots_glb, boots_target=None, morph_eps=2.2e-4, norm_eps=0.
         dN[(np.linalg.norm(dP, axis=1) < morph_eps) & (np.linalg.norm(dN, axis=1) < max(0.03, norm_eps))] = 0
         dN[np.linalg.norm(dN, axis=1) < norm_eps] = 0
         out['morph']['face_' + nm] = (dP, dN)
+    unfold(out)
     print(f'body：三角形 {len(tris)}（うち ふちの段 {nled}、スパイク {len(bT)}）、頂点 {len(out["P"])}')
     return out
+
+def unfold(out, tries=10):
+    """モーフで裏返る三角形（軽くした粗い三角形が鼻の穴をまたぐ所など）は、その頂点の動きを弱める。裏返ると遠目に黒い線に見える"""
+    P, T = out['P'], out['T']
+    fn = lambda Q: np.cross(Q[T[:, 1]] - Q[T[:, 0]], Q[T[:, 2]] - Q[T[:, 0]])
+    F0 = fn(P); a0 = np.linalg.norm(F0, axis=1); live = a0 > 1e-7
+    mo_ = out['morph']
+    # 1つずつと、顔のパターン＋顔立ち（looks.js の RACES：欧米・アフリカ・南米）の組み合わせで調べる。組み合わせで裏返るときは顔立ちのほうだけ弱める（アジアの顔は変えない）
+    races = [{'face_eu': 1.0}, {'face_af': 1.0}, {'face_eu': 0.6, 'face_af': 0.35}] if 'face_eu' in mo_ else []
+    combos = [{k: 1.0} for k in mo_] + [{f: 1.0, **r} for f in mo_ if f not in ('face_eu', 'face_af') for r in races] + races[2:]
+    for cb in combos:
+        for _ in range(tries):
+            F = fn(P + sum(mo_[k][0] * w for k, w in cb.items())); bad = live & ((F * F0).sum(1) < 0.1 * np.linalg.norm(F, axis=1) * a0)
+            if not bad.any(): break
+            v = np.unique(T[bad])
+            for k in [k for k in cb if k in ('face_eu', 'face_af')] or list(cb): mo_[k][0][v] *= 0.6; mo_[k][1][v] *= 0.6
 
 def group_normals(P, T, nk):
     """同じ nk（＝同じ場所・同じ殻）の頂点は法線をそろえる（UV の切れ目で光の線が出ないように）"""
@@ -236,7 +253,15 @@ def face_light(body, M, flat=0.0):
     mid = M['W'][i, bi['head']] * mo.sm(1.56, 1.585, Pf[:, 1]) * mo.sm(1.70, 1.675, Pf[:, 1]) * mo.sm(zh - 0.05, zh - 0.085, Pf[:, 2]) * mo.sm(0.045, 0.03, np.abs(Pf[:, 0]))
     lo = np.maximum(np.maximum(0.70 * np.clip(face * 2, 0, 1), 0.72 * (lips > 0.3)), 0.72 * mid * (flat > 0)); C = body['C']; C[ok] = np.maximum(C[ok], lo)
     if flat > 0:                    # 法線も正面（−Z）へ寄せる：粗い三角形では鼻の下の下向きの面が上唇まで広がって暗くなる
-        N = body['N']; k = (flat * mid)[:, None]; n = N[ok] * (1 - k) + np.array([0, 0, -1.0]) * k; N[ok] = n / np.linalg.norm(n, axis=1, keepdims=True)
+        N = body['N']; k = (flat * mid)[:, None]; N0 = N[ok].copy()
+        def fl(n, k=k):             # 後ろ向きに近い法線（鼻の穴の奥）は混ぜると長さが 0 近くになるので、そこは正面にする
+            n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); n = n * (1 - k) + np.array([0, 0, -1.0]) * k; l = np.linalg.norm(n, axis=1, keepdims=True)
+            return np.where(l < 0.2, np.array([0, 0, -1.0]), n / np.maximum(l, 1e-9))
+        Nf = fl(N0); N[ok] = Nf
+        # 顔のパターン・顔立ちのモーフの法線も寄せる（アフリカの顔立ちは鼻が広く、鼻の下の面がもとより下を向くので強めに）
+        km = np.minimum(1.4 * k, 0.8)
+        for nm, (dP, dN) in body['morph'].items():
+            d = fl(N0 + dN[ok], km) - Nf; d[np.linalg.norm(d, axis=1) < 0.03] = 0; dN[ok] = np.where(mid[:, None] > 0, d, dN[ok])
 
 def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, morph_eps=2.2e-4, norm_eps=0.025, **kw):
     import head

@@ -8,6 +8,7 @@ import { kitTexture, roughnessTexture, mix } from './kit.js';
 import { canvas2d } from './util.js';
 import { Anim } from './anim.js';
 import { blobShadow } from './player.js';
+import { faceMix } from './looks.js';
 
 export async function loadPlayerModel(src) {
   const loader = new GLTFLoader();
@@ -58,7 +59,7 @@ function browColor(hair = '#1c1612') {
 }
 
 // 顔のパターン：GLB のモーフ（face_b など）を、形に焼きこんだジオメトリにする（描くときにモーフの計算をしない）。同じ顔の選手は同じジオメトリを使う。
-// face：'a'（素体のまま）| 'b' … | { b: 0.5, d: 0.3 }（まぜる）
+// face：looks.js の faceMix の戻り値（{} ＝素体のまま、{ b: 1 }、{ b: 1, eu: 1 } のように顔のパターンと顔立ちをまぜる）。'b' のような文字なら1つの顔
 const baked = new WeakMap();
 function faceGeometry(mesh, face) {
   const g = mesh.geometry, mp = g.morphAttributes.position;
@@ -113,7 +114,7 @@ export function playerFromGLTF(gltf, o) {
     const name = m.name || m.parent?.name || '';
     m.material = name.startsWith('hair_') ? hairMat : mat; m.castShadow = true; m.frustumCulled = false;
     if (m.geometry.attributes.color) mat.vertexColors = hairMat.vertexColors = true;      // 頂点カラーの陰（あれば）
-    if (m.geometry.morphAttributes.position) { m.geometry = faceGeometry(m, o.faceShape); m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; }
+    if (m.geometry.morphAttributes.position) { m.geometry = faceGeometry(m, faceMix(o)); m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; }
     if (name.startsWith('hair_')) m.visible = name === want;
     else if (name === 'gloves') m.visible = !!o.gk;
     else if (name === 'body_lod1') { m.visible = !!o.lod && has.lod; if (m.visible) body = m; }

@@ -1,6 +1,6 @@
 # 髪型・髪色・顔のパターンを、ゲームと同じ読みこみ（models.js）で並べて撮る。
-#   python3 tests/variety.py styles|colors|faces|face|mouth|parts|mix|camcmp [--models DIR] [--detail hi|game|far] [--cam tele|wide] [--style S] [--hair #hex] [--face b] [--skin #hex] [--out 名前.jpg]
-#   styles：髪型 10 × 正面・斜め前・横・斜め後ろ・後ろ / colors：髪色 7 × 髪型 6 / faces：顔 12 × 正面・斜め前・横・全身 / camcmp：カメラ2通り × 顔 12
+#   python3 tests/variety.py styles|colors|faces|races|face|mouth|parts|mix|camcmp [--models DIR] [--detail hi|game|far] [--cam tele|wide] [--style S] [--hair #hex] [--face b] [--skin #hex] [--out 名前.jpg]
+#   styles：髪型 10 × 正面・斜め前・横・斜め後ろ・後ろ / colors：髪色 7 × 髪型 6 / faces：顔 12 × 正面・斜め前・横・全身 / camcmp：カメラ2通り × 顔 12 / races：顔立ち 6 × 顔 8（--view front|qf|side）
 # --models を渡すと、モデルと画像をそのフォルダから読む（public/models に置く前の確かめ用）。出力：tests/out/variety_*.jpg
 import os, sys, subprocess, time, base64, io, json, mimetypes
 from playwright.sync_api import sync_playwright
@@ -24,6 +24,7 @@ HEAD.update(
     wide_front="'front', 0.62, 1.69, 28", tele_front="'front', 1.6, 1.685, 11.5",
     wide_qf="'qf', 0.62, 1.69, 28", tele_qf="'qf', 1.65, 1.685, 12.2",
     body="'qf', 2.4, 1.3",
+    far6="'front', 6.0, 1.55, 7", far6q="'qf', 6.0, 1.55, 7",
     big_front="'front', 1.35, 1.68, 11.5", big_qf="'qf', 1.4, 1.68, 12.2", big_side="'side', 1.45, 1.68, 12.6",
     hand="'qf', 0.5, 0.84, 28, 0.2", handb="'back', 0.5, 0.84, 28, 0.2",
     mouth="'front', 0.7, 1.585, 9", mouthq="'qf', 0.7, 1.585, 9", eye="'front', 0.7, 1.66, 9",
@@ -34,6 +35,11 @@ elif mode == 'colors': rows = [(n, [({**base, 'hair': h, 'hairStyle': s}, 'qf') 
 elif mode == 'faces': rows = [(f, [({'hairStyle': 'short', **base, 'faceShape': f}, v) for v in ('front', 'qf', 'side')] + [({'hairStyle': 'short', **base, 'faceShape': f}, 'body')]) for f in FACES]; cell = (320, 360)
 elif mode == 'camcmp':
     rows = [(f'{f} (0.62m/28 vs 1.6m/11.5)', [({'hairStyle': 'short', **base, 'faceShape': f}, v) for v in ('wide_front', 'tele_front', 'wide_qf', 'tele_qf')]) for f in FACES]; cell = (280, 315)
+elif mode == 'races':     # 顔立ち 6 × 顔のパターン 8（顔立ちごとにありがちな肌・髪・目の色で）
+    RACE_LOOK = {'as': ('#d9a77f', '#17130f', None), 'eu': ('#e8c4a0', '#553a24', '#4a7199'), 'af': ('#7c4f35', '#17130f', '#3d2616'),
+                 'la': ('#c99672', '#2e1f15', '#6a4428'), 'heu': ('#e2b48e', '#2e1f15', '#7b6131'), 'haf': ('#a9744f', '#17130f', '#3d2616')}
+    view = opt('view', 'front')
+    rows = [(r, [({'hairStyle': 'buzz' if r in ('af', 'haf') else 'short', 'skin': sk, 'hair': hc, **({'eyeColor': ec} if ec else {}), **base, 'race': r, 'faceShape': f}, view) for f in ('a', 'b', 'd', 'e', 'f', 'i', 'k', 'h')]) for r, (sk, hc, ec) in RACE_LOOK.items()]; cell = (260, 290)
 elif mode == 'face': rows = [('', [(base, v) for v in ('big_front', 'big_qf', 'big_side')]), ('', [(base, v) for v in ('hand', 'upper', 'backfull')])]; cell = (640, 720)
 elif mode == 'mouth': rows = [('', [(base, v) for v in ('mouth', 'mouthq', 'eye')])]; cell = (560, 420)
 elif mode == 'parts': rows = [('', [(base, v) for v in ('collar', 'collarb', 'shoulder', 'hand', 'handb')])]; cell = (520, 560)

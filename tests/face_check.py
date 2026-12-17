@@ -2,7 +2,7 @@
 #   python3 tests/face_check.py [モデルフォルダ]
 #   1) player.glb・player_hi.glb・追加画像の大きさと、メッシュごとの三角形数（§2 の上限）
 #   2) 骨 17 本の名前・親子・位置と、main の GLB（git show main:public/models/player.glb）とのずれ（3mm 未満）
-#   3) モーフの名前（face_b〜）と髪のメッシュの名前（hair_<id>）
+#   3) モーフの名前（face_b〜face_l と顔立ちの face_eu・face_af）と髪のメッシュの名前（hair_<id>）
 #   4) looks.js の HAIR_STYLES・FACES の id が GLB とそろっているか、既存の id が残っているか
 #   5) ORIGIN などの出やすさ配列の長さと、日本人（jp）選手の同じ顔の偏り（最大 25% 以下）
 import os, sys, json, struct, subprocess, re
@@ -118,7 +118,7 @@ for tag, gltf in (('player.glb', g_game), ('player_hi.glb', g_hi)):
 # 3 & 4 & 5. looks.js との整合性と配列長・日本人選手の顔分布を node で検査
 node_script = """
 import fs from 'fs';
-import { HAIR_STYLES, HAIR_COLORS, FACES, SKINS, originOf, randomLook } from './src/three/looks.js';
+import { HAIR_STYLES, HAIR_COLORS, FACES, SKINS, RACES, EYE_COLORS, originOf, randomLook, faceMix } from './src/three/looks.js';
 const src = fs.readFileSync('./src/three/looks.js', 'utf8');
 const players = JSON.parse(fs.readFileSync('./src/data/players.json', 'utf8'));
 
@@ -140,25 +140,32 @@ for (const line of (mOrig ? mOrig[1].trim().split('\\n') : [])) {
   const sm = line.match(/skin:\\s*\\[([^\\]]+)\\]/);
   const fm = line.match(/face:\\s*\\[([^\\]]+)\\]/);
   const hm = line.match(/hair:\\s*\\[([^\\]]+)\\]/);
+  const rm = line.match(/race:\\s*\\[([^\\]]+)\\]/);
   origLens[k] = {
     skin: sm ? sm[1].split(',').length : -1,
     face: fm ? fm[1].split(',').length : -1,
     hair: hm ? hm[1].split(',').length : -1,
+    race: rm ? rm[1].split(',').length : RACES.length,
   };
 }
 const stylePicks = [...src.matchAll(/pick\\(HAIR_STYLES,([^)]+)\\)/g)].map(m => [...m[1].matchAll(/\\[([^\\]]+)\\]/g)].map(a => a[1].split(',').length)).flat();
 const facePicks = [...src.matchAll(/pick\\(FACES,\\s*\\[([^\\]]+)\\]\\)/g)].map(m => m[1].split(',').length);
 
-const jpCounts = {}, allCounts = {}, styleCounts = {};
+const raceEye = [...src.matchAll(/(\\w+):\\s*\\[([^\\]]+)\\]/g)].filter(m => /RACE_EYE/.test(src.slice(Math.max(0, m.index - 400), m.index))).length;
+const jpCounts = {}, allCounts = {}, styleCounts = {}, raceCounts = {};
+let jpRaced = 0, morphOk = true;
 let jpTotal = 0;
 for (const p of players) {
   const org = originOf(p) || 'jp';
   const lk = lookOf(p.id, p);
   allCounts[lk.faceShape] = (allCounts[lk.faceShape] || 0) + 1;
+  raceCounts[lk.race || 'as'] = (raceCounts[lk.race || 'as'] || 0) + 1;
+  for (const k of Object.keys(faceMix(lk))) if (!FACES.some(f => f.id === k) && !RACES.some(r => k in r.mix)) morphOk = false;
   styleCounts[lk.hairStyle] = (styleCounts[lk.hairStyle] || 0) + 1;
   if (org === 'jp') {
     jpTotal++;
     jpCounts[lk.faceShape] = (jpCounts[lk.faceShape] || 0) + 1;
+    if (lk.race && lk.race !== 'as') jpRaced++;
   }
 }
 console.log(JSON.stringify({
@@ -168,6 +175,8 @@ console.log(JSON.stringify({
   faceNames: FACES.map(x => x.name),
   counts: { styles: HAIR_STYLES.length, colors: HAIR_COLORS.length, faces: FACES.length, skins: SKINS.length },
   origLens, stylePicks, facePicks,
+  raceMorphs: [...new Set(RACES.flatMap(r => Object.keys(r.mix)))], raceIds: RACES.map(r => r.id), raceUiNames: RACES.filter(r => r.ui !== false).map(r => r.name), eyeCount: EYE_COLORS.length,
+  raceCounts, jpRaced, morphOk,
   jpTotal, jpCounts, allCounts, styleCounts,
 }));
 """
@@ -186,13 +195,13 @@ want_hair_meshes = sorted(['hair_' + h for h in info['hairIds'] if h != 'buzz'])
 check('player.glb の髪メッシュ名が looks.js と一致', sorted(hairs_game.keys()) == want_hair_meshes, ','.join(sorted(hairs_game.keys())))
 check('player_hi.glb の髪メッシュ名が looks.js と一致', sorted(hairs_hi.keys()) == want_hair_meshes, ','.join(sorted(hairs_hi.keys())))
 
-want_morphs = ['face_' + f for f in info['faceIds'] if f != 'a']
+want_morphs = ['face_' + f for f in info['faceIds'] if f != 'a'] + ['face_' + r for r in info['raceMorphs']]      # 顔のパターン b〜l ＋ 顔立ち（RACES の mix の鍵：eu・af）
 for tag, md, targets in (('player.glb', m_game, ('body', 'body_lod1', 'eyes')), ('player_hi.glb', m_hi, ('body', 'eyes'))):
     for t in targets:
         check(f'{tag} {t} のモーフ名が looks.js と一致', md[t]['morphs'] == want_morphs, f'{len(md[t]["morphs"])} morphs')
 
 c = info['counts']
-orig_ok = len(info['origLens']) == 9 and all(v['skin'] == c['skins'] and v['face'] == c['faces'] and v['hair'] == c['colors'] for v in info['origLens'].values())
+orig_ok = len(info['origLens']) == 9 and all(v['skin'] == c['skins'] and v['face'] == c['faces'] and v['hair'] == c['colors'] and v['race'] == len(info['raceIds']) for v in info['origLens'].values())
 check('ORIGIN 9区分の配列長が選択肢の数と一致', orig_ok, json.dumps(info['origLens']))
 check('randomLook の髪型・顔の配列長が選択肢の数と一致', all(x == c['styles'] for x in info['stylePicks']) and all(x == c['faces'] for x in info['facePicks']), f'hair={info["stylePicks"]}, face={info["facePicks"]}')
 
@@ -203,6 +212,13 @@ all_max_pct = info['allCounts'][all_max_face] / 731 * 100
 check('日本人（jp）選手の最大顔シェア <= 25%', jp_max_pct <= 25.0, f'jp最大 {jp_max_face}={jp_max_pct:.1f}% ({info["jpCounts"][jp_max_face]}/{info["jpTotal"]}), 全731人最大 {all_max_face}={all_max_pct:.1f}%')
 print('  jp顔内訳:', {k: f"{info['jpCounts'].get(k, 0)} ({info['jpCounts'].get(k, 0)/info['jpTotal']*100:.1f}%)" for k in info['faceIds']})
 print('  全選手髪型内訳:', info['styleCounts'])
+
+# 6. 顔立ち（RACES）：モーフ face_eu・face_af、選手作成のボタン、出身ごとの出方
+check('顔立ちのモーフが eu・af', info['raceMorphs'] == ['eu', 'af'], ','.join(info['raceMorphs']))
+check('選手作成の顔立ちが 4 つで名前が 6 文字以内', len(info['raceUiNames']) == 4 and all(len(n) <= 6 for n in info['raceUiNames']), ', '.join(info['raceUiNames']))
+check('日本生まれ（jp）の選手はすべてアジアの顔立ち', info['jpRaced'] == 0, f"アジア以外 {info['jpRaced']} 人")
+check('faceMix の重みの鍵がすべてモーフにある', info['morphOk'])
+print('  顔立ちの内訳（731人）:', info['raceCounts'])
 
 print('ALL OK' if ok_all else 'SOME CHECKS FAILED')
 sys.exit(0 if ok_all else 1)
