@@ -1,4 +1,4 @@
-# 1対1 の決断スローを画面で試して撮る：python3 tests/duel.py [機種 ...]（se・15・max。既定は 15）
+# 1対1 の決断スローを画面で試して撮る：python3 tests/duel.py [機種 ...] [easy]（se・15・max。既定は 15。easy＝かんたん操作で → due_*）
 # 相手ゴールの 26m 前で自分にボールを持たせ、DF を1人だけ前に置く → 決断スロー（0.25倍・矢印・「縦へ突破」「中へカットイン」・こもった観客の声）
 # → 空いている側へ弾く → 実時間で勝負 → 抜いたら決断の後の一手（0.35倍）。tests/out/du_機種_*.png、du_sheet_機種.jpg
 import os, sys, subprocess, time, json
@@ -7,6 +7,8 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
 DEV = {'se': (375, 667), '15': (393, 852), 'max': (430, 932)}
 devs = [a for a in sys.argv[1:] if a in DEV] or ['15']
+EASY = 'easy' in sys.argv[1:]   # かんたん操作で（python3 tests/duel.py 15 se max easy）→ tests/out/due_*
+PRE = 'due' if EASY else 'du'
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8779', '--bind', '127.0.0.1'], cwd=os.path.join(ROOT, 'docs'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(0.6); ok = True
 STEP = """(n) => { for (let i = 0; i < n; i++) window.__LR.stage.update(1 / 30, 0); window.__LR.stage.frame(0.0001);
@@ -26,7 +28,7 @@ try:
         for dev in devs:
             W, H = DEV[dev]
             ctx = br.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2)
-            ctx.add_init_script("try{localStorage.setItem('legend-road.settings.v1', JSON.stringify({quality:'high',installHintClosed:true,ver:2,matchMin:4}))}catch(e){}; window.__playSeed = 11; window.__playTeams = ['kawasakif', 'kobe'];")
+            ctx.add_init_script("try{localStorage.setItem('legend-road.settings.v1', JSON.stringify({quality:'high',installHintClosed:true,ver:2,matchMin:4,control:'" + ('easy' if EASY else 'standard') + "'}))}catch(e){}; window.__playSeed = 11; window.__playTeams = ['kawasakif', 'kobe'];")
             pg = ctx.new_page(); errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
             pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_' not in m.text else None)
@@ -36,7 +38,7 @@ try:
             shots = []
             def step(n): return pg.evaluate(STEP, n)
             def snap(name):
-                path = os.path.join(OUT, f'du_{dev}_{name}.png'); pg.screenshot(path=path); shots.append((name, path))
+                path = os.path.join(OUT, f'{PRE}_{dev}_{name}.png'); pg.screenshot(path=path); shots.append((name, path))
             r = step(50)
             for _ in range(60):
                 if r['ph'] == 'play': break
@@ -117,7 +119,7 @@ try:
             for i, (n, pth) in enumerate(shots):
                 im = Image.open(pth).convert('RGB').resize((tw, th)); x, y = (i % cols) * tw, (i // cols) * (th + 24)
                 sheet.paste(im, (x, y + 24)); dr.text((x + 6, y + 4), n, fill=(200, 255, 46))
-            sheet.save(os.path.join(OUT, f'du_sheet_{dev}.jpg'), quality=85); print(f'tests/out/du_sheet_{dev}.jpg（{len(shots)}枚）')
+            sheet.save(os.path.join(OUT, f'{PRE}_sheet_{dev}.jpg'), quality=85); print(f'tests/out/{PRE}_sheet_{dev}.jpg（{len(shots)}枚）')
             ctx.close()
         br.close()
 finally:

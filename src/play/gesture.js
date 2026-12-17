@@ -13,11 +13,12 @@
 //                                    bulge＝線が始点と終点を結ぶ直線からいちばん離れた量（短辺を 1 とする）。正は進む向きの右へふくらむ
 //   g.on('swipeCancel', () => …)     なぞっている途中で指が消えた（電話など）
 //   g.on('down', (e) => …)           ジェスチャーの指が触れた（スティック以外）。e = { x, y, t }
-//   g.on('longpress', (e) => …)      動かさずに 0.4 秒。e = { x, y }。離すと 'longpressEnd'
+//   g.on('longpress', (e) => …)      動かさずに 0.4 秒。e = { x, y }。離すと 'longpressEnd'。長押しのまま指を動かすと、なぞるに変わる
+//                                    （longpressEnd の e.toSwipe が true、そのあとの swipeStart・swipe の e.long が true。かんたん操作：ダッシュで道を走る）
 //   g.on('stick', (s) => …)          スティックが動いた。s = { x, y, mag, dash, cx, cy, px, py }（x は右が＋、y は上が＋。mag は 0〜1。cx・cy は中心＝決まった場所）
 //   g.on('stickEnd', () => …)
 //   g.stick      いまのスティック { active, x, y, mag, dash, cx, cy, px, py }
-//   g.setStick(true|false)   スティックの範囲を使うか（かんたん操作・GK・練習のメニューによって切り替える）
+//   g.setStick(true|false)   スティックの範囲を使うか（かんたん操作はスティックなし＝画面のどこでもジェスチャー。セットプレー・練習のメニューによっても切り替える）
 // スティックの出方は2つ：
 //   固定（opt.fixed か opt.center。試合と練習。2026-12-17、ゆうてぃー「固定の方が良かった」）：左下の決まった場所。中心は opt.center()（画面の部品の位置。なければ el の左から 72px・下の安全域から 96px）。
 //     中心から fixZone の円の中に触れるとスティック。ほかはぜんぶジェスチャー（右の指）
@@ -88,7 +89,7 @@ export function createGestures(el, opt = {}) {
     p.pts.push({ x, y, t });
     p.max = Math.max(p.max, Math.hypot(x - p.x0, y - p.y0));
     if (!p.swipe && !p.long && p.max >= G.tapD && (p.max >= G.flickD || t - p.t0 >= G.flickT)) { p.swipe = true; emit('swipeStart', { x0: p.x0, y0: p.y0, pts: p.pts }); }
-    else if (!p.swipe && p.long && p.max >= G.tapD) { p.long = false; emit('longpressEnd', {}); p.swipe = true; emit('swipeStart', { x0: p.x0, y0: p.y0, pts: p.pts }); }
+    else if (!p.swipe && p.long && p.max >= G.tapD) { p.long = false; p.wasLong = true; emit('longpressEnd', { toSwipe: true }); p.swipe = true; emit('swipeStart', { x0: p.x0, y0: p.y0, pts: p.pts, long: true }); }
     if (p.swipe) emit('swipeMove', { pts: p.pts });
   }
   function up(ev, cancel = false) {
@@ -98,8 +99,8 @@ export function createGestures(el, opt = {}) {
     const t = now(), x = ev.clientX ?? p.pts[p.pts.length - 1].x, y = ev.clientY ?? p.pts[p.pts.length - 1].y;
     if (Math.hypot(x - p.pts[p.pts.length - 1].x, y - p.pts[p.pts.length - 1].y) >= 2) p.pts.push({ x, y, t });
     const dur = Math.max(1e-3, t - p.t0), dx = x - p.x0, dy = y - p.y0, dist = Math.hypot(dx, dy);
-    if (cancel) { if (p.swipe) emit('swipeCancel', {}); if (p.long) emit('longpressEnd', {}); return; }
-    if (p.swipe) { emit('swipe', summarize(p.pts, dur, short())); return; }
+    if (cancel) { if (p.swipe) emit('swipeCancel', {}); if (p.long) emit('longpressEnd', { cancel: true }); return; }
+    if (p.swipe) { emit('swipe', { ...summarize(p.pts, dur, short()), long: !!p.wasLong }); return; }
     if (p.long) { emit('longpressEnd', {}); return; }
     if (p.max < G.tapD) {
       emit('tap', { x: p.x0, y: p.y0, t });

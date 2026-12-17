@@ -169,6 +169,7 @@ function setRestart(M, type, ti, x, z, o = {}) {
   if (o.out) Object.assign(b, { owner: null, held: false, frozen: true, path: null, pin: null, spin: 0, top: 0 });
   else Object.assign(b, { x, y: BALL_R, z, vx: 0, vy: 0, vz: 0, spin: 0, top: 0, owner: null, held: false, frozen: true, path: null, pin: null });
   M.fkWall = null; M.penSave = null; M.penDive = null;
+  if (M.hin) { M.hin.moveTo = null; M.hin.press = null; M.hin.chase = null; M.hin.queue = null; }   // 止まったら、かんたん操作の行き先・寄せる・ダイレクトの予約は消す
   for (const T of M.teams) for (const p of T.on) { p.kick = null; p.carry = null; p.duel = null; p.feintDuel = null; if (p.state === 'kick' || p.state === 'feint') p.state = 'run'; p.gkPlan = null; p.running = false; }
   const T = M.teams[ti];
   M.restart = { type, team: ti, x, z, at: M.t + DELAY[type] + (o.extra || 0), ...o };
@@ -1155,7 +1156,9 @@ function meSub(M) {
 //   { type:'pass', to（味方。なければスペースへ）, P:{x,z}（狙う点）, loft, spin }
 //   { type:'shot', tx, ty（ゴールの面の点）, power（0〜1）, spin, chip（ループ） }
 //   { type:'cut'|'stepover'|'burst', dir:{x,z} }（切り返し・またぎ・持ち出し）
-//   { type:'call' }（パスをちょうだい）・{ type:'press', on（相手） }（寄せる）・{ type:'slide', dir }・{ type:'move', x, z, dash }（かんたん操作の行き先）
+//   { type:'call' }（パスをちょうだい）・{ type:'press', on（相手） }（寄せる）・{ type:'slide', dir }
+//   { type:'move', x, z, dash, path }（かんたん操作：タップした所へ走る。path＝なぞった道 [{x,z}]。ボールを持っていればその道のとおりにドリブル）・{ type:'stop' }（その場で止まる）
+const clampX = (x) => Math.max(-HX + 0.3, Math.min(HX - 0.3, x)), clampZ = (z) => Math.max(-HZ + 0.3, Math.min(HZ - 0.3, z));
 export function humanInput(M, inp) {
   if (!M.hin) return;
   const s = inp.stick;
@@ -1168,7 +1171,13 @@ export function humanAct(M, c) {
   if (!p || !p.on || M.phase !== 'play') return 'no';
   H.last = M.t;
   if (c.type === 'call') { if (b.owner === p) return 'no'; H.call = M.t + 2.5; ev(M, 'call', { id: p.id }); return 'ok'; }
-  if (c.type === 'move') { H.moveTo = { x: c.x, z: c.z, dash: !!c.dash }; H.press = null; H.chase = null; return 'ok'; }
+  if (c.type === 'move') {
+    const path = Array.isArray(c.path) && c.path.length > 1 ? c.path.map((q) => ({ x: clampX(q.x), z: clampZ(q.z) })) : null;
+    const end = path ? path[path.length - 1] : { x: clampX(c.x), z: clampZ(c.z) };
+    H.moveTo = { x: end.x, z: end.z, dash: !!c.dash, path, i: 0, own: b.owner === p, t: M.t }; H.press = null; H.chase = null; H.stick = null;
+    return 'ok';
+  }
+  if (c.type === 'stop') { H.moveTo = null; H.press = null; H.chase = null; return 'ok'; }
   if (c.type === 'press') { if (!c.on || c.on.team === p.team) return 'no'; H.press = { on: c.on, until: M.t + 2.5 }; H.moveTo = null; return 'ok'; }
   if (['down', 'stun', 'slide', 'dive'].includes(p.state)) return 'no';
   if (c.type === 'slide') return slideStart(M, p, c.dir);
@@ -1270,6 +1279,26 @@ function receiverFor(M, T, P, by) {
   for (const m of T.on) { if (m === by || m.role.g === 'GK' || m.state === 'down') continue; const t = reachT(m, P.x, P.z, 0.1); if (t < bt) { bt = t; best = m; } }
   return best;
 }
+// なぞった道をたどる：道の上でいまいちばん近い所から 3m 先を目標にする（途中の点で速さを落とさない）。残りが 3m より短ければ終わりの点（そこで止まる）
+const PATH_LOOK = 3;
+function followPath(p, mv) {
+  const P = mv.path; if (!P) return mv;
+  // 進んだ所（mv.i）より先で、いちばん近い区間を探す（戻らない）
+  let bi = mv.i, bd = 1e9, bu = 0;
+  for (let i = mv.i; i < P.length - 1 && i < mv.i + 12; i++) {
+    const a = P[i], c = P[i + 1], dx = c.x - a.x, dz = c.z - a.z, L2 = dx * dx + dz * dz || 1e-6;
+    const u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / L2)), d = Math.hypot(a.x + dx * u - p.x, a.z + dz * u - p.z);
+    if (d < bd) { bd = d; bi = i; bu = u; }
+  }
+  mv.i = bi;
+  let left = PATH_LOOK, x = P[bi].x + (P[bi + 1].x - P[bi].x) * bu, z = P[bi].z + (P[bi + 1].z - P[bi].z) * bu;
+  for (let i = bi + 1; i < P.length; i++) {
+    const d = Math.hypot(P[i].x - x, P[i].z - z);
+    if (d >= left) { const k = left / d; return { x: x + (P[i].x - x) * k, z: z + (P[i].z - z) * k }; }
+    left -= d; x = P[i].x; z = P[i].z;
+  }
+  return mv;
+}
 // 毎コマ：人の選手の行き先と走る強さ（AI の目標の上書き）
 function humanTick(M) {
   const p = M.me, H = M.hin, b = M.ball;
@@ -1307,8 +1336,15 @@ function humanTick(M) {
     p.task = 'human'; return;
   }
   if (H.moveTo) {
-    if (Math.hypot(H.moveTo.x - p.x, H.moveTo.z - p.z) < 0.7) H.moveTo = null;
-    else { p.tx = H.moveTo.x; p.tz = H.moveTo.z; p.run = H.moveTo.dash ? 2 : 1.5; p.task = 'human'; H.last = M.t; return; }
+    const mv = H.moveTo;
+    // ボールを持った・失った（ドリブルの道の途中でとられた、走っている途中で受けた）ら、その場で止まって次の指示を待つ。
+    // 自分あてのパスが、行き先を決めたあとに出たら、受けに行く（下の recv）
+    if (mv.own !== own || (M.pass && !M.pass.done && M.pass.to === p && M.pass.t > mv.t)) H.moveTo = null;
+    else if (Math.hypot(mv.x - p.x, mv.z - p.z) < (own ? 0.9 : 0.7)) H.moveTo = null;
+    else {
+      const T = followPath(p, mv);
+      p.tx = T.x; p.tz = T.z; p.run = mv.dash ? 2 : 1.5; p.task = 'human'; H.last = M.t; return;
+    }
   }
   if (own) { p.tx = p.x; p.tz = p.z; p.run = 0.5; p.task = 'human'; return; }
   if (H.chase) { const ip = intercept(M, p, 0.05); p.tx = ip.x; p.tz = ip.z; p.run = 2; p.task = 'chase'; return; }
