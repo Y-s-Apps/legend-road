@@ -68,5 +68,14 @@ await run('スティックの円の外（右下）はジェスチャー', [{ t: 
 await run('左でも円の外（左の真ん中）はジェスチャー', [{ t: 'pointerdown', x: 60, y: 520 }, { t: 'pointerup', x: 60, y: 520, dt: 0.08 }], ['tap'], null, FIX);
 await run('左下でも円の外から弾く＝弾く（決断スローで左の矢印へ）', [{ t: 'pointerdown', x: 150, y: 600 }, { t: 'pointermove', x: 120, y: 585, dt: 0.04 }, { t: 'pointerup', x: 100, y: 575, dt: 0.04 }], ['flick'], null, FIX);
 await run('練習（置いた所に出る）：左下のどこでもスティック', [{ t: 'pointerdown', x: 140, y: 600 }, { t: 'pointermove', x: 180, y: 560, dt: 0.05 }, { t: 'pointerup', x: 180, y: 560, dt: 0.05 }], ['stickEnd'], (g) => { const s = g.filter((x) => x[0] === 'stick')[0][1]; check('  中心は置いた所', s.cx === 140 && s.cy === 600, `cx=${s.cx} cy=${s.cy}`); });
+// かんたん操作（スティックなし）：左下もぜんぶジェスチャー。長押し＝ダッシュ、長押しのまま動かす＝ダッシュで道を走る（swipe の long）
+const EASY = { stick: false, fixed: true };
+await run('かんたん：左下（スティックの所）のタップ＝タップ', [{ t: 'pointerdown', x: CX, y: CY }, { t: 'pointerup', x: CX, y: CY, dt: 0.08 }], ['tap'], null, EASY);
+await run('かんたん：長押し＝長押し', [{ t: 'pointerdown', x: 200, y: 400 }, { wait: 450 }, { t: 'pointerup', x: 200, y: 400, dt: 0 }], ['longpress', 'longpressEnd'], null, EASY);
+await run('かんたん：長押しのまま動かす＝なぞる（long）', [{ t: 'pointerdown', x: 200, y: 600 }, { wait: 450 }, ...draw(200, 600, 240, 300, 0.5, 10).slice(1)], ['longpress', 'longpressEnd', 'swipeStart', 'swipe'], (g) => {
+  const st = g.find((x) => x[0] === 'swipeStart')[1], sw = g.find((x) => x[0] === 'swipe')[1], le = g.find((x) => x[0] === 'longpressEnd')[1];
+  check('  なぞるに変わったと分かる（long・toSwipe）', st.long === true && sw.long === true && le.toSwipe === true, `start=${st.long} swipe=${sw.long} end=${JSON.stringify(le)}`);
+}, EASY);
+await run('かんたん：ふつうになぞる＝long なし', draw(200, 600, 240, 300, 0.5, 10), ['swipeStart', 'swipe'], (g) => { const sw = g.find((x) => x[0] === 'swipe')[1]; check('  long は false', sw.long === false, `long=${sw.long}`); }, EASY);
 console.log(ng ? `NG ${ng}件（OK ${ok}）` : `ALL OK（${ok}）`);
 process.exit(ng ? 1 : 0);
