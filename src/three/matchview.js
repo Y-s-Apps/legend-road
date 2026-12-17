@@ -7,8 +7,8 @@ import { spawnPlayer } from './models.js';
 import { randomLook } from './looks.js';
 import { kitFor, teamKits } from './kits.js';
 import { makeBall } from './ball3d.js';
-import { createMatch, step } from '../match/engine.js';
-import { DT, HZ } from '../match/const.js';
+import { createMatch, step, HUMAN_SET } from '../match/engine.js';
+import { DT, HX, HZ } from '../match/const.js';
 
 export { kitFor, teamKits };
 
@@ -35,11 +35,33 @@ export function matchScene(quality, cfg, hooks = {}) {
     scene.add(o); objs.set(p, o);
   }
   const ball = makeBall(scene);
-  const cam = new THREE.PerspectiveCamera(60, aspect(), 0.3, 700);
+  const cam = new THREE.PerspectiveCamera(M.me ? 70 : 60, aspect(), 0.3, 700);
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   let camYaw = 0, camGoal = 0, camTeam = 0, camHold = 0;   // カメラの向き（0＝−z を見る。チーム1が攻めるときは π）
   let view = M.me ? 'me' : 'wide', speed = 1, slow = 1, ev = 0, hudT = 0;
   const byId = new Map(); for (const T of M.teams) for (const p of [...T.on, ...T.bench]) byId.set(p.id, p);
+  // 自分のセットプレーのカメラ：ボールの後ろから、ねらう所（CK＝ゴール前、FK・PK＝ゴール、スローイン＝ピッチの内の前）を見る。
+  // キッカーに選ばれて止まっているあいだと、なぞってから蹴るまで（PK の助走も）。蹴ったら 0.4 秒（CK はクロスが落ちるまで 1.6 秒）でふだんのカメラへ戻りはじめる。
+  // スティックを倒したら、すぐに戻す（スティックの向きはふだんのカメラが基準）
+  let sp = null;
+  function setPieceCam() {
+    const R = M.restart, me = M.me, b = M.ball;
+    if (M.phase === 'dead' && R && R.taker === me && HUMAN_SET.has(R.type)) sp = { type: R.type, x: b.x, z: b.z, until: Infinity };
+    else if (sp && sp.until === Infinity) sp.until = me.state === 'kick' && me.kick?.setp ? Infinity : M.t + (sp.type === 'corner' ? 5 : 0.4);
+    if (!sp) return null;
+    // CK のあとは、ボールがゴール前（相手のゴールから 30m 以内）にあって、キッカーがまだコーナーの近くにいるあいだ（5 秒まで）CK のカメラのまま
+    if (sp.type === 'corner' && sp.until !== Infinity && (b.z > -HZ + 30 || Math.hypot(me.x - sp.x, me.z - sp.z) > 8)) sp.until = Math.min(sp.until, M.t);
+    if (M.t > sp.until || (sp.until !== Infinity && M.hin?.stick)) { sp = null; return null; }
+    const bx = sp.x, bz = sp.z, unit = (x, z) => { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+    let look, back, up, fov = 66;
+    if (sp.type === 'penalty') { look = new THREE.Vector3(0, 1.0, -HZ); back = 7.4; up = 2.3; fov = 58; }
+    else if (sp.type === 'fk') { const d = Math.hypot(bx, bz + HZ); look = d < 40 ? new THREE.Vector3(0, 1.1, -HZ) : new THREE.Vector3(bx * 0.4, 0, Math.max(-HZ + 8, bz - 30)); back = 7; up = 3.0; fov = d < 40 ? 60 : 66; }
+    else if (sp.type === 'corner') { look = new THREE.Vector3(Math.sign(bx) * 2.5, 0.4, -HZ + 5); back = 7; up = 2.7; fov = 64; }   // 後ろは広告の板まで（下で止める）。低めから、ボールとゴール前が入るように
+    else { look = new THREE.Vector3(bx * 0.45, 0, Math.max(-HZ + 6, bz - 13)); back = 6.5; up = 3.0; }
+    const [ux, uz] = unit(look.x - bx, look.z - bz);
+    const pos = new THREE.Vector3(Math.max(-HX - 4, Math.min(HX + 4, bx - ux * back)), up, Math.max(-HZ - 4.8, Math.min(HZ + 5, bz - uz * back)));
+    return { pos, look, fov };
+  }
 
   const update = (dt) => {
     const sdt = dt * speed * slow;
@@ -48,6 +70,8 @@ export function matchScene(quality, cfg, hooks = {}) {
     // 出来事
     for (; ev < M.events.length; ev++) {
       const e = M.events[ev];
+      if (e.type === 'shot' && e.wall) for (const id of e.wall) { const o = objs.get(byId.get(id)); if (o) o.userData.jump = 0; }   // FK の壁：跳ぶ
+      if (e.type === 'kickStart' && e.kind === 'throw') { hooks.event?.(e.type, e, M); continue; }   // スローインの動きはまだない（蹴る動きにはしない）
       if (e.type === 'kickStart') { const p = byId.get(e.id), o = p && objs.get(p); if (o) { const kind = e.kind === 'shot' ? 'shot' : 'pass'; o.userData.anim.kick({ type: kind, foot: p.weak ? (p.foot === 'R' ? 'L' : 'R') : p.foot, power: kind === 'shot' ? 1 : e.kind === 'loft' || e.kind === 'cross' || e.kind === 'clear' ? 0.85 : 0.5 }); } }
       hooks.event?.(e.type, e, M);
     }
@@ -64,6 +88,7 @@ export function matchScene(quality, cfg, hooks = {}) {
       if (p.pos === 'GK' || p.role?.g === 'GK') A.mode = Math.abs(M.ball.z - T.k * HZ) < 40 ? 'gk' : 'move';
       else A.mode = (p.task === 'press' || p.task === 'mark') && v < 3 && Math.hypot(M.ball.x - p.x, M.ball.z - p.z) < 6 ? 'jockey' : 'move';
       A.update(sdt, v);
+      if (o.userData.jump != null) { const t = (o.userData.jump += sdt); o.position.y = t < 0.55 ? 0.38 * Math.sin((Math.PI * t) / 0.55) : 0; if (t >= 0.55) o.userData.jump = null; }
     }
     for (const o of objs.values()) if (!onSet.has(o)) o.visible = false;
     // ボール
@@ -74,11 +99,13 @@ export function matchScene(quality, cfg, hooks = {}) {
     // カメラ（自分の選手）：仕様書のビハインド。後ろ 6.5m・高さ 3.4m・視野 70°から、攻める向き（−z）を見る（カメラの試作と同じ）
     const meO = M.me && M.me.on ? objs.get(M.me) : null;
     if (view === 'me' && meO) {
-      const px = meO.position.x, pz = meO.position.z;
-      const want = new THREE.Vector3(px + 0.35, 3.4, Math.min(HZ + 8, pz + 6.5)), look = new THREE.Vector3(px * 0.9, 1.7, pz - 32);
+      const px = meO.position.x, pz = meO.position.z, spc = setPieceCam();
+      // 相手のゴールラインの近く（CK のあとなど）：前を見るとスタンドばかりなので、少し高くして足もとを見下ろす（向きは −z のまま＝スティックの向きと同じ）
+      const nb = Math.max(0, Math.min(1, (-pz - (HZ - 16)) / 12)), nbs = nb * nb * (3 - 2 * nb);
+      const want = spc ? spc.pos : new THREE.Vector3(px + 0.35, 3.4 + 3.2 * nbs, Math.min(HZ + 8, pz + 6.5 + 1.5 * nbs)), look = spc ? spc.look : new THREE.Vector3(px * 0.9, 1.7 * (1 - nbs), Math.max(pz - 32 * (1 - 0.7 * nbs), -HZ - 1.5));
       if (camPos.lengthSq() === 0 || !Number.isFinite(camPos.x)) { camPos.copy(want); camLook.copy(look); }
       camPos.lerp(want, Math.min(1, dt * 3.5)); camLook.lerp(look, Math.min(1, dt * 2.5));
-      cam.fov = 70; cam.aspect = aspect(); cam.updateProjectionMatrix(); cam.position.copy(camPos); cam.lookAt(camLook);
+      cam.fov += ((spc ? spc.fov : 70) - cam.fov) * Math.min(1, dt * 3); cam.aspect = aspect(); cam.updateProjectionMatrix(); cam.position.copy(camPos); cam.lookAt(camLook);
       st.aimLight(px, pz - 12);
       hudT += dt;
       if (hudT > 0.1) { hudT = 0; hooks.hud?.(M); hooks.minimap?.({ ball: [bx, bz], me: [M.me.x, M.me.z], teams: M.teams.map((T) => T.on.map((p) => [p.x, p.z])) }); }

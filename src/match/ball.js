@@ -5,7 +5,7 @@ import { HX, HZ, GOAL_HW, GOAL_H, POST_R, BALL_R, G, SUB, BALLP } from './const.
 const { drag: KD, roll: KR, rest: REST, skid: SKID, curve: KC, spinDecay: SPD, postRest: PREST } = BALLP;
 
 export function makeBall() {
-  return { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, owner: null, last: null, lastTeam: -1, held: false, frozen: false };
+  return { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, top: 0, owner: null, last: null, lastTeam: -1, held: false, frozen: false };
 }
 
 // 1つの小さな刻み（h 秒）。b は x,y,z,vx,vy,vz,spin を持つもの（予測にも使う）
@@ -13,13 +13,15 @@ function integrate(b, h) {
   const sp = Math.hypot(b.vx, b.vy, b.vz), air = b.y > BALL_R + 0.005 || b.vy > 0.05;
   let ax = -KD * sp * b.vx, ay = -KD * sp * b.vy, az = -KD * sp * b.vz;
   if (b.spin) { ax += b.spin * KC * -b.vz; az += b.spin * KC * b.vx; }   // 進む向きの右へ曲がる（spin>0）
+  if (b.top && air) ay -= b.top * KC * Math.hypot(b.vx, b.vz);           // 縦の回転（top>0＝順回転）：下へ曲がって落ちる（FK の壁を越えて落ちるボール）
   if (air) ay -= G;
   b.vx += ax * h; b.vy += ay * h; b.vz += az * h;
   b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
   b.spin *= 1 - SPD * h * (air ? 1 : 6);
+  if (b.top) b.top *= 1 - SPD * h;
   if (b.y <= BALL_R) {
     b.y = BALL_R;
-    if (b.vy < -0.9) { b.vy = -b.vy * REST; b.vx *= SKID; b.vz *= SKID; b.spin *= 0.6; }
+    if (b.vy < -0.9) { b.vy = -b.vy * REST; b.vx *= SKID; b.vz *= SKID; b.spin *= 0.6; b.top = 0; }
     else b.vy = 0;
   }
   if (b.y <= BALL_R + 0.001 && b.vy === 0) {           // 転がり
@@ -67,7 +69,7 @@ export function stepBall(b, dt) {
 
 // これからの道すじ（選手は考えない）。every 秒ごとに { t, x, y, z, s（横の速さ） }。止まるか外へ出たら終わり
 export function predict(b, T = 4, every = 0.05) {
-  const q = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, spin: b.spin }, out = [{ t: 0, x: q.x, y: q.y, z: q.z, s: Math.hypot(q.vx, q.vz) }];
+  const q = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, spin: b.spin, top: b.top || 0 }, out = [{ t: 0, x: q.x, y: q.y, z: q.z, s: Math.hypot(q.vx, q.vz) }];
   const h = 1 / 60, per = Math.round(every / h);
   for (let i = 1, t = 0; t < T; i++) {
     integrate(q, h); t += h;
@@ -119,16 +121,16 @@ function loftSolve(d, el, hEnd) {
   return { v0, t: flight(v0, el, hEnd, d).t };
 }
 
-// ---- シュートなど：from から速さ v・曲がり spin で、ゴールの面（z = tz）の (tx, ty) を通るように向きを決める ----
+// ---- シュートなど：from から速さ v・曲がり spin（縦の回転 top）で、ゴールの面（z = tz）の (tx, ty) を通るように向きを決める ----
 // 戻り値 { vx, vy, vz, t }（t は面に着くまでの時間）。届かないときは null
-export function aim(from, tx, ty, tz, v, spin = 0) {
+export function aim(from, tx, ty, tz, v, spin = 0, top = 0) {
   const dirZ = Math.sign(tz - from.z) || -1;
   let yaw = Math.atan2(tx - from.x, Math.abs(tz - from.z));           // 0 が まっすぐ z の向き、+ が +x の側
   const dist = Math.hypot(tx - from.x, tz - from.z);
   let el = Math.atan2(ty - from.y, dist) + 0.5 * G * dist / (v * v);  // 重力ぶん少し上へ
   let res = null;
   for (let it = 0; it < 4; it++) {
-    const q = { x: from.x, y: from.y, z: from.z, vx: v * Math.cos(el) * Math.sin(yaw), vy: v * Math.sin(el), vz: dirZ * v * Math.cos(el) * Math.cos(yaw), spin };
+    const q = { x: from.x, y: from.y, z: from.z, vx: v * Math.cos(el) * Math.sin(yaw), vy: v * Math.sin(el), vz: dirZ * v * Math.cos(el) * Math.cos(yaw), spin, top };
     const v0 = { vx: q.vx, vy: q.vy, vz: q.vz };
     const h = 1 / 120; let t = 0, ok = false;
     while (t < 4) {

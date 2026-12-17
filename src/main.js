@@ -140,7 +140,7 @@ async function startLive({ cfg, meInfo, name, ends, tag, onBack, onAgain, onEnd 
   cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
   const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag });
   const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
-  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelResult: P.duelResult });
+  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelResult: P.duelResult, setpiece: P.setpiece });
   P.onFF = (k) => s.setSpeed(k);
   // ベンチから：出番までは画面なしで進める（そのあいだの出来事は出さない）
   if (s.M.me && !s.M.me.on) { while (!s.M.me.on && s.M.phase !== 'end') E.step(s.M, 1 / 30); s.skipEvents(); }
@@ -174,7 +174,7 @@ async function goPlay() {
     let aw = T?.[1] ?? hm; while (aw === hm) aw = ids[Math.floor(Math.random() * ids.length)];
     const cfg = exhibition(clubs, players, hm, aw, { halfMin: settings.get('matchMin'), seed: window.__playSeed });
     const mine = cfg.teams[0].xi.find((x) => x.role.g === 'CF') || cfg.teams[0].xi.find((x) => x.role.g === 'AM') || cfg.teams[0].xi[10];
-    cfg.me = mine.p.id;
+    cfg.me = mine.p.id; cfg.meSet = 'all';   // 練習試合：攻めのセットプレー（CK・FK・PK・近くのスローイン）はいつも自分が蹴る
     const name = (id) => players.find((p) => p.id === id)?.name ?? '';
     L = await startLive({ cfg, meInfo: { name: mine.p.name, num: mine.p.num, pos: mine.p.pos_detail || mine.p.pos }, name, onBack: () => { L?.stop(); goTitle(); }, onAgain: start });
   };
