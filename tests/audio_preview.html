@@ -3,45 +3,87 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LEGEND ROAD — Audio Audition</title>
+<title>LEGEND ROAD — Audio Audition (Millerntor Unified Crowd)</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 18px; background: #0f172a; color: #e2e8f0; font: 14px/1.5 system-ui, sans-serif; max-width: 760px; margin-inline: auto; }
+  body { margin: 0; padding: 18px; background: #0f172a; color: #e2e8f0; font: 14px/1.5 system-ui, sans-serif; max-width: 800px; margin-inline: auto; }
   h1 { font-size: 20px; margin: 0 0 6px; }
-  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 16px; }
-  .card { background: #1e293b; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .name { font-weight: 700; min-width: 145px; font-family: ui-monospace, monospace; color: #7dd3fc; }
-  .desc { flex: 1; min-width: 180px; color: #cbd5e1; font-size: 13px; }
+  h2 { font-size: 14px; color: #94a3b8; margin: 18px 0 8px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 14px; }
+  .panel { background: #172554; border: 1px solid rgba(125,211,252,0.22); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .panel-title { font-weight: 700; color: #bae6fd; margin-bottom: 8px; font-size: 14px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .bar + .bar { margin-top: 8px; }
+  .flow-status { margin-top: 10px; padding: 9px 12px; background: rgba(15,23,42,0.7); border-radius: 8px; font-size: 13px; color: #e2e8f0; min-height: 38px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #475569; flex-shrink: 0; }
+  .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+  .card { background: #1e293b; border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; padding: 11px 14px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .name { font-weight: 700; min-width: 148px; font-family: ui-monospace, monospace; color: #7dd3fc; }
+  .desc { flex: 1; min-width: 200px; color: #cbd5e1; font-size: 13px; }
   button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 7px 12px; font: inherit; font-weight: 600; cursor: pointer; }
   button:hover { background: #1d4ed8; }
+  button.primary { background: #0284c7; padding: 9px 14px; }
+  button.primary:hover { background: #0369a1; }
+  button.warn { background: #b45309; padding: 9px 14px; }
+  button.warn:hover { background: #92400e; }
   button.sec { background: #334155; }
   button.sec:hover { background: #475569; }
   button.on { background: #16a34a; }
-  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px; background: #172554; border-radius: 10px; align-items: center; }
   .meta { font-size: 12px; color: #94a3b8; }
 </style>
 </head>
 <body>
-<h1>LEGEND ROAD — 音の試聴チェック</h1>
-<div class="sub">本物の録音（CC0）に差し替えた 12 ファイルをブラウザで耳確認するためのページです。</div>
-
-<div class="bar">
-  <button id="bedToggle">bed ループ再生 (ON/OFF)</button>
-  <button id="bedSeam" class="sec">つなぎ目テスト (33秒→0秒)</button>
-  <button id="stopAll" class="sec">すべて止める</button>
-  <span id="status" class="meta"></span>
+<h1>LEGEND ROAD — 音の試聴チェック（ミラントア統一パック）</h1>
+<div class="sub">
+  観客の 7 ファイルすべてを FC St. Pauli ミラントア・スタジアムの同一パック（CC0 1.0）から統一生成しました。
+  各ファイルはゲーム内と同じ <strong>音量 1.0 基準</strong> で鳴ります。
 </div>
 
-<div id="list"></div>
+<div class="panel">
+  <div class="panel-title">つないで聞く（試合の流れで耳確認）</div>
+  <div class="bar">
+    <button id="flowGoal" class="primary">ゴール演出をつないで聞く</button>
+    <button id="flowMiss" class="warn">惜しい→ため息をつないで聞く</button>
+    <button id="stopAll" class="sec">すべて止める</button>
+  </div>
+  <div class="meta" style="margin-top:6px;">
+    ゴール演出：<code>bed</code> → 2秒クロスフェード → <code>bed_hot</code> → <code>swell</code> → 0.8秒後 <code>roar</code>（再生中 <code>bed_hot</code> 0.5倍、終わりに合わせて戻す）→ 余韻 → <code>bed</code><br>
+    惜しい流れ：<code>bed_hot</code> → <code>swell</code> → <code>ooh</code> → <code>groan</code> → <code>bed</code>
+  </div>
+  <div class="flow-status">
+    <span id="dot" class="dot"></span>
+    <span id="status">ボタンを押すと試聴が始まります。</span>
+  </div>
+</div>
+
+<div class="panel" style="background:#1e293b; border-color:rgba(255,255,255,0.1);">
+  <div class="panel-title">ループ・つなぎ目チェック（32.0秒ループ）</div>
+  <div class="bar">
+    <button id="bedToggle">bed ループ (ON/OFF)</button>
+    <button id="bedSeam" class="sec">bed つなぎ目 (29秒→0秒)</button>
+    <button id="hotToggle">bed_hot ループ (ON/OFF)</button>
+    <button id="hotSeam" class="sec">bed_hot つなぎ目 (29秒→0秒)</button>
+  </div>
+</div>
+
+<h2>観客の声（ミラントア・スタジアム統一パック：7 ファイル）</h2>
+<div id="crowdList"></div>
+
+<h2>試合の効果音（前回から変更なし：6 ファイル）</h2>
+<div id="sfxList"></div>
 
 <script type="module">
-const ITEMS = [
-  ['bed.mp3', 'スタジアムのざわめき（36.0s ループ、-26.0 LUFS）'],
-  ['swell.mp3', 'シュート前の盛り上がり「おおっ」（2.30s、-16.0 LUFS）'],
-  ['ooh.mp3', '惜しい・ポスト・セーブ「あぁ〜」（2.20s、-16.0 LUFS）'],
-  ['groan.mp3', '失敗・失点のため息（1.60s、-16.0 LUFS）'],
-  ['roar.mp3', 'ゴールの大歓声（6.20s、-15.5 LUFS）'],
-  ['cheer_b.mp3', '試合終了・好プレーの拍手と歓声（4.30s、-16.0 LUFS）'],
+const CROWD_ITEMS = [
+  ['bed.mp3', 'ふだんのざわめき（32.00s ループ、-25.0 LUFS）'],
+  ['bed_hot.mp3', '盛り上がったざわめき（32.00s ループ、-21.0 LUFS）'],
+  ['swell.mp3', 'シュート前の盛り上がり「おおっ」（2.60s、-19.0 LUFS）'],
+  ['roar.mp3', 'ゴールの大歓声（11.65s、-15.0 LUFS・終盤2秒 -19.1 LUFS）'],
+  ['ooh.mp3', '惜しい・ポスト・セーブ「あぁ〜っ」（2.70s、-18.0 LUFS）'],
+  ['groan.mp3', '外した・失点のため息（2.70s、-19.0 LUFS）'],
+  ['cheer_b.mp3', '試合終了・好プレーの拍手と歓声（4.40s、-17.0 LUFS）'],
+];
+
+const SFX_ITEMS = [
   ['kick.mp3', '強いキック「ドン」（0.40s、-17.1 LUFS）'],
   ['kick_soft.mp3', '軽いパスキック（0.40s、-17.2 LUFS）'],
   ['post.mp3', 'ボールがポストに当たる「カン」（0.82s、-16.0 LUFS）'],
@@ -52,9 +94,19 @@ const ITEMS = [
 
 let ctx = null;
 const buffers = new Map();
-let bedSrc = null;
-const active = new Set();
-const status = document.getElementById('status');
+const activeNodes = new Set();
+const timers = new Set();
+let bedLoop = null;
+let hotLoop = null;
+let flowToken = 0;
+
+const statusEl = document.getElementById('status');
+const dotEl = document.getElementById('dot');
+
+function setStatus(text, live = false) {
+  statusEl.textContent = text;
+  dotEl.classList.toggle('live', live);
+}
 
 async function getCtx() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -78,59 +130,256 @@ async function loadBuf(file) {
   throw new Error('Could not load ' + file);
 }
 
-async function playOne(file, offset = 0, loop = false) {
+function scheduleText(token, delaySec, text, live = true) {
+  const id = setTimeout(() => {
+    timers.delete(id);
+    if (token === flowToken) setStatus(text, live);
+  }, Math.max(0, Math.round(delaySec * 1000)));
+  timers.add(id);
+}
+
+function clearTimers() {
+  for (const id of timers) clearTimeout(id);
+  timers.clear();
+}
+
+function stopLoop(kind) {
+  if (kind === 'bed' && bedLoop) {
+    try { bedLoop.stop(); } catch (_) {}
+    bedLoop = null;
+    document.getElementById('bedToggle').classList.remove('on');
+  }
+  if (kind === 'hot' && hotLoop) {
+    try { hotLoop.stop(); } catch (_) {}
+    hotLoop = null;
+    document.getElementById('hotToggle').classList.remove('on');
+  }
+}
+
+function stopEverything(msg = '全停止') {
+  flowToken += 1;
+  clearTimers();
+  stopLoop('bed');
+  stopLoop('hot');
+  for (const s of activeNodes) {
+    try { s.stop(); } catch (_) {}
+  }
+  activeNodes.clear();
+  document.getElementById('flowGoal').classList.remove('on');
+  document.getElementById('flowMiss').classList.remove('on');
+  if (msg) setStatus(msg, false);
+}
+
+async function playOne(file, offset = 0, loop = false, gainValue = 1.0) {
   const c = await getCtx();
   const buf = await loadBuf(file);
   const src = c.createBufferSource();
+  const g = c.createGain();
+  g.gain.value = gainValue;
   src.buffer = buf;
   src.loop = loop;
-  src.connect(c.destination);
+  src.connect(g);
+  g.connect(c.destination);
   src.start(0, offset);
-  active.add(src);
-  src.onended = () => active.delete(src);
-  return src;
+  activeNodes.add(src);
+  src.onended = () => activeNodes.delete(src);
+  return { src, gain: g, buf };
 }
 
-function stopBed() {
-  if (bedSrc) { try { bedSrc.stop(); } catch (_) {} bedSrc = null; }
-  document.getElementById('bedToggle').classList.remove('on');
+function startScheduled(c, buf, when, { loop = false, gain = 1.0, stopAt = null } = {}) {
+  const src = c.createBufferSource();
+  const g = c.createGain();
+  g.gain.setValueAtTime(gain, when);
+  src.buffer = buf;
+  src.loop = loop;
+  src.connect(g);
+  g.connect(c.destination);
+  src.start(when);
+  if (stopAt !== null) src.stop(stopAt);
+  activeNodes.add(src);
+  src.onended = () => activeNodes.delete(src);
+  return { src, gainNode: g, gain: g.gain };
 }
+
+async function playGoalFlow() {
+  stopEverything('読み込み中...');
+  const token = flowToken;
+  document.getElementById('flowGoal').classList.add('on');
+  const c = await getCtx();
+  const [bBed, bHot, bSwell, bRoar] = await Promise.all([
+    loadBuf('bed.mp3'),
+    loadBuf('bed_hot.mp3'),
+    loadBuf('swell.mp3'),
+    loadBuf('roar.mp3'),
+  ]);
+  if (token !== flowToken) return;
+
+  const t0 = c.currentTime + 0.08;
+  const tXfadeIn = t0 + 2.5;         // 2.5s: bed -> bed_hot (2.0s)
+  const tHotFull = tXfadeIn + 2.0;   // 4.5s: bed_hot = 1.0
+  const tSwell = tHotFull + 1.5;     // 6.0s: swell
+  const tRoar = tSwell + 0.8;        // 6.8s: roar (0.8s after swell)
+  const tRoarEnd = tRoar + bRoar.duration;
+  const tHotRecoverStart = Math.max(tRoar + 0.5, tRoarEnd - 2.0);
+  const tXfadeBack = tRoarEnd + 2.5; // 2.5s tail after roar
+  const tBedBack = tXfadeBack + 2.0; // 2.0s crossfade back to bed
+  const tEnd = tBedBack + 3.2;
+
+  const bed = startScheduled(c, bBed, t0, { loop: true, gain: 1.0, stopAt: tEnd + 0.5 });
+  const hot = startScheduled(c, bHot, t0, { loop: true, gain: 0.0, stopAt: tBedBack + 0.2 });
+
+  // bed -> bed_hot (2.0s crossfade)
+  bed.gain.setValueAtTime(1.0, tXfadeIn);
+  bed.gain.linearRampToValueAtTime(0.0, tHotFull);
+  hot.gain.setValueAtTime(0.0, tXfadeIn);
+  hot.gain.linearRampToValueAtTime(1.0, tHotFull);
+
+  // swell -> 0.8s later roar (duck bed_hot to 0.5, recover to 1.0 at end of roar)
+  startScheduled(c, bSwell, tSwell, { gain: 1.0 });
+  startScheduled(c, bRoar, tRoar, { gain: 1.0 });
+
+  hot.gain.setValueAtTime(1.0, tRoar);
+  hot.gain.linearRampToValueAtTime(0.5, tRoar + 0.25);
+  hot.gain.setValueAtTime(0.5, tHotRecoverStart);
+  hot.gain.linearRampToValueAtTime(1.0, tRoarEnd);
+
+  // bed_hot -> bed (2.0s crossfade)
+  hot.gain.setValueAtTime(1.0, tXfadeBack);
+  hot.gain.linearRampToValueAtTime(0.0, tBedBack);
+  bed.gain.setValueAtTime(0.0, tXfadeBack);
+  bed.gain.linearRampToValueAtTime(1.0, tBedBack);
+
+  // Gentle end fadeout
+  bed.gain.setValueAtTime(1.0, tEnd - 0.5);
+  bed.gain.linearRampToValueAtTime(0.0, tEnd + 0.4);
+
+  const rel = (t) => t - t0;
+  scheduleText(token, 0, '① ふだんのざわめき（bed）');
+  scheduleText(token, rel(tXfadeIn), '② 攻め上がり：2秒かけて bed → bed_hot へ');
+  scheduleText(token, rel(tHotFull), '③ ゴール前の緊張感（bed_hot）');
+  scheduleText(token, rel(tSwell), '④ シュート前の盛り上がり（swell）');
+  scheduleText(token, rel(tRoar), '⑤ ゴール大歓声！（roar ＋ bed_hot を 0.5倍に下げ）');
+  scheduleText(token, rel(tHotRecoverStart), '⑥ 余韻：roar の終わりに合わせて bed_hot を 1.0 へ戻す');
+  scheduleText(token, rel(tRoarEnd), '⑦ ゴール後の余韻（bed_hot）');
+  scheduleText(token, rel(tXfadeBack), '⑧ 2秒かけてふだんのざわめき（bed）へ戻る');
+  scheduleText(token, rel(tBedBack), '⑨ ふだんのざわめき（bed）');
+  scheduleText(token, rel(tEnd) + 0.45, 'ゴール演出テスト完了（同じスタジアムに聞こえましたか？）', false);
+
+  const doneId = setTimeout(() => {
+    timers.delete(doneId);
+    if (token === flowToken) document.getElementById('flowGoal').classList.remove('on');
+  }, Math.round((rel(tEnd) + 0.5) * 1000));
+  timers.add(doneId);
+}
+
+async function playMissFlow() {
+  stopEverything('読み込み中...');
+  const token = flowToken;
+  document.getElementById('flowMiss').classList.add('on');
+  const c = await getCtx();
+  const [bHot, bSwell, bOoh, bGroan, bBed] = await Promise.all([
+    loadBuf('bed_hot.mp3'),
+    loadBuf('swell.mp3'),
+    loadBuf('ooh.mp3'),
+    loadBuf('groan.mp3'),
+    loadBuf('bed.mp3'),
+  ]);
+  if (token !== flowToken) return;
+
+  const t0 = c.currentTime + 0.08;
+  const tSwell = t0 + 1.8;
+  const tOoh = tSwell + 1.8;
+  const tGroan = tOoh + 2.1;
+  const tXfadeBack = tGroan + 2.2;
+  const tBedBack = tXfadeBack + 2.0;
+  const tEnd = tBedBack + 3.0;
+
+  const hot = startScheduled(c, bHot, t0, { loop: true, gain: 1.0, stopAt: tBedBack + 0.2 });
+  const bed = startScheduled(c, bBed, t0, { loop: true, gain: 0.0, stopAt: tEnd + 0.5 });
+
+  startScheduled(c, bSwell, tSwell, { gain: 1.0 });
+  startScheduled(c, bOoh, tOoh, { gain: 1.0 });
+  startScheduled(c, bGroan, tGroan, { gain: 1.0 });
+
+  hot.gain.setValueAtTime(1.0, tXfadeBack);
+  hot.gain.linearRampToValueAtTime(0.0, tBedBack);
+  bed.gain.setValueAtTime(0.0, tXfadeBack);
+  bed.gain.linearRampToValueAtTime(1.0, tBedBack);
+
+  bed.gain.setValueAtTime(1.0, tEnd - 0.5);
+  bed.gain.linearRampToValueAtTime(0.0, tEnd + 0.4);
+
+  const rel = (t) => t - t0;
+  scheduleText(token, 0, '① 攻め上がり（bed_hot）');
+  scheduleText(token, rel(tSwell), '② シュート前の盛り上がり（swell）');
+  scheduleText(token, rel(tOoh), '③ 惜しい！ポスト・セーブ（ooh）');
+  scheduleText(token, rel(tGroan), '④ 外した落胆のため息（groan）');
+  scheduleText(token, rel(tXfadeBack), '⑤ 2秒かけてふだんのざわめき（bed）へ戻る');
+  scheduleText(token, rel(tBedBack), '⑥ ふだんのざわめき（bed）');
+  scheduleText(token, rel(tEnd) + 0.45, '惜しい→ため息テスト完了', false);
+
+  const doneId = setTimeout(() => {
+    timers.delete(doneId);
+    if (token === flowToken) document.getElementById('flowMiss').classList.remove('on');
+  }, Math.round((rel(tEnd) + 0.5) * 1000));
+  timers.add(doneId);
+}
+
+document.getElementById('flowGoal').onclick = playGoalFlow;
+document.getElementById('flowMiss').onclick = playMissFlow;
+document.getElementById('stopAll').onclick = () => stopEverything('全停止');
 
 document.getElementById('bedToggle').onclick = async () => {
-  if (bedSrc) { stopBed(); status.textContent = 'bed 停止'; return; }
-  bedSrc = await playOne('bed.mp3', 0, true);
+  if (bedLoop) { stopLoop('bed'); setStatus('bed 停止', false); return; }
+  const { src } = await playOne('bed.mp3', 0, true);
+  bedLoop = src;
   document.getElementById('bedToggle').classList.add('on');
-  status.textContent = 'bed ループ再生中';
+  setStatus('bed ループ再生中（32.0s / -25.0 LUFS）', true);
 };
 
 document.getElementById('bedSeam').onclick = async () => {
-  stopBed();
-  bedSrc = await playOne('bed.mp3', 33.0, true);
+  stopLoop('bed');
+  const { src } = await playOne('bed.mp3', 29.0, true);
+  bedLoop = src;
   document.getElementById('bedToggle').classList.add('on');
-  status.textContent = '33秒から再生（3秒後に0秒へループ）';
+  setStatus('bed を 29秒から再生（3秒後に 0秒へループ）', true);
 };
 
-document.getElementById('stopAll').onclick = () => {
-  stopBed();
-  for (const s of active) { try { s.stop(); } catch (_) {} }
-  active.clear();
-  status.textContent = '全停止';
+document.getElementById('hotToggle').onclick = async () => {
+  if (hotLoop) { stopLoop('hot'); setStatus('bed_hot 停止', false); return; }
+  const { src } = await playOne('bed_hot.mp3', 0, true);
+  hotLoop = src;
+  document.getElementById('hotToggle').classList.add('on');
+  setStatus('bed_hot ループ再生中（32.0s / -21.0 LUFS）', true);
 };
 
-const list = document.getElementById('list');
-for (const [file, desc] of ITEMS) {
-  const row = document.createElement('div');
-  row.className = 'card';
-  row.innerHTML = `<div class="name">${file}</div><div class="desc">${desc}</div>`;
-  const btn = document.createElement('button');
-  btn.textContent = '再生';
-  btn.onclick = async () => {
-    status.textContent = `再生: ${file}`;
-    await playOne(file, 0, false);
-  };
-  row.appendChild(btn);
-  list.appendChild(row);
+document.getElementById('hotSeam').onclick = async () => {
+  stopLoop('hot');
+  const { src } = await playOne('bed_hot.mp3', 29.0, true);
+  hotLoop = src;
+  document.getElementById('hotToggle').classList.add('on');
+  setStatus('bed_hot を 29秒から再生（3秒後に 0秒へループ）', true);
+};
+
+function renderList(containerId, items) {
+  const el = document.getElementById(containerId);
+  for (const [file, desc] of items) {
+    const row = document.createElement('div');
+    row.className = 'card';
+    row.innerHTML = `<div class="name">${file}</div><div class="desc">${desc}</div>`;
+    const btn = document.createElement('button');
+    btn.textContent = '再生';
+    btn.onclick = async () => {
+      setStatus(`単体再生: ${file}`, true);
+      await playOne(file, 0, false);
+    };
+    row.appendChild(btn);
+    el.appendChild(row);
+  }
 }
+
+renderList('crowdList', CROWD_ITEMS);
+renderList('sfxList', SFX_ITEMS);
 </script>
 </body>
 </html>

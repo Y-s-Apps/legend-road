@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify all public/audio/*.mp3 against audio-spec/BRIEF.md §2, §3, §5 and render spectrograms."""
+"""Verify all public/audio/*.mp3 against audio-spec/BRIEF2.md §3 and §5, and render spectrograms."""
 import glob
 import os
 import re
@@ -14,22 +14,27 @@ AUDIO_DIR = os.path.join(ROOT, "public", "audio")
 OUT_DIR = os.path.join(HERE, "out")
 os.makedirs(OUT_DIR, exist_ok=True)
 
-MAX_TOTAL_BYTES = int(1.5 * 1024 * 1024)  # 1.5 MB
+MAX_TOTAL_BYTES = int(2.0 * 1024 * 1024)  # 2.0 MB per BRIEF2.md §3
 
-# Expected duration bounds (seconds) from BRIEF.md §2
-DUR_RULES = {
-    "bed":           (30.0, 60.0),
-    "swell":         (1.5,  2.5),
-    "ooh":           (1.5,  3.0),
-    "groan":         (1.5,  3.0),
-    "roar":          (4.0,  7.0),
-    "cheer_b":       (3.0,  5.0),
-    "kick":          (0.2,  0.42),
-    "kick_soft":     (0.2,  0.42),
-    "post":          (0.5,  1.0),
-    "whistle_short": (0.3,  0.6),
-    "whistle_long":  (1.0,  2.0),
-    "slow":          (0.5,  1.0),
+# Expected duration bounds (seconds) and LUFS bounds (BRIEF2.md §3 + round-1 match SFX)
+RULES = {
+    # Unified Millerntor Stadium crowd set (±1.0 LUFS, peak <= -1.5 dBTP)
+    "bed":           {"dur": (31.8, 32.2), "lufs": (-26.0, -24.0), "tp": -1.5, "loop": True},
+    "bed_hot":       {"dur": (31.8, 32.2), "lufs": (-22.0, -20.0), "tp": -1.5, "loop": True},
+    "swell":         {"dur": (1.5,  3.0),  "lufs": (-20.0, -18.0), "tp": -1.5},
+    "roar":          {"dur": (8.0,  14.0), "lufs": (-16.0, -14.0), "tp": -1.5},
+    "ooh":           {"dur": (1.5,  3.0),  "lufs": (-19.0, -17.0), "tp": -1.5},
+    "groan":         {"dur": (1.5,  3.0),  "lufs": (-20.0, -18.0), "tp": -1.5},
+    "cheer_b":       {"dur": (3.0,  5.0),  "lufs": (-18.0, -16.0), "tp": -1.5},
+    # ゆうてぃーが J1 の観客席で撮った録音から作った層（scripts/audio_user/make_cheer_j.py）。bed_hot と同じ大きさのループ
+    "cheer_j":       {"dur": (19.8, 20.3), "lufs": (-22.0, -20.0), "tp": -1.5, "loop": True},
+    # Unchanged match SFX from round 1
+    "kick":          {"dur": (0.2,  0.42), "lufs": (-18.0, -14.0), "tp": -1.0},
+    "kick_soft":     {"dur": (0.2,  0.42), "lufs": (-18.0, -14.0), "tp": -1.0},
+    "post":          {"dur": (0.5,  1.0),  "lufs": (-18.0, -14.0), "tp": -1.0},
+    "whistle_short": {"dur": (0.3,  0.6),  "lufs": (-18.0, -14.0), "tp": -1.0},
+    "whistle_long":  {"dur": (1.0,  2.0),  "lufs": (-18.0, -14.0), "tp": -1.0},
+    "slow":          {"dur": (0.5,  1.0),  "lufs": (-18.0, -14.0), "tp": -1.0},
 }
 
 
@@ -44,11 +49,12 @@ def get_ffmpeg() -> str:
 FFMPEG = get_ffmpeg()
 
 
-def probe_and_ebur128(path: str):
-    p = subprocess.run(
-        [FFMPEG, "-hide_banner", "-nostats", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-    )
+def probe_and_ebur128(path: str, ss_start: float = None):
+    cmd = [FFMPEG, "-hide_banner", "-nostats"]
+    if ss_start is not None:
+        cmd += ["-ss", f"{ss_start:.3f}"]
+    cmd += ["-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"]
+    p = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     stderr = p.stderr
     summary = stderr.split("Summary:")[-1]
     m_i = re.search(r"I:\s*([-\d.]+)\s*LUFS", summary)
@@ -68,8 +74,8 @@ def probe_and_ebur128(path: str):
     return {"dur": dur, "sr": sr, "ch": ch, "kbps": kbps, "lufs": i_lufs, "tp": tp_db}
 
 
-def bed_seam_diff_db(path: str) -> float:
-    """Measure RMS loudness difference (dB) between last 0.2s and first 0.2s of bed.mp3."""
+def loop_seam_diff_db(path: str) -> float:
+    """Measure RMS loudness difference (dB) between last 0.2s and first 0.2s."""
     sr = 44100
     p = subprocess.run(
         [FFMPEG, "-v", "error", "-i", path, "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
@@ -83,21 +89,12 @@ def bed_seam_diff_db(path: str) -> float:
 
 
 def render_spectrogram(path: str, name: str):
-    """Save waveform + spectrogram image to tests/out/audio_<name>.png."""
     out_png = os.path.join(OUT_DIR, f"audio_{name}.png")
-    # Stack waveform (top 140px) + spectrogram with legend (bottom 380px)
-    filt = (
-        "[0:a]asplit=2[a1][a2];"
-        "[a1]showwavespic=s=960x140:colors=#38bdf8|#60a5fa:scale=lin[w];"
-        "[a2]showspectrumpic=s=960x360:legend=1:color=fiery:scale=log:fscale=log:stop=18000[s];"
-        "[w][s]vstack=inputs=2"
-    )
-    # Note: showspectrumpic with legend=1 adds legend margin around 960x360; pad w to match width cleanly
     subprocess.run(
         [
             FFMPEG, "-y", "-v", "error", "-i", path,
             "-lavfi",
-            "showspectrumpic=s=900x360:legend=1:color=fiery:scale=log:fscale=lin:stop=16000",
+            "showspectrumpic=s=900x360:legend=1:color=fiery:scale=log:fscale=lin:stop=12000",
             out_png,
         ],
         check=True,
@@ -114,10 +111,11 @@ def main():
 
     total_sz = 0
     all_errs = []
+    measured = {}
 
     print(
-        f"{'File':18s} | {'Dur':>6s} | {'Size':>6s} | {'Format':>15s} | "
-        f"{'LUFS':>7s} | {'Peak':>7s} | {'Seam':>6s} | Status"
+        f"{'File':18s} | {'Dur':>6s} | {'Size':>6s} | {'Format':>13s} | "
+        f"{'LUFS':>6s} | {'Peak':>6s} | {'Seam':>6s} | Status"
     )
     print("-" * 96)
 
@@ -127,37 +125,33 @@ def main():
         sz = os.path.getsize(p)
         total_sz += sz
         m = probe_and_ebur128(p)
+        measured[name] = (p, m)
         errs = []
 
-        # Format checks
         if m["sr"] != 44100:
             errs.append(f"sr={m['sr']} != 44100")
+        if m["ch"] != "stereo":
+            errs.append(f"ch={m['ch']} != stereo")
         if not (120 <= m["kbps"] <= 165):
-            errs.append(f"bitrate={m['kbps']}kbps not in 128-160")
+            errs.append(f"bitrate={m['kbps']}kbps")
 
-        # Duration checks
-        if name in DUR_RULES:
-            lo, hi = DUR_RULES[name]
-            if not (lo - 0.02 <= m["dur"] <= hi + 0.02):
-                errs.append(f"dur={m['dur']:.2f}s not in [{lo},{hi}]")
-
-        # Loudness & True Peak checks
-        if name == "bed":
-            if not (-28.0 <= m["lufs"] <= -24.0):
-                errs.append(f"bed LUFS={m['lufs']:.1f} not in [-28,-24]")
-        else:
-            if not (-18.0 <= m["lufs"] <= -14.0):
-                errs.append(f"LUFS={m['lufs']:.1f} not in [-18,-14]")
-
-        if m["tp"] > -1.0:
-            errs.append(f"peak={m['tp']:.1f}dBTP > -1.0")
+        rule = RULES.get(name)
+        if rule:
+            dlo, dhi = rule["dur"]
+            if not (dlo - 0.02 <= m["dur"] <= dhi + 0.02):
+                errs.append(f"dur={m['dur']:.2f}s not in [{dlo},{dhi}]")
+            llo, lhi = rule["lufs"]
+            if not (llo <= m["lufs"] <= lhi):
+                errs.append(f"LUFS={m['lufs']:.1f} not in [{llo},{lhi}]")
+            if m["tp"] > rule["tp"]:
+                errs.append(f"peak={m['tp']:.1f}dBTP > {rule['tp']}")
 
         seam_s = "-"
-        if name == "bed":
-            diff = bed_seam_diff_db(p)
+        if rule and rule.get("loop"):
+            diff = loop_seam_diff_db(p)
             seam_s = f"{diff:.2f}dB"
-            if diff > 1.5:
-                errs.append(f"seam diff {diff:.2f}dB > 1.5dB")
+            if diff > 1.0:
+                errs.append(f"loop seam diff {diff:.2f}dB > 1.0dB")
 
         if render_spec:
             render_spectrogram(p, name)
@@ -165,16 +159,36 @@ def main():
         fmt_s = f"{m['sr']//1000}k/{m['ch'][:2]}/{m['kbps']}k"
         status = "OK" if not errs else "FAIL: " + "; ".join(errs)
         print(
-            f"{fname:18s} | {m['dur']:5.2f}s | {sz/1024:5.1f}K | {fmt_s:>15s} | "
-            f"{m['lufs']:6.1f}  | {m['tp']:6.1f}  | {seam_s:>6s} | {status}"
+            f"{fname:18s} | {m['dur']:5.2f}s | {sz/1024:5.1f}K | {fmt_s:>13s} | "
+            f"{m['lufs']:6.1f} | {m['tp']:6.1f} | {seam_s:>6s} | {status}"
         )
         for e in errs:
             all_errs.append(f"{fname}: {e}")
 
+    # Extra check per BRIEF2.md §5.1: roar.mp3 last 2.0s loudness vs bed_hot.mp3 (±3.0 dB)
+    if "roar" in measured and "bed_hot" in measured:
+        roar_p, roar_m = measured["roar"]
+        _, hot_m = measured["bed_hot"]
+        tail_m = probe_and_ebur128(roar_p, ss_start=max(0.0, roar_m["dur"] - 2.0))
+        tail_diff = tail_m["lufs"] - hot_m["lufs"]
+        ok_tail = abs(tail_diff) <= 3.0
+        print("-" * 96)
+        print(
+            f"Roar tail check: last 2.0s = {tail_m['lufs']:.1f} LUFS vs bed_hot = {hot_m['lufs']:.1f} LUFS "
+            f"(diff = {tail_diff:+.1f} dB, limit ±3.0 dB) -> {'OK' if ok_tail else 'FAIL'}"
+        )
+        if not ok_tail:
+            all_errs.append(f"roar last 2s ({tail_m['lufs']:.1f}) vs bed_hot ({hot_m['lufs']:.1f}) diff {tail_diff:+.1f} dB > ±3.0 dB")
+
     print("-" * 96)
-    print(f"Total: {len(files)} files, {total_sz/1024:.1f} KB ({total_sz/1024/1024:.2f} MB / 1.50 MB)")
+    print(f"Total: {len(files)} files, {total_sz/1024:.1f} KB ({total_sz/1024/1024:.2f} MB / 2.00 MB)")
     if total_sz > MAX_TOTAL_BYTES:
-        all_errs.append(f"total size {total_sz/1024/1024:.2f}MB > 1.50MB")
+        all_errs.append(f"total size {total_sz/1024/1024:.2f}MB > 2.00MB")
+
+    # Ensure all 13 expected files exist
+    missing = [k for k in RULES if k not in measured]
+    if missing:
+        all_errs.append(f"missing files: {missing}")
 
     if all_errs:
         print("\nFAILED:")

@@ -66,8 +66,9 @@ vite.config.js            ビルド設定。出力は docs/。sw.js をビルド
 src/main.js               起動、画面の切り替え、新しい版の案内
 src/style.css             画面の見た目（濃紺の地、操作できるものはライム、記録は金）
 src/settings.js           設定（端末内に保存）
-src/audio.js              音（最初のタップで有効化、観客のざわめき、効果音、スローでこもらせる muffle、quiet）
-src/screens/msound.js     試合の音（試合をする・見るで共通）：蹴る音（強い・弱い）・ヘディング・ポスト・主審の笛（反則・オフサイド・キックオフ＝短、前後半の終わり＝長）
+src/audio.js              音（最初のタップで有効化、効果音、quiet）。観客の声：bed と bed_hot を熱さ heat で混ぜる・反応 react（強さの順と、鳴るあいだざわめきを下げる）・hush・スローでこもらせる muffle
+src/screens/msound.js     試合の音（試合をする・見るで共通）：蹴る音（強い・弱い）・ヘディング・ポスト・主審の笛（反則・オフサイド・キックオフ＝短、前後半の終わり＝長）。
+                          createCrowd＝観客の声の鳴らし方（ボールの場所から熱さ、シュート・セーブ・ポスト・外れ・ゴール・ドリブル・試合終了の反応。ホームとアウェイで変える）
 src/pwa.js                Service Worker の登録、更新の案内、ホーム画面への追加の案内
 src/sw-template.js        Service Worker のひな形（版とファイル一覧はビルド時に埋める）
 src/ui.js                 DOM の部品（トースト、シート、切り替えボタン）
@@ -79,9 +80,11 @@ src/three/kits.js         ユニフォームの色（クラブの2色から kitF
 src/three/ball3d.js       3Dのボールの見た目（makeBall）。試合・練習で共通
 src/play/gesture.js       指の動きの判定（タップ・ダブルタップ・弾く・なぞる・長押し・スティック。仕様書の初期値は G）。試合と練習で共通
 src/play/ground.js        画面の点 ⇄ 芝の上の点（toGround・toScreen・lineToGround）、画面の点 → ゴールの面（toPlaneZ）
-src/play/controls.js      試合の操作（スタンダード）：指の動き → humanInput・humanAct。なぞった線の意味（シュート／パス／スペース）、スロー
-src/play/overlay.js       芝の上に描くもの：足元のガイド、なぞった線、受け手の輪、スペースの点、ゴールの照準、寄せる相手の印（文字は出さない）
-src/screens/play.js       試合をする（試作）：スコア・時計・ミニマップ（自分を輪で）・スティック・自分の名前とスタミナ・操作の知らせ・ボールが画面の外の印・はじめの案内・スローの暗がり・試合終了（評価点と記録）
+src/play/controls.js      試合の操作（スタンダード）：指の動き → humanInput・humanAct。なぞった線の意味（シュート／パス／スペース）、スロー（なぞる・決断・一手。設定のスローの強さ）
+src/play/duel.js          1対1 の決断スロー（画面なし）：条件 duelSpot、縦へ・中への向き、上乗せ duelBonus（タイミング・空いている側）、スローの進行 createDirector（決断 → 実時間の勝負 → 決断の後の一手、クールダウン）
+src/play/overlay.js       芝の上に描くもの：足元のガイド、なぞった線、受け手の輪、スペースの点、ゴールの照準、寄せる相手の印、決断スローの2本の矢印（文字は出さない）
+src/screens/play.js       試合をする（試作）：スコア・時計・ミニマップ（自分を輪で）・スティック・自分の名前とスタミナ・操作の知らせ・ボールが画面の外の印・はじめの案内・スローの暗がりと色落ち・
+                          決断スローの表示（× 0.25 と残り・「縦へ突破」「中へカットイン」・どっちで勝負する？）と結果の歓声／どよめき・試合終了（評価点と記録）
 src/practice/             練習のミニゲーム（Gemini 4 Neon が作った。shoot・pass・duel・gk。index.js の GAMES、runPractice(menu, ctx)）。
                           common/（hud.js＝説明 → 3・2・1 → プレー → 結果の共通の進行、scene.js＝3D の部品と後片付け、rng.js）、ゲームごとに logic.js（画面なし）と view.js
 tests/practice_sim.mjs    練習のロジックを画面なしで（何もしない・ふつう・うまいボット、能力55と80の差、止まり、決定性）
@@ -112,10 +115,13 @@ scripts/sim_league.py     他会場の計算式でリーグを3,000シーズン�
 scripts/make_icons.py     アプリのアイコンを描く（cairo）
 scripts/audio_gen.py      観客音の合成（LEGEND GOALS から。2026-12-17 に本物の録音へ替えたので、いまは使っていない）
 scripts/audio_fetch/      本物の録音を取って整える（Gemini。fetch.py＝Freesound から CC0 を確かめて取る、process.py＝切り出し・音量・ループ）。元の録音は raw/（.gitignore）
-public/audio/             観客の声と試合の音 12（bed・swell・ooh・groan・roar・cheer_b・kick・kick_soft・post・whistle_short・whistle_long・slow）。出どころは audio-spec/LICENSES.md
+public/audio/             観客の声と試合の音 14（観客の声 7＝bed・bed_hot・swell・ooh・groan・roar・cheer_b はミラントアの同じ録音、cheer_j＝ゆうてぃーが J1 の観客席で撮った録音、kick・kick_soft・post・whistle_short・whistle_long・slow）。出どころは audio-spec/LICENSES.md
+scripts/audio_user/       ゆうてぃーが撮った録音から作る音：make_cheer_j.py（cheer_j.mp3）。元の録音は raw/（.gitignore。リポジトリには入れない）
 tests/audio_check.py      音の長さ・音量（LUFS・ピーク）・ループのつなぎ目・大きさを測る。tests/audio_preview.html は試聴のページ（npm run dev で開く）
 scripts/mocap/            CMU のモーションキャプチャ → 17本の骨（Gemini。fetch.py・asf_amc.py・retarget.py・skeleton.py・build.py）。元のデータは raw/（.gitignore）
-public/motions/           選手の動き 10（run_jog・run_sprint・shot_r/l・pass_r/l・stop・cut_180・header・celebrate）。まだゲームでは使っていない（anim.js への組みこみは Fable 5.2 で）
+public/motions/           選手の動き 19：CMU から 10（run_jog・run_sprint・shot_r/l・pass_r/l・stop・cut_180・header・celebrate）、Blender で手作り 9（gk_dive_r/l・gk_getup・gk_getup_l・slide_r/l・trap_r/l・trap_chest。CC0）。
+                          まだゲームでは使っていない（anim.js への組みこみはこれから）
+scripts/blender/          Blender の動きを作る（Gemini。build_motions.py・motions_def.py・common.py。blender --background --python scripts/blender/build_motions.py）。.blend は raw/（.gitignore）
 tests/motion_check.py     動きの数字（足のすべり・めり込み・ループのつなぎ目・ひざとひじ）。tests/motion_render.py＝前・横・後ろのコマ撮り、tests/dev/motion_view.html＝再生のページ
 tests/smoke.py            起動・manifest・オフライン起動・更新の案内・試合を見る・試作画面のテスト
 tests/shot.py             画面を撮るだけ（title / camtest）
@@ -173,6 +179,9 @@ tests/dev/watch_clip.py   開発用：試合を見る（3D）の動画（開始�
 tests/dev/watch_frame.py  開発用：ボールが画面の見える範囲（上下の UI を除く）から外れる割合を数える（wide|near 秒）
 tests/gesture_sim.mjs     指の動きの判定を画面なしで確かめる（node tests/gesture_sim.mjs）
 tests/human_sim.mjs       人の操作をボットで試す（node tests/human_sim.mjs 回数 idle|bot|mix ポジション）。止まり・エラーと自分の記録
+tests/duel_sim.mjs        決断スローを画面なしで（node tests/duel_sim.mjs 回数 smart|random|idle ポジション）。回数・成功の割合（能力・選び方）・スローの時間の割合
+tests/duel.py             決断スローを画面で（python3 tests/duel.py 15 se max）：0.25倍・矢印と文字の位置・こもる音 → 弾く → 勝負 → 一手の 0.35倍。tests/out/du_*
+tests/dev/crowd_rec.py    開発用：観客の声を、ゲームと同じ鳴らし方で実時間で録る（mp3）と、熱さ・反応の記録（json）。試合を見る 75秒（ホームとアウェイのゴール入り）と決断スロー
 tests/play.py             試合をするを、指の動きを送って試して撮る（python3 tests/play.py 15 se max）→ tests/out/pl_*。スティックで進む・なぞるでスロー・シュートになるかも数字で
 tests/dev/play_clip.py    開発用：試合をするの動画
 tests/dev/play_bot_clip.py  開発用：試合をするを、ボット（または決めたスティックの動き moves）で操作して撮る。変な動き・止まり方を目で探す
@@ -369,7 +378,7 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
   - 線と印（overlay.js）：なぞった線は自分（ボール）から出るように描く。受け手の足もとに輪、スペースには点、シュートはゴールの面に金の輪。文字は出さない（LEGEND GOALS と同じ）。
   - スロー：なぞっている間 0.5倍（最長 1.5 秒）。画面のまわりを暗くし、観客の声を小さく。ほかのスロー（決断スロー・ドゥンの音）はまだ。
   - 確かめたこと：human_sim（bot・CF 20試合）でエラー・止まり 0、自分は 1試合あたりシュート 1.2・ゴール 0.65・パス 5.4/8.7。AI だけの試合の数字は変わらない。tests/play.py（3機種）でスティックで 2秒 9m 進む・なぞるとスロー 0.5・シュートになる。
-  - まだのもの：かんたん操作、決断スロー（1対1 で縦か中か）、GK の操作、セットプレーを自分で蹴る、スライディング・トラップ・ヘディングの動き、スローの音、難易度・スキル・天気。
+  - まだのもの：かんたん操作、GK の操作、セットプレーを自分で蹴る、スライディング・トラップ・ヘディングの動き、難易度・スキル・天気。（決断スローとスローの音は 2026-12-17 に入れた。下）
 - キャリアの試合を3Dで（2026-12-16、ブランチ career-live、Opus 5.5）：メンバー発表で先発かベンチなら「試合をする」と「結果だけ見る（いままでの簡易試合）」を選べる。
   - 準備（career/live.js の liveSetup）：自分のクラブはいつもチーム0。ホームかアウェイかは home の印だけ（決勝は中立）。先発なら自分のポジション（なければ近いポジション）の枠で、いちばん総合の低い選手と代わる。
     ベンチなら、出る見込み（簡易試合と同じ：0.45＋(信頼度−40)×0.006、0.3〜0.8。GK は 0.03）で出番の分（56〜82分。GK は 30〜80分）を決める。出番がなければ { noEntry }（簡易試合で「出番なし」）。
@@ -455,3 +464,42 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
     → Gemini に Blender で作ってもらう（発注書 motion-spec/BRIEF2.md・PROMPT2.md、ブランチ motion-blender。gk_dive_r/l・gk_getup・slide_r/l・trap_r/l・trap_chest）。観客の声の仕事のあとに頼む。
     shot_r は助走つきで 1.9 秒（当たるのは 1.25 秒）。試合では当たる 0.35 秒前あたりから混ぜて使う。
 - 選手モデルでまだやっていないこと：GKのダイブ、ヘディング、スライディング、トラップ、倒れる・喜ぶ動き、顔の作り分け、長袖インナー、クラブごとのユニフォーム（フェーズ3〜4で必要になったら足す）。
+- 観客の声の鳴らし方と、1対1 の決断スロー（2026-12-17、ブランチ crowd-duel。Gemini の PR #31（ミラントアの録音）をソーイが確かめて取りこんだ）：
+  - 確かめたこと：5つの元の録音のページで CC0 を確認。tests/audio_check.py ALL OK（bed −25・bed_hot −21・swell −19・ooh −18・groan −19・cheer −17・roar −15 LUFS、roar の最後の2秒と bed_hot の差 +2.0 dB、13ファイルで 1.42MB）。
+    スペクトログラムと、音程の線・くり返すリズムを数字で調べて、roar に場内の曲（ゴール曲は 829455 の 25 秒あたりから。使ったのは 0.95〜12.6 秒）・チャントがないこと。耳での確認はゆうてぃー。
+    bed と bed_hot は発注書の表と元の録音が入れかわっている（穏やかなほうを bed に。Gemini の判断。同じパックなのでよい）。
+  - 鳴らし方（audio.js・msound.js の createCrowd。FIFA・NFL の観客の音と同じ考え）：
+    - ざわめきは bed と bed_hot を「熱さ」で混ぜる（等しいパワーで。上がるときは 1〜2 秒、冷めるときは 3〜4 秒）。熱さはボールを持つチームが相手のゴールに近いほど高い（40m から上がり 12m で最大）。
+      ホームの攻めは 0.15〜1、アウェイの攻めは 0.15〜0.49（スタンドはホームの観客が多い）。CK・ゴール前の FK は 0.75 以上、PK は 1。中立（決勝）はどちらにも 0.75。
+    - 反応：シュート＝swell（xG が高いほど大きく）、ホームのシュートが止められた・ポスト＝ooh、ホームの GK が止めた＝拍手（cheer）、ホームのシュートが枠の外＝groan、相手の陣地でドリブルで抜いた＝swell の山だけ、
+      ホームのゴール＝roar（ざわめきは半分に下げ、終わりの2.6秒で戻す。そのあと 14 秒は bed_hot のまま、ゆっくり冷める）、アウェイのゴール＝groan と静けさ（ざわめき 0.6 倍で 6 秒）、試合終了＝勝てば拍手、負ければ groan。
+      強い反応（roar ＞ ooh・groan・cheer ＞ swell）が鳴っているあいだは弱いものを重ねない。新しい反応は前の反応をすっと消す。どの反応のあいだもざわめきを少し下げる（0.5〜0.8 倍）。
+    - 大きさは録音どおり（試合 1.0。前は 0.6）。練習は 0.22 のまま（観客の少ない練習場）。練習の audio.play('roar' など) は react に回る。
+    - 録って確かめる：python3 tests/dev/crowd_rec.py → tests/out/crowd_watch.mp3・crowd_duel.mp3。
+  - 決断スロー（仕様書「スローと音の演出」。src/play/duel.js、engine.js の humanAct 'duel'・duelGo）：
+    - 条件：自分がボールを持ち、相手ゴールから 30m 以内、前 2.5〜7.5m に DF が1人（ほかの相手が自分から 4m・DF から 2.5m より近くにいない。もう抜いた後ろの相手は数えない）。攻撃（自分のチームが持っているあいだ）で1回。スローがあった攻撃が終わってから 4 秒はなし。
+    - 0.25 倍、最長 2.0 秒（落ち着き 40→0.8 倍、95→1.2 倍）。足元から2本の矢印（縦へ＝ライム：外を前へ、中へ＝金：内へななめ）と、矢印の先に「縦へ突破／抜いてクロス」「中へカットイン／切り込んでシュート」（モックどおり）。
+      上に「× 0.25」と残りの時間の線、下に「どっちで勝負する？／行きたい方へ弾く。なぞればパス・シュート」。画面の端を暗く・色を落とす（#stage の filter saturate 0.62）。観客の声はドゥンのあとこもって 0.45 倍。
+    - 行きたい方へ弾く（近いほうの矢印。後ろへ弾いたらふつうの切り返し）→ 実時間に戻る。DF の横へ運んで、2.3m まで近づいたら（1.2 秒まで）仕掛ける。DF が 4.5m より離れていれば勝負なしで抜ける。
+      成否＝beatP（ドリブル・加速・スピード 対 守備意識・ボール奪取・加速）＋タイミング（選んだときの DF との距離：1.6m 未満 −6%、〜3.2m +7%、〜4.5m +3%、〜6m −2%、それより遠い −8%）＋空いている側（DF が寄っている逆を選ぶと最大 +7%）。12〜88%。
+      抜いたら選んだ向きへ持ち出して追う（縦は 6.8 m/s で大きく、中は 5.0 m/s で短く）。なぞればパス・シュート（決断スローは終わり、なぞるスローへ）。
+    - 決断の後の一手：自分が抜いた直後（ゴールまで 36m 以内）に 0.35 倍・1.0 秒。1回の攻撃で2回まで（決断のあとと、弾く切り返し・またぎで抜いたとき）。このあいだは歓声を消さない（こもらせない）。
+    - 音：抜いた＝こもりをすぐ戻して cheer（途中から）と swell の山 → 0.3 秒で歓声が最大、熱さ 1 を 3 秒。止められた＝groan。画面の右下に「縦へ抜けた！」「止められた」。
+    - 設定「スローの強さ」が効くようにした（なぞるスローにも）：標準＝仕様書どおり、控えめ＝等速との中間（0.25→0.63）、なし＝等速で暗がりも音もなし（矢印と選ぶ時間はある）。
+    - 数字（node tests/duel_sim.mjs 100、WG）：1試合 3回ほど（CF 2回）。勝負になったものの成功は、空いている側をよい間合いで選ぶと 62%、でたらめに選ぶと 51%。beatP が高いほど勝つ（44〜69%）。
+      スローの時間は決断＋一手で試合の 1〜1.5%（なぞるスローは別。仕様書の上限は 1割）。AI だけの試合（match_sim）と human_sim の数字は main と同じ。
+    - 確かめたこと：tests/duel.py（3機種で 0.25 倍・矢印と文字が画面の中で重ならない・こもる音 → 弾いて実時間 → 抜いて 0.35 倍）、play.py・career_play・practice_ui・watch・smoke OK。
+  - まだのもの：実機での音の聞こえ方（耳での確認）、アウェイの観客席の声（いまはホームの観客だけ）、決断スローの矢印の見やすさ（実機で）、かんたん操作の決断スロー（タップで選ぶ）。
+- Jリーグの観客の声を足した（2026-12-17、ブランチ crowd-jleague。ゆうてぃーが J1 の試合のゴールのあとを観客席で撮った動画 6.3 秒を「歓声の参考に」持ってきた → 「使えるところがあるなら使いたい」）：
+  - 数字で比べると、声の高さの分布と音量の揺れはミラントアの歓声とほとんど同じ。違いは手拍子（と、スマホが観客席の中にあるぶんの低い音）。
+  - 使ったのは盛り上がりの山（はじめの 1.6 秒）を除いた、手拍子まじりの部分。1.2〜1.8 秒の切れ端に切って左右べつべつに並べ直した 20 秒のループ（scripts/audio_user/make_cheer_j.py → public/audio/cheer_j.mp3、−21 LUFS、314KB）。
+  - 聞き比べ（A＝いままで／B＝重ねる）でゆうてぃーが B に決めた。ホームのゴール（中立も）の 3 秒後から 0.64（歓声が鳴っているあいだ）→ 0.8 で重ね、熱さが冷めるのに合わせて消す（createCrowd の goalAt・audio.layer）。アウェイのゴールでは重ねない。
+  - 設定のクレジットを今の素材に直した（Freesound は itmightgetloud と効果音の5人、「ゴールのあとの手拍子まじりの歓声：作者が J1 の観客席で撮った録音」）。
+  - 動画に応援歌・場内の音楽・アナウンスが入っていないかは、ソーイは耳で確かめられない（数字では音楽らしい音程の線はなかった）。入っていたら、ゆうてぃーに言ってもらってその部分を外す。
+- ゆうてぃーの決定（2026-12-17）：Gemini の Blender の動き（PR #32）のライセンスは CC0 のままでよい。トラップの作り直しと gk_getup_l は motion-spec/FIX2.md で Gemini に頼んだ（実行中）。
+- Gemini の Blender の動き（2026-12-17、PR #32。ソーイが確かめてマージ）：GK の横っ飛び（左右）・起き上がり（左右）・スライディング（左右）・インサイドのトラップ（左右）・胸トラップの 9。ぜんぶキーフレームの手作り（CC0。ゆうてぃーの決定）。
+  - Quaternius は使っていない（公式のライセンス QAL v1.0（2026-08-28）が「改変しても単体の素材として再配布してはいけない」になっていて、公開リポジトリに置けない。ソーイも確認）。
+  - 1回目のトラップは足を横へ 77cm・高さ 22cm に振り上げていて横蹴りに見えた → FIX2.md で作り直し（横 21cm・前 28cm・高さ 7cm・胸 +6.6cm・引く幅 13cm）。tests/motion_check.py にトラップの数字と「横っ飛びの最後 → 起き上がりの最初」が同じ姿勢かの検査が入った。
+  - 長さ：横っ飛び 1.27 秒（reach 0.60・land 0.87）、起き上がり 1.07 秒（up 0.87）、スライディング 1.40 秒（touch 0.77・rest 1.23、腰は 3.3m 前へ）、トラップ 0.77 秒（touch 0.40）、胸トラップ 0.90 秒（touch 0.43）。
+  - ゲームに組みこむとき：横っ飛びの終わりの位置に起き上がりの動きを足して 0.1 秒ほどで混ぜる。スライディングは root の動きをゲームの速さに合わせる。トラップは touch の少し前から再生してボールが届く時刻に合わせる。
+

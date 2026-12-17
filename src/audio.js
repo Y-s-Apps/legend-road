@@ -2,21 +2,66 @@
 import { settings } from './settings.js';
 
 // 本物の録音（Freesound の CC0。audio-spec/LICENSES.md）。slow だけは効果音の合成
+// 観客の声（bed・bed_hot・swell・roar・ooh・groan・cheer）は、ぜんぶ同じスタジアム（FC St. Pauli のミラントア）の録音。
+// どれも音量 1.0 で鳴らしてつり合うように、大きさをそろえてある（bed −25・bed_hot −21・swell −19・groan −19・ooh −18・cheer −17・roar −15 LUFS）
+// cheer_j だけは、ゆうてぃーが J1 の試合の観客席で撮った録音から作った層（手拍子まじりの歓声、−21 LUFS のループ）。ホームのゴールの余韻に重ねる（scripts/audio_user/）
 const FILES = {
-  bed: 'bed.mp3', cheer: 'cheer_b.mp3', roar: 'roar.mp3', ooh: 'ooh.mp3', groan: 'groan.mp3', swell: 'swell.mp3',
+  bed: 'bed.mp3', bed_hot: 'bed_hot.mp3', cheer_j: 'cheer_j.mp3', cheer: 'cheer_b.mp3', roar: 'roar.mp3', ooh: 'ooh.mp3', groan: 'groan.mp3', swell: 'swell.mp3',
   kick: 'kick.mp3', kick_soft: 'kick_soft.mp3', post: 'post.mp3', whistle_short: 'whistle_short.mp3', whistle_long: 'whistle_long.mp3', slow: 'slow.mp3',
 };
-let ctx = null, master = null, bedGain = null, bedSrc = null, bedLP = null;
-const buffers = {};
-const live = new Set();   // 鳴っている歓声など（quiet で止める）
+// 観客の反応：強いものが鳴っているあいだは、弱いものを重ねない。duck＝鳴っているあいだ、ざわめきを何倍に下げるか
+const REACT = { swell: { pri: 1, duck: 0.8 }, ooh: { pri: 2, duck: 0.7 }, groan: { pri: 2, duck: 0.7 }, cheer: { pri: 2, duck: 0.75 }, roar: { pri: 3, duck: 0.5 } };
+
+let ctx = null, master = null;
+// 観客の声の流れ：[bed → bedG, bed_hot → hotG] → duckG（反応のあいだ下げる）→ moodG（失点のあと静まる）→ levelG（画面ごとの大きさ）→ lp（スローでこもらせる）→ slowG（スローで小さく）→ crowdG（quiet で 0）→ master
+//                 反応 → それぞれの g → lp（同じ観客なので、こもり方もいっしょ）
+let bedG = null, hotG = null, jG = null, duckG = null, moodG = null, levelG = null, lp = null, slowG = null, crowdG = null, beds = null;
+let heat = 0, cur = null, muffled = false;
+const buffers = {}, loading = {};
+const live = new Set();   // 鳴っている反応・効果音（quiet で止める）
 
 function volume() { return settings.get('muted') ? 0 : settings.get('volume') / 100; }
 
-async function load(name) {
-  if (buffers[name]) return buffers[name];
-  const res = await fetch(new URL(`audio/${FILES[name]}`, document.baseURI));
-  buffers[name] = await ctx.decodeAudioData(await res.arrayBuffer());
-  return buffers[name];
+function load(name) {
+  if (buffers[name]) return Promise.resolve(buffers[name]);
+  if (!loading[name]) {
+    loading[name] = fetch(new URL(`audio/${FILES[name]}`, document.baseURI))
+      .then((res) => res.arrayBuffer()).then((ab) => ctx.decodeAudioData(ab))
+      .then((buf) => (buffers[name] = buf))
+      .catch((e) => { delete loading[name]; throw e; });
+  }
+  return loading[name];
+}
+const now = () => ctx.currentTime;
+const to = (param, v, tau, at = now()) => { param.cancelScheduledValues(at); param.setTargetAtTime(v, at, tau); };
+// 熱さ h（0〜1）→ bed と bed_hot の大きさ。等しいパワーで混ぜる（まんなかでも小さくならない）
+const mix = (h) => [Math.cos((h * Math.PI) / 2), Math.sin((h * Math.PI) / 2)];
+
+function graph() {
+  if (crowdG) return;
+  crowdG = ctx.createGain(); crowdG.connect(master);
+  slowG = ctx.createGain(); slowG.connect(crowdG);
+  lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 18000; lp.Q.value = 0.5; lp.connect(slowG);
+  levelG = ctx.createGain(); levelG.gain.value = 0; levelG.connect(lp);
+  moodG = ctx.createGain(); moodG.connect(levelG);
+  duckG = ctx.createGain(); duckG.connect(moodG);
+  bedG = ctx.createGain(); hotG = ctx.createGain();
+  const [a, b] = mix(heat); bedG.gain.value = a; hotG.gain.value = b;
+  bedG.connect(duckG); hotG.connect(duckG);
+  jG = ctx.createGain(); jG.gain.value = 0; jG.connect(moodG);   // Jリーグの観客の声の層（ざわめきのダッキングは受けない。大きさは layer() で）
+}
+async function startBeds() {
+  if (beds) return beds;
+  beds = Promise.all([load('bed'), load('bed_hot'), load('cheer_j')]).then(([b0, b1, b2]) => {
+    const t = now() + 0.05;
+    for (const [buf, g] of [[b0, bedG], [b1, hotG], [b2, jG]]) { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(g); s.start(t); }
+    return true;
+  }).catch((e) => { beds = null; throw e; });
+  return beds;
+}
+function stopReact(it, tau = 0.08) {
+  if (!it) return;
+  try { to(it.g.gain, 0, tau); it.src.stop(now() + tau * 6); } catch (e) { /* もう止まっている */ }
 }
 
 export const audio = {
@@ -28,43 +73,96 @@ export const audio = {
       if (!AC) return;
       ctx = new AC();
       master = ctx.createGain(); master.gain.value = volume(); master.connect(ctx.destination);
-      settings.onChange((k) => { if ((k === 'volume' || k === 'muted') && master) master.gain.setTargetAtTime(volume(), ctx.currentTime, 0.05); });
+      settings.onChange((k) => { if ((k === 'volume' || k === 'muted') && master) to(master.gain, volume(), 0.05); });
     }
     if (ctx.state !== 'running') await ctx.resume();
   },
-  // スタンドのざわめき（ループ）
-  async crowdBed(level = 0.35) {
+
+  // ---- 観客の声 ----
+  // スタンドのざわめき（ループ）。level：画面ごとの大きさ（試合 1.0、練習は小さく）
+  async crowdBed(level = 1) {
     if (!ctx) return;
-    const buf = await load('bed');
-    if (!bedSrc) {
-      // ざわめき → こもらせるフィルター（スローのとき）→ 音量
-      bedGain = ctx.createGain(); bedGain.gain.value = 0; bedGain.connect(master);
-      bedLP = ctx.createBiquadFilter(); bedLP.type = 'lowpass'; bedLP.frequency.value = 18000; bedLP.connect(bedGain);
-      bedSrc = ctx.createBufferSource(); bedSrc.buffer = buf; bedSrc.loop = true; bedSrc.connect(bedLP); bedSrc.start();
-    }
-    bedGain.gain.setTargetAtTime(level, ctx.currentTime, 0.6);
+    graph();
+    to(crowdG.gain, 1, 0.05);
+    to(levelG.gain, level, 0.6);
+    await startBeds();
   },
+  // 熱さ（0＝ふだん〜1＝ゴール前で盛り上がっている）。tau：近づく速さ（秒）。既定は、上がるとき 0.6（1〜2 秒で混ざりきる）、冷めるとき 1.4（ゆっくり落ち着く）
+  heat(h, tau) {
+    h = Math.max(0, Math.min(1, h));
+    if (!bedG || Math.abs(h - heat) < 0.01) return;
+    tau ??= h > heat ? 0.6 : 1.4;
+    heat = h; const [a, b] = mix(h);
+    to(bedG.gain, a, tau); to(hotG.gain, b, tau);
+  },
+  get heatNow() { return heat; },
+  // Jリーグの観客の声の層（手拍子まじりの歓声）の大きさ。0〜1。tau：近づく速さ（秒）
+  layer(v, tau = 0.7) { if (jG) to(jG.gain, Math.max(0, v), tau); },
+  // 静まる（アウェイのゴールのあと）：ざわめきを sec 秒のあいだ 0.6 倍に、そのあと 2 秒ほどで戻す
+  hush(sec) {
+    if (!moodG) return;
+    const t = now(); to(moodG.gain, 0.6, 0.5, t); moodG.gain.setTargetAtTime(1, t + sec, 0.8);
+  },
+  // 観客の反応（swell・ooh・groan・cheer・roar）。o：{ offset（途中から鳴らす秒）, fade（入りのフェード秒）, layer（いま鳴っているものを止めずに重ねる） }
+  async react(name, level = 1, o = {}) {
+    if (!ctx || !(level > 0.01) || !REACT[name]) return;
+    graph();
+    const R = REACT[name];
+    if (!o.layer && cur && R.pri < cur.pri && now() < cur.end - 0.6) return;   // もっと強い反応が鳴っている
+    const buf = await load(name), off = Math.max(0, Math.min(buf.duration - 0.2, o.offset || 0)), dur = buf.duration - off;
+    const src = ctx.createBufferSource(), g = ctx.createGain(), t = now(), fade = o.fade ?? (off > 0 ? 0.04 : 0.01);
+    src.buffer = buf; src.connect(g); g.connect(lp);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + fade);
+    src.start(t, off);
+    const it = { name, pri: R.pri, src, g, end: t + dur };
+    live.add(it); src.onended = () => { live.delete(it); if (cur === it) cur = null; };
+    if (!o.layer) { if (cur) stopReact(cur, name === 'roar' ? 0.05 : 0.1); cur = it; }
+    if (o.layer) return it;
+    // 反応のあいだ、ざわめきを少し下げて（ゴールは半分）、終わりに合わせて戻す。ゴールの余韻は最後の 2 秒で bed_hot へつながる
+    const depth = 1 - (1 - R.duck) * Math.min(1, level);
+    to(duckG.gain, depth, 0.08, t);
+    const back = name === 'roar' ? Math.max(t + 0.5, t + dur - 2.6) : Math.max(t + 0.2, t + dur - 0.6);
+    duckG.gain.setTargetAtTime(1, back, name === 'roar' ? 0.7 : 0.25);
+    return it;
+  },
+
+  // 効果音（蹴る・ポスト・笛・スローの音）。観客の声の名前なら react へ（練習のミニゲームはこちらで鳴らす）
   // rate：再生の速さ（キックの音を少しずつ変えて、続けて鳴っても機械っぽくしない）
   async play(name, level = 0.8, rate = 1) {
     if (!ctx || !(level > 0.01)) return;
+    if (REACT[name]) return this.react(name, level);
     const buf = await load(name), src = ctx.createBufferSource(), g = ctx.createGain();
     g.gain.value = level; src.buffer = buf; src.playbackRate.value = rate; src.connect(g); g.connect(master); src.start();
     const it = { src, g }; live.add(it); src.onended = () => live.delete(it);
   },
-  // スローの入り：低い「ドゥン」、観客の声はこもって小さく（仕様書）。出るときは元へ
-  muffle(on) {
+  // スロー：入る瞬間に低い「ドゥン」、観客の声は高い音を削ってこもらせ、大きく下げる（仕様書）。出るときは元へ
+  // o：{ doon（ドゥンを鳴らすか。既定 true）, fast（すばやく戻す：決断の結果で歓声が 0.3 秒で上がるように） }
+  muffle(on, o = {}) {
     if (!ctx) return;
-    if (on) this.play('slow', 0.7);
-    bedLP?.frequency.setTargetAtTime(on ? 420 : 18000, ctx.currentTime, on ? 0.05 : 0.25);
+    graph();
+    if (on && !muffled && o.doon !== false) this.play('slow', 0.7);
+    muffled = !!on;
+    to(lp.frequency, on ? 420 : 18000, on ? 0.05 : o.fast ? 0.04 : 0.2);
+    to(slowG.gain, on ? 0.45 : 1, on ? 0.08 : o.fast ? 0.05 : 0.2);
   },
-  // 静かにする（試合・練習から出たとき、メニューの画面）：ざわめきを下げ、鳴っている歓声も止める
+  get muffled() { return muffled; },
+  // 静かにする（試合・練習から出たとき、メニューの画面）：ざわめきを下げ、鳴っている反応も止める
   quiet() {
     if (!ctx) return;
-    if (bedGain) bedGain.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
-    bedLP?.frequency.setTargetAtTime(18000, ctx.currentTime, 0.1);
-    for (const it of live) { try { it.g.gain.setTargetAtTime(0, ctx.currentTime, 0.08); it.src.stop(ctx.currentTime + 0.4); } catch (e) { /* もう止まっている */ } }
-    live.clear();
+    if (levelG) to(levelG.gain, 0, 0.15);
+    if (lp) { to(lp.frequency, 18000, 0.1); to(slowG.gain, 1, 0.1); to(duckG.gain, 1, 0.1); to(moodG.gain, 1, 0.1); to(jG.gain, 0, 0.1); }
+    muffled = false;
+    for (const it of live) { try { to(it.g.gain, 0, 0.08); it.src.stop(now() + 0.4); } catch (e) { /* もう止まっている */ } }
+    live.clear(); cur = null;
+    this.heat(0, 0.3);
   },
+  // テスト用：いまの音の様子
+  debug() {
+    if (!ctx || !bedG) return null;
+    return { t: now(), heat, bed: bedG.gain.value, hot: hotG.gain.value, layer: jG.gain.value, duck: duckG.gain.value, mood: moodG.gain.value, level: levelG.gain.value, lp: lp.frequency.value, slow: slowG.gain.value, cur: cur?.name ?? null, live: live.size };
+  },
+  // テスト用：鳴っている音をそのまま録る（MediaRecorder に渡す MediaStream）
+  tap() { if (!ctx) return null; const d = ctx.createMediaStreamDestination(); master.connect(d); return d.stream; },
   suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); },
   resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },
 };

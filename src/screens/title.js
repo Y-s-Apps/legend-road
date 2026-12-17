@@ -86,7 +86,8 @@ export function openSettings() {
   row('試合時間（前半・後半それぞれ）', segmented('試合時間', [[2, '2分'], [3, '3分'], [4, '4分'], [5, '5分']], settings.get('matchMin'), (v) => settings.set('matchMin', v)), 'おすすめは4分。<wbr>短いほどシュートやチャンスの数も減ります。<wbr>いまは「試合を見る」に効きます');
   row('難易度', segmented('難易度', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], settings.get('difficulty'), (v) => settings.set('difficulty', v)),
     '相手の反応の速さと寄せの強さが変わります（能力は変わりません）。<wbr>' + later);
-  row('スローの強さ', segmented('スローの強さ', [['off', 'なし'], ['soft', '控えめ'], ['normal', '標準']], settings.get('slow'), (v) => settings.set('slow', v)), later);
+  row('スローの強さ', segmented('スローの強さ', [['off', 'なし'], ['soft', '控えめ'], ['normal', '標準']], settings.get('slow'), (v) => settings.set('slow', v)),
+    'なぞるときと、1対1の勝負どころ（縦へ・中へを選ぶ）でゆっくりになります。<wbr>「なし」でも選ぶ時間はあります');
   const edit = h('<button class="btn small" style="width:100%">エディットを開く</button>');
   edit.addEventListener('click', () => import('./edit.js').then((m) => m.openEdit()));
   row('エディット', edit, '選手名・クラブ名・利き足を直す。<wbr>まとめて架空の名前にもできます');
@@ -110,7 +111,8 @@ export function openSettings() {
   });
   row('アプリの版', verRow);
   // 使わせてもらっている素材（どれも自由に使ってよいもの。CMU はお礼の文を書くように求めている）
-  row('クレジット', h(`<p class="set-note" style="line-height:1.7">観客の声と試合の音：<wbr>Freesound の録音（CC0）<wbr>— FunWithSound、ShangusBurger、mrrap4food、itmightgetloud、FoolBoyMedia、Luisa_Sanchez、bittermelonheart、Anthousai、Rosa-Orenes256、Chaos-Kid<br>
+  row('クレジット', h(`<p class="set-note" style="line-height:1.7">観客の声と試合の音：<wbr>Freesound の録音（CC0）<wbr>— itmightgetloud（Sound Of Sankt Pauli）、Luisa_Sanchez、bittermelonheart、Anthousai、Rosa-Orenes256、Chaos-Kid<br>
+    ゴールのあとの手拍子まじりの歓声：<wbr>作者が J1 の観客席で撮った録音<br>
     選手の動き：<wbr>The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.<br>
     選手の体：<wbr>MakeHuman／MPFB2 の素体（CC0）</p>`));
   // 画面の大きさの情報（下が切れる・黒い帯が出るときに、スクリーンショットで送ってもらうため）
