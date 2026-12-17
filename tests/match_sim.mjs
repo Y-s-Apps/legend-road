@@ -61,6 +61,30 @@ if (mode === 'passes') {
   for (const [k, a] of Object.entries(agg)) console.log(k.padEnd(8), `${(a.n / n).toFixed(1)}/試合  成功${pct(a.ok, a.n)}%  相手${pct(a.opp, a.n)}%  外${pct(a.out, a.n)}%  自分${pct(a.self, a.n)}%  距離${(a.d / a.n).toFixed(1)}  予想${a.pn ? pct(a.ps, a.pn) : '-'}%`);
   console.log('判断', Object.entries(dec).sort().map(([k, v]) => `${k} ${(v / n).toFixed(1)}`).join('  '));
 }
+if (mode === 'shots') {
+  // シュートの場所と、どこから来たか（チームの向き。−z が相手のゴール）。箱＝ペナルティエリア、6m＝ゴールエリア
+  const n = +(args[0] || 40), L = [], P = [], ids = D.clubs.map((c) => c.id); let goals = 0;
+  for (let i = 0; i < n; i++) {
+    let h = ids[(i * 7) % 20], a = ids[(i * 13 + 5) % 20]; if (h === a) a = ids[(i * 13 + 6) % 20];
+    const c = cfgFor(h, a, 1000 + i); c.plog = true; const M = simulate(c);
+    L.push(...M.slog); P.push(...M.plog); goals += M.teams[0].score + M.teams[1].score;
+  }
+  const HZ = 52.5, zone = (s) => (s.z < -HZ + 5.5 && Math.abs(s.x) < 9.16 ? '6m' : s.z < -HZ + 16.5 && Math.abs(s.x) < 20.16 ? '箱' : '外');
+  const per = (k) => (k / n / 2).toFixed(1), g = (a) => a.filter((s) => s.how === 'goal').length;
+  const row = (name, a) => `${name.padEnd(10)} ${per(a.length)}本/チーム（${pct(a.length, L.length)}%）  ゴール ${per(g(a))}（${pct(g(a), a.length)}%）  枠内 ${pct(a.filter((s) => s.how === 'goal' || s.how === 'saved').length, a.length)}%  xG ${(a.reduce((t, s) => t + s.xg, 0) / Math.max(1, a.length)).toFixed(3)}  距離 ${(a.reduce((t, s) => t + Math.hypot(s.x, s.z + HZ), 0) / Math.max(1, a.length)).toFixed(1)}m`;
+  const op = L.filter((s) => !s.pen && !s.fk);
+  console.log(`${n}試合：シュート ${per(L.length)}/チーム、ゴール ${(goals / n).toFixed(2)}/試合（シュートからでないもの＝オウンゴールなど ${per(goals - g(L))}/チーム）`);
+  console.log('— 場所（PK・直接FK をのぞく）'); for (const z of ['6m', '箱', '外']) console.log(row(z, op.filter((s) => zone(s) === z)));
+  console.log(row('PK', L.filter((s) => s.pen))); console.log(row('直接FK', L.filter((s) => s.fk)));
+  console.log('— どこから（PK・直接FK をのぞく）');
+  const src = (s) => (s.header ? 'ヘディング' : s.sp && s.sp !== 'throw' ? 'セットプレー' : s.from === 'cross' ? 'クロス' : s.from === 'through' ? 'スルーパス' : s.from === 'header' ? '頭で落とし' : s.from && s.held < 1.2 ? `${s.from}をすぐ` : s.from ? 'パス→運んで' : 'こぼれ・奪って');
+  const by = {}; for (const s of op) (by[src(s)] ||= []).push(s);
+  for (const [k, a] of Object.entries(by).sort((x, y) => y[1].length - x[1].length)) console.log(row(k, a), `箱の中 ${pct(a.filter((s) => zone(s) !== '外').length, a.length)}%`);
+  console.log('— ポジション'); const br = {}; for (const s of op) (br[s.role] ||= []).push(s);
+  console.log(Object.entries(br).sort((x, y) => y[1].length - x[1].length).map(([k, a]) => `${k} ${per(a.length)}（箱 ${pct(a.filter((s) => zone(s) !== '外').length, a.length)}%）`).join('  '));
+  const kinds = {}; for (const x of P) { const k = kinds[x.kind] ||= { n: 0, ok: 0 }; k.n++; k.ok += x.why === 'ok'; }
+  console.log('— パス/チーム', Object.entries(kinds).map(([k, v]) => `${k} ${per(v.n)}（${pct(v.ok, v.n)}%）`).join('  '));
+}
 if (mode === 'flow') {
   const n = +(args[0] || 6); let z = [0, 0, 0], ent = 0, sh = 0, dead = 0, pos = 0;
   for (let i = 0; i < n; i++) { const M = simulate(cfgFor(D.clubs[i % 20].id, D.clubs[(i * 7 + 3) % 20].id, 70 + i)); for (const T of M.teams) { T.stats.zone.forEach((v, k) => (z[k] += v)); ent += T.stats.entries; sh += T.stats.shots; pos += T.stats.possT; } dead += M.deadT || 0; }
