@@ -26,6 +26,8 @@ RULES = {
     "ooh":           {"dur": (1.5,  3.0),  "lufs": (-19.0, -17.0), "tp": -1.5},
     "groan":         {"dur": (1.5,  3.0),  "lufs": (-20.0, -18.0), "tp": -1.5},
     "cheer_b":       {"dur": (3.0,  5.0),  "lufs": (-18.0, -16.0), "tp": -1.5},
+    # ゆうてぃーが J1 の観客席で撮った録音から作った層（scripts/audio_user/make_cheer_j.py）。bed_hot と同じ大きさのループ
+    "cheer_j":       {"dur": (19.8, 20.3), "lufs": (-22.0, -20.0), "tp": -1.5, "loop": True},
     # Unchanged match SFX from round 1
     "kick":          {"dur": (0.2,  0.42), "lufs": (-18.0, -14.0), "tp": -1.0},
     "kick_soft":     {"dur": (0.2,  0.42), "lufs": (-18.0, -14.0), "tp": -1.0},

@@ -21,6 +21,7 @@ export function matchSound(type, e, M, ref = null) {
 // ゲームの観客の音の作り（FIFA・NFL の観客の音と同じ考え）：同じ観客の録音で、ざわめきは強さ2段（bed・bed_hot）を熱さでなめらかに混ぜ、
 // 反応（盛り上がり・惜しい・ため息・拍手・ゴール）を上に重ねる。反応のあいだはざわめきを少し下げ、ゴールの余韻は bed_hot へつなぐ。
 // スタンドはホームの観客が多い：ホームの攻め・ゴールで盛り上がり、アウェイのゴールはため息と静けさ。中立（決勝）はどちらにも半分ずつ。
+// ホームのゴールの余韻には、ゆうてぃーが J1 の観客席で撮った手拍子まじりの歓声（cheer_j）を重ねる（2026-12-17、聞き比べて B に決めた）。
 const teamOf = (M, id) => { for (const T of M.teams) if (T.on.some((p) => p.id === id) || T.gone?.some?.((p) => p.id === id)) return T.i ?? M.teams.indexOf(T); return -1; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wall = () => performance.now() / 1000;   // 音は実時間（試合を見るの ×4 でも、歓声の長さは変わらない）
@@ -29,7 +30,7 @@ const wall = () => performance.now() / 1000;   // 音は実時間（試合を見
 export function createCrowd(M, o = {}) {
   const homeIdx = M.teams.findIndex((T) => T.home);   // −1＝中立
   const fan = (ti) => (homeIdx < 0 ? 0.75 : ti === homeIdx ? 1 : 0.4);   // そのチームの出来事への、スタンドの乗り方
-  let lastShot = null, surge = 0, surgeUntil = 0, hushUntil = 0, h = 0;
+  let lastShot = null, surge = 0, surgeUntil = 0, hushUntil = 0, h = 0, goalAt = 0, lay = 0;
   audio.crowdBed(o.level ?? 1);
   audio.heat(0.15, 0.3);
 
@@ -66,6 +67,10 @@ export function createCrowd(M, o = {}) {
       if (now < hushUntil) target = Math.min(target, 0.05);
       h = target;
       audio.heat(h);
+      // ホームのゴールの余韻：3 秒後から Jリーグの観客の声（手拍子まじりの歓声）を重ね、歓声が鳴っているあいだは少し控えめに、冷めるのに合わせて消す
+      const lv = goalAt && now - goalAt >= 3 ? 0.8 * (now - goalAt < 9 ? 0.8 : 1) * (now < surgeUntil ? 1 : surge) : 0;
+      if (goalAt && now - goalAt >= 3 && !lv) goalAt = 0;
+      if (Math.abs(lv - lay) > 0.02) { lay = lv; audio.layer(lv); }
     },
     // 盛り上がりを一時的に上げる（ゴール・1対1で抜いた）
     surge(v, sec) { surge = Math.max(surge, v); surgeUntil = Math.max(surgeUntil, wall() + sec); audio.heat(Math.max(h, v), 0.25); },
@@ -87,10 +92,10 @@ export function createCrowd(M, o = {}) {
         if (lastShot) lastShot.done = true;
         if (homeIdx >= 0 && e.team !== homeIdx) {   // アウェイのゴール：ホームの観客のため息、しばらく静か
           audio.react('groan', 1);
-          hushUntil = wall() + 7; surge = 0; surgeUntil = 0; audio.heat(0.05, 0.8); audio.hush(6);
+          hushUntil = wall() + 7; surge = 0; surgeUntil = 0; goalAt = 0; audio.heat(0.05, 0.8); audio.hush(6);
         } else {
           audio.react('roar', homeIdx < 0 ? 0.9 : 1);
-          api.surge(1, 14);   // 歓声（約 12 秒）の余韻は bed_hot へ。歓声が終わってから少しのあいだ熱いまま、ゆっくり冷める
+          api.surge(1, 14); goalAt = wall();   // 歓声（約 12 秒）の余韻は bed_hot へ。歓声が終わってから少しのあいだ熱いまま、ゆっくり冷める
         }
       } else if (type === 'beat' && !e.duel) {      // ドリブルで抜いた（相手の陣地で）。決断スローの勝負は play.js が鳴らす（0.3 秒で歓声が最大）
         const ti = teamOf(M, e.id), T = M.teams[ti];

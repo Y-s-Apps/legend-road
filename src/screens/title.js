@@ -111,7 +111,8 @@ export function openSettings() {
   });
   row('アプリの版', verRow);
   // 使わせてもらっている素材（どれも自由に使ってよいもの。CMU はお礼の文を書くように求めている）
-  row('クレジット', h(`<p class="set-note" style="line-height:1.7">観客の声と試合の音：<wbr>Freesound の録音（CC0）<wbr>— FunWithSound、ShangusBurger、mrrap4food、itmightgetloud、FoolBoyMedia、Luisa_Sanchez、bittermelonheart、Anthousai、Rosa-Orenes256、Chaos-Kid<br>
+  row('クレジット', h(`<p class="set-note" style="line-height:1.7">観客の声と試合の音：<wbr>Freesound の録音（CC0）<wbr>— itmightgetloud（Sound Of Sankt Pauli）、Luisa_Sanchez、bittermelonheart、Anthousai、Rosa-Orenes256、Chaos-Kid<br>
+    ゴールのあとの手拍子まじりの歓声：<wbr>作者が J1 の観客席で撮った録音<br>
     選手の動き：<wbr>The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.<br>
     選手の体：<wbr>MakeHuman／MPFB2 の素体（CC0）</p>`));
   // 画面の大きさの情報（下が切れる・黒い帯が出るときに、スクリーンショットで送ってもらうため）
