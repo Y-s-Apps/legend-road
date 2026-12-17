@@ -1,5 +1,5 @@
 // 試合をする（自分の選手を操作する。いまは試作で、タイトルから練習試合として開く）
-// 上：スコア・時計・戻る、右：ミニマップ、左下：スティック、右下：自分の名前とスタミナ。なぞる・タップ・弾くは画面のどこでも
+// 上：スコア・時計・戻る、右：ミニマップ、左下：スティック（かんたん操作ではなし）、右下：自分の名前とスタミナ。なぞる・タップ・弾くは画面のどこでも
 import { h, ui, $ } from '../ui.js';
 import { audio } from '../audio.js';
 import { matchSound, createCrowd } from './msound.js';
@@ -7,11 +7,14 @@ import { matchSound, createCrowd } from './msound.js';
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // teams：[{ short, kit, colors }]、me：{ name, num, pos }、name(id)。戻り値：hooks（matchScene へ）と、操作の画面の部品
-// ends：試合終了のボタン [{ label, primary, on }]（なければ「タイトルへ」「もう1試合」）。tag：右上の案内の1行目（なければ「試作」）
-export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
+// ends：試合終了のボタン [{ label, primary, on }]（なければ「タイトルへ」「もう1試合」）。tag：右上の案内の1行目（なければ「試作」）。easy：かんたん操作（スティックなし・案内を変える）
+export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = false }) {
   const root = ui(); root.innerHTML = '';
   const [A, B] = teams, c0 = A.kit?.field.shirt ?? A.colors[0], c1 = B.kit?.field.shirt ?? B.colors[0];
-  const el = h(`<section class="screen camtest watch play" aria-label="試合をする（試作）">
+  const HOWTO = easy
+    ? '<p><b>行きたい所をタップ</b>で移動<small>（長押しでダッシュ）</small></p><p><b>なぞる</b>とパス・シュート・ドリブル</p><p><b>味方をタップ</b>ですぐパス</p><p><b>自分をタップ</b>でパスを要求</p>'
+    : '<p><b>左下</b>のスティックで移動</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p><p><b>あいている所をタップ</b>でパスを要求</p>';
+  const el = h(`<section class="screen camtest watch play${easy ? ' easy' : ''}" aria-label="試合をする（試作）">
     <div class="cutfade" aria-hidden="true"></div>
     <div class="pad" aria-label="操作する場所"></div>
     <div class="score"><span class="bar" style="background:${c0}"></span><span class="nm">${esc(A.short)}</span><span class="sc">0 - 0</span><span class="nm">${esc(B.short)}</span><span class="bar" style="background:${c1}"></span><span class="clock">0'</span></div>
@@ -26,7 +29,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
     <div class="duel" aria-live="polite"><p class="dz"><span>× 0.25</span><i></i></p><p class="dl line"><b>縦へ突破</b><span>抜いてクロス</span></p><p class="dl in"><b>中へカットイン</b><span>切り込んでシュート</span></p><p class="dq"><b>どっちで勝負する？</b><span>行きたい方をタップか弾く。<wbr>なぞればパス・シュート</span></p></div>
     <div class="dnext" aria-live="polite"><b></b><span></span></div>
     <div class="setp" aria-live="polite"><p class="dq"><b></b><span></span></p></div>
-    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p><p><b>左下</b>のスティックで移動</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p><p><b>あいている所をタップ</b>でパスを要求</p></div>
+    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p>${HOWTO}</div>
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"></div></div>
   </section>`);
   root.append(el);
@@ -65,7 +68,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
   const cornerWhy = (e) => { const n = e.by ? `<span class="nb">${esc(name(e.by))}</span>` : ''; return !n ? 'CK' : e.how === 'gk' ? `CK（${n}がはじいた）` : e.how === 'clear' ? `CK（${n}のクリア）` : e.how === 'kick' ? 'CK' : `CK（${n}に当たった）`; };
   const teamName = (i) => esc(teams[i].short);
   const minute = (M) => { const base = M.half === 1 ? 45 : 90, m = Math.floor(M.clock); return m >= base ? `${base}+${Math.min(m - base + 1, M.at[M.half - 1] || 1)}` : `${m + 1}`; };
-  const PILL = { call: 'パスを呼んだ', press: '寄せる', slide: 'スライディング', cut: '切り返し', stepover: 'またぎ', burst: '持ち出し' };
+  const PILL = { call: 'パスを呼んだ', press: '寄せる', slide: 'スライディング', cut: '切り返し', stepover: 'またぎ', burst: '持ち出し', stop: '止まる', dash: 'ダッシュ' };
   const learned = () => { if (++used >= 3) howto.classList.add('off'); };
   // 自分のセットプレーの案内（下の真ん中）。文字は短く、文節で改行
   const setpEl = $('.setp', el), setpT = $('.setp b', el), setpS = $('.setp span', el);
@@ -140,9 +143,9 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
     },
     // スティックの中心（gesture.js に渡す。画面の部品と、さわって動く場所をぴったり合わせる）
     stickCenter() { const r = stk.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; },
-    act(type, r) {
+    act(type, r, c) {
       learned();
-      const t = r === 'queued' ? 'ダイレクトで蹴る' : r === 'ok' ? PILL[type] : null;
+      const t = r === 'queued' ? 'ダイレクトで蹴る' : r === 'ok' ? PILL[type === 'move' && c?.dash ? 'dash' : type] : null;   // かんたんの移動は、ダッシュのときだけ
       if (!t) return;
       pill.textContent = t; pill.classList.remove('gold'); pill.classList.add('on'); clearTimeout(pillT); pillT = setTimeout(() => pill.classList.remove('on'), 900);
     },
@@ -159,6 +162,16 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
       const key = info.type === 'fk' ? (info.direct ? 'fkDirect' : info.cross ? 'fkCross' : 'fk') : info.type, [t, d] = SETP[key] || SETP.fk;
       setpT.textContent = t; setpS.innerHTML = d;
       howto.classList.add('off');
+    },
+    // 画面の点が決断スローの文字（「縦へ突破」など）の上か：'line'｜'in'｜null。まわり 12px までは文字の上とみなす（指で押しやすく）
+    duelHit(x, y) {
+      if (!duelEl.classList.contains('on')) return null;
+      for (const [k, lab] of [['line', dLine], ['in', dIn]]) {
+        if (lab.style.opacity === '0') continue;
+        const r = lab.getBoundingClientRect();
+        if (r.width && x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12) return k;
+      }
+      return null;
     },
     // 決断スローの表示（毎コマ）：矢印の先に「縦へ突破」「中へカットイン」、上に × 0.25 と残りの時間
     duel(info) {

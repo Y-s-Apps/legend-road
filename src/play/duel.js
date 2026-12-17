@@ -118,7 +118,11 @@ export function createDirector(M, emit = () => {}) {
     // 弾いた向き dir（ピッチの上）で選ぶ。戻り値 { side, bonus, cmd }（humanAct に渡す）か null（決断スロー中でない・後ろへ弾いた）
     pick(dir) {
       if (phase !== 'decide' || !spot) return null;
-      const side = pickLane(spot, dir); if (!side) return null;
+      return this.pickSide(pickLane(spot, dir));
+    },
+    // 側を決めて選ぶ（'line'｜'in'）。画面の文字「縦へ突破」「中へカットイン」をタップしたとき
+    pickSide(side) {
+      if (phase !== 'decide' || !spot || (side !== 'line' && side !== 'in')) return null;
       const s = duelSpot(M) || spot, bonus = duelBonus(s, side, Math.hypot(s.def.x - me().x, s.def.z - me().z));
       const lane = s.lanes[side];
       pending = { side, at: now, hint: s.after[side] };

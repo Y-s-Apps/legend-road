@@ -138,6 +138,8 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--lime); height: 3
 .play .stick.on::after { content: none; }
 .play .stick.on i { background: rgba(200,255,46,0.85); }
 .play .stick.dash { border-color: var(--lime); }
+.play.easy .stick { display: none; }   /* かんたん操作：スティックなし（画面のどこでもタップ・なぞる） */
+.play .howto small { margin-left: 2px; font-size: 11px; color: var(--sub); }
 .play .nameplate { width: 176px; }
 .play .pill { position: absolute; right: 12px; bottom: calc(var(--sb) + 82px); margin: 0; padding: 5px 10px; border-radius: 999px; background: rgba(7,11,20,0.85); color: var(--lime); font-size: 13px; font-weight: 700; opacity: 0; transition: opacity .2s; }
 .play .pill.on { opacity: 1; }
