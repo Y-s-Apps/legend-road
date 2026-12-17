@@ -1,13 +1,26 @@
-// 試合の操作（スタンダード）：指の動き（gesture.js）を、エンジンへの指示（humanInput・humanAct）に変える
-// - スティック（左下）：移動。カメラは −z を見ているので、上に倒すと −z（画面の奥）
+// 試合の操作：指の動き（gesture.js）を、エンジンへの指示（humanInput・humanAct）に変える。操作の型は設定の control（'standard'｜'easy'）
+//
+// スタンダード（両手）
+// - スティック（左下の決まった場所。gesture.js。円の外はぜんぶ右の指のジェスチャー）：移動。カメラは −z を見ているので、上に倒すと −z（画面の奥）
 // - なぞる：線の終わりがゴールの枠ならシュート、味方の近くならその味方へパス、ほかはスペースへパス。ふくらみ＝カーブ、速く描く＝浮き球（ゴールならループ）
 //   なぞっている間はスロー 0.5倍（最長 1.5秒）。ボールが届く前に描くと、届いた瞬間に蹴る（ダイレクト）
 // - タップ：味方＝すぐパス（持っているとき）、自分・だれもいない所＝パスをちょうだい（味方が持っているとき。右の指だけでできるように）、相手＝寄せる
-// - スティックは左下の決まった場所（gesture.js。円の外はぜんぶ右の指のジェスチャー）
 // - 弾く：持っているとき 後ろ＝切り返し・横＝またぎ・前＝持ち出し。守りで相手へ＝スライディング
 // - ダブルタップ：持ち出して加速
-// - 決断スロー（duel.js）：相手ゴールから 30m 以内で DF 1人と向き合うと 0.25倍。足元に「縦へ」「中へ」の矢印。行きたい方へ弾くと実時間で勝負、
-//   行きたい方の矢印（文字）をタップでも選べる。なぞればパス・シュート。抜いたら「決断の後の一手」で 0.35倍（1秒）。スローの強さは設定（標準・控えめ・なし）
+//
+// かんたん（片手。仕様書「かんたん（片手）」。スティックなし＝画面のどこでもジェスチャー）
+// - タップ：行きたい所へ走る（ボールを持っていればドリブル）。着いたら止まる。操作していないときは勝手に動かない（§2）
+//   味方をタップ＝すぐパス（持っているとき）、自分をタップ＝パスをちょうだい（持っているときは その場で止まる）、ボールを持つ味方をタップ＝パスをちょうだい、相手をタップ＝寄せる
+// - 長押し：そこへダッシュ。長押しのまま指を動かすと、なぞった道をダッシュで
+// - なぞる（ボールを持っている）：ゴールの枠＝シュート、味方の近く＝パス、あいている所＝その線のとおりにドリブル（30m まで。LEGEND GOALS 型）。
+//   ただし、先に着ける味方がいればスルーパス、速くなぞったら浮き球のパス
+// - なぞる（持っていない）：その道を走る（裏へ抜ける・戻る）。自分へのパスが飛んでいるあいだは、スタンダードと同じダイレクト
+// - 弾く・ダブルタップ：スタンダードと同じ（ダブルタップの持ち出しは、タップした向きへ）
+//
+// どちらの型でも
+// - 決断スロー（duel.js）：相手ゴールから 30m 以内で DF 1人と向き合うと 0.25倍。足元に2本の矢印と、矢印の先に「縦へ突破」「中へカットイン」などの文字。
+//   文字か矢印をタップ（それ以外の所は、タップした芝の点への向きで近いほうの矢印）、または行きたい方へ弾くと実時間で勝負。なぞればパス・シュート。
+//   抜いたら「決断の後の一手」で 0.35倍（1秒）。スローの強さは設定（標準・控えめ・なし）
 // - セットプレー（自分がキッカー。CK・FK・PK・スローイン）：ボールの所へ着くと時計が止まり、なぞる・タップで蹴る（engine.js の humanRestart）。
 //   スティックはなし（画面のどこからでもなぞれる）、なぞってもスローにしない。なぞる速さ＝強さ（power）、ふくらみ＝カーブ。
 //   PK は助走から蹴るまで 0.3倍（仕様書）、蹴ったあとも 0.5 秒（実時間）だけ 0.3倍
@@ -19,15 +32,19 @@ import { humanInput, humanAct, HUMAN_SET } from '../match/engine.js';
 import { HZ, GOAL_HW, GOAL_H } from '../match/const.js';
 
 export const SLOW = { draw: 0.5, drawMax: 1.5, pk: 0.3, pkAfter: 0.5 };
+// かんたん操作：ドリブルの道は 30m まで（LEGEND GOALS と同じ）、走る道は 40m まで。スルーパスにするのは、先に着ける味方がいるとき（LEGEND GOALS と同じ考え）
+export const EASY = { dribMax: 30, runMax: 40, thruMin: 5, thruLate: 1.5, mateV: 7.5 };
 
 // view：matchScene の戻り値。el：指を受ける要素。overlay：makeOverlay。
-// on：{ act(kind, result), slow(on, kind＝'draw'|'decide'|'follow'|'pk'), duel(info｜null)＝決断スローの表示（毎コマ）, duelResult({ ok, side }), stick(s),
+// on：{ mode＝'standard'|'easy'（なければ設定の control）, act(kind, result, cmd), slow(on, kind＝'draw'|'decide'|'follow'|'pk'), duel(info｜null)＝決断スローの表示（毎コマ）,
+//       duelHit(x, y)＝画面の点が決断スローの文字の上なら 'line'|'in', duelResult({ ok, side }), stick(s),
 //       setpiece(info｜null)＝自分のセットプレーの案内（{ type:'corner'|'fk'|'penalty'|'throw', direct, cross }。変わったときだけ）,
 //       stickCenter()＝スティックの中心（画面の部品の位置。gesture.js へ） }
 export function createControls(el, view, overlay, on = {}) {
-  const M = view.M, cam = view.camera, g = createGestures(el, { stick: true, fixed: true, center: on.stickCenter });
+  const easy = (on.mode ?? settings.get('control')) === 'easy';
+  const M = view.M, cam = view.camera, g = createGestures(el, { stick: !easy, fixed: true, center: on.stickCenter });
   let stick = null, draw = null, chosen = null, chosenT = 0;
-  const st = { slowTime: 0, acts: 0, decides: 0, picks: 0 };
+  const st = { slowTime: 0, acts: 0, decides: 0, picks: 0, mode: easy ? 'easy' : 'standard' };
   const level = () => settings.get('slow') || 'normal';
   // スローの見た目と音（暗がり・色落ち・こもる観客の声）：設定でスローを「なし」にしたときは出さない（決断の矢印と文字は出す）
   const slowFx = (v, kind) => { if (!v || level() !== 'off') on.slow?.(v, kind); };
@@ -61,6 +78,20 @@ export function createControls(el, view, overlay, on = {}) {
   g.on('stick', (s) => { stick = s.mag > 0.12 ? { x: s.x / (Math.hypot(s.x, s.y) || 1), z: -s.y / (Math.hypot(s.x, s.y) || 1), mag: s.mag, dash: s.dash } : null; on.stick?.(s); });
   g.on('stickEnd', () => { stick = null; on.stick?.(null); });
 
+  // 決断スロー：文字（「縦へ突破」など）か矢印の先をタップ＝その側。ほかの所は、タップした芝の点への向きで近いほうの矢印
+  let duelTips = null;
+  function duelTap(e) {
+    let side = on.duelHit?.(e.x, e.y) || null;
+    if (!side && duelTips) { let bd = 64; for (const k of ['line', 'in']) { const t = duelTips[k]; if (!t || t.behind) continue; const d = Math.hypot(t.x - e.x, t.y - e.y); if (d < bd) { bd = d; side = k; } } }
+    let r = side ? director.pickSide(side) : null;
+    if (!r) { const gp = toGround(cam, el, e.x, e.y), q = posOf(me()); if (gp) r = director.pick({ x: gp.x - q.x, z: gp.z - q.z }); }
+    if (r) act(r.cmd);
+  }
+  // かんたん：タップ・長押しした芝の点へ走る（ボールを持っていればドリブル）
+  function moveTo(e, dash) {
+    const gp = toGround(cam, el, e.x, e.y); if (!gp) return 'no';
+    return act({ type: 'move', x: gp.x, z: gp.z, dash: !!dash });
+  }
   g.on('tap', (e) => {
     if (spReady()) {                                // セットプレー：味方をタップ＝その味方へ（PK はなし）
       const mate = pick(e.x, e.y, 0);
@@ -68,25 +99,36 @@ export function createControls(el, view, overlay, on = {}) {
       return;
     }
     if (!me()?.on || M.phase !== 'play') return;
-    // 決断スロー：行きたい方（矢印・文字のあたり）をタップでも選べる。タップした芝の点への向きで、近いほうの矢印
-    if (own() && director.phase === 'decide') {
-      const gp = toGround(cam, el, e.x, e.y), q = posOf(me());
-      if (gp) { const r = director.pick({ x: gp.x - q.x, z: gp.z - q.z }); if (r) { act(r.cmd); return; } }
+    if (own() && director.phase === 'decide') { duelTap(e); return; }
+    const mate = pick(e.x, e.y, 0), foe = pick(e.x, e.y, 1), c = M.ball.owner, mateHas = !!c && c.team === me().team && c !== me();
+    if (mate === me()) {                            // 自分をタップ：パスをちょうだい（かんたん：走っていたら止まって呼ぶ。持っているときは その場で止まる）
+      if (easy && (own() || M.hin?.moveTo)) act({ type: 'stop' });
+      if (!own()) act({ type: 'call' });
+      else if (!easy) act({ type: 'call' });
       return;
     }
-    const mate = pick(e.x, e.y, 0), foe = pick(e.x, e.y, 1);
-    if (mate === me()) { act({ type: 'call' }); return; }
     if (own() && mate) { act({ type: 'pass', to: mate }); return; }
     if (foe && !own()) { act({ type: 'press', on: foe }); overlay.foe(posOf(foe)); setTimeout(() => overlay.foe(null), 600); return; }
+    if (easy) {
+      if (mate && mate === c) { act({ type: 'call' }); return; }   // ボールを持つ味方をタップ＝パスをちょうだい
+      moveTo(e, false); return;
+    }
     // だれもいない所をタップ：味方が持っていれば「パスをちょうだい」（右の指だけで呼べる）
-    const c = M.ball.owner;
-    if (!own() && !mate && !foe && c && c.team === me().team && c !== me()) act({ type: 'call' });
+    if (!own() && !mate && !foe && mateHas) act({ type: 'call' });
   });
-  g.on('doubletap', () => {
+  g.on('doubletap', (e) => {
     if (!own() || spWait()) return;
     director.cancel('burst');
-    const p = me(), d = stick ? { x: stick.x, z: stick.z } : { x: p.fx, z: p.fz };
+    const p = me(); let d = stick ? { x: stick.x, z: stick.z } : { x: p.fx, z: p.fz };
+    if (easy) { const gp = toGround(cam, el, e.x, e.y), q = posOf(p); if (gp && Math.hypot(gp.x - q.x, gp.z - q.z) > 1) d = { x: gp.x - q.x, z: gp.z - q.z }; }   // タップした向きへ
     act({ type: 'burst', dir: d });
+  });
+  // かんたん：長押し＝そこへダッシュ
+  g.on('longpress', (e) => {
+    if (!easy || spWait() || !me()?.on || M.phase !== 'play') return;
+    if (own() && director.phase === 'decide') return;
+    if (pick(e.x, e.y, 0) === me()) return;
+    moveTo(e, true);
   });
   g.on('flick', (e) => {
     if (!me()?.on || M.phase !== 'play' || spWait()) return;
@@ -132,29 +174,61 @@ export function createControls(el, view, overlay, on = {}) {
     for (const m of M.teams[0].on) { if (m === p || m.role.g === 'GK' && !final) continue; const q = posOf(m), d = Math.hypot(q.x - P.x, q.z - P.z); if (d < md) { md = d; mate = m; } }
     return { kind: 'pass', to: mate, P, gl };
   }
+  // かんたん：なぞった線の意味。ボールを持っている＝シュート・パス（味方）・スルーパス・ドリブル、持っていない＝走る（自分へのパスが飛んでいるあいだはダイレクト）
+  const incoming = () => !!M.pass && !M.pass.done && M.pass.to === me() && M.ball.owner !== me();
+  const pathOf = (gl, max) => {                    // 地面の線 → 走る道：0.6m ごとに間引き、max m で切り、2回ならす（LEGEND GOALS と同じ）
+    const out = [gl[0]]; let acc = 0;
+    for (let i = 1; i < gl.length; i++) {
+      const a = out[out.length - 1], b2 = gl[i], d = Math.hypot(b2.x - a.x, b2.z - a.z); if (d < 0.6) continue;
+      if (acc + d > max) { const k = (max - acc) / d; out.push({ x: a.x + (b2.x - a.x) * k, z: a.z + (b2.z - a.z) * k }); break; }
+      acc += d; out.push({ x: b2.x, z: b2.z });
+    }
+    for (let it = 0; it < 2; it++) for (let i = 1; i < out.length - 1; i++) out[i] = { x: (out[i - 1].x + out[i].x * 2 + out[i + 1].x) / 4, z: (out[i - 1].z + out[i].z * 2 + out[i + 1].z) / 4 };
+    return out;
+  };
+  const lenOf = (gl) => { let L = 0; for (let i = 1; i < gl.length; i++) L += Math.hypot(gl[i].x - gl[i - 1].x, gl[i].z - gl[i - 1].z); return L; };
+  // スペースの点 P へ、先に着ける味方（スルーパスの受け手）。LEGEND GOALS と同じ：着くまでの時間ぶん味方が走って、1.5m 以内に届くか
+  function thruMate(P) {
+    const b = M.ball, dS = Math.hypot(P.x - b.x, P.z - b.z); if (dS < EASY.thruMin) return null;
+    const T = 0.25 + dS / 12; let best = null, bl = EASY.thruLate;
+    for (const m of M.teams[0].on) { if (m === me() || m.role.g === 'GK') continue; const late = Math.hypot(m.x - P.x, m.z - P.z) - EASY.mateV * T; if (late < bl) { bl = late; best = m; } }
+    return best;
+  }
+  function classifyEasy(e, final) {
+    if (!own() && incoming()) return classify(e, final);   // ダイレクト
+    if (!own()) { const gl = groundOf(e.pts); return gl.length < 2 ? null : { kind: 'run', gl }; }
+    const c = classify(e, final); if (!c || c.kind === 'shot' || c.to) return c;
+    if (e.loft) return c;                          // 速くなぞった：浮き球のパス
+    const th = thruMate(c.P); if (th) return { ...c, through: th };
+    if (lenOf(c.gl) <= EASY.dribMax + 6) return { kind: 'dribble', gl: c.gl };
+    return c;                                      // 遠い：スペースへのパス
+  }
+  const classifyAny = (e, final) => (easy && !spWait() ? classifyEasy(e, final) : classify(e, final));
   g.on('swipeStart', (e) => {
     if (spWait()) { if (spReady()) draw = { t0: performance.now() / 1000, sp: true }; return; }   // セットプレー：スローにしない
     if (!me()?.on || M.phase !== 'play') return;
-    draw = { t0: performance.now() / 1000 };
+    draw = { t0: performance.now() / 1000, long: !!e.long };
     director.cancel('draw');
     slowFx(true, 'draw');
   });
   g.on('swipeMove', (e) => {
     if (!draw) return;
-    const c = classify({ pts: e.pts }, false);
+    const c = classifyAny({ pts: e.pts }, false);
     const gl = c?.gl || groundOf(e.pts);
-    overlay.line(gl);
+    const walk = c?.kind === 'run' || c?.kind === 'dribble';   // 走る・運ぶ道は白、蹴る線はライム
+    overlay.line(walk ? pathOf(gl, c.kind === 'run' ? EASY.runMax : EASY.dribMax) : gl, walk ? 0xffffff : undefined);
     overlay.aim(c?.kind === 'shot' ? { x: c.tx, y: c.ty } : null);
-    overlay.target(c?.kind === 'pass' && c.to ? posOf(c.to) : null);
+    overlay.target(c?.kind === 'pass' && (c.to || c.through) ? posOf(c.to || c.through) : null);
     overlay.spot(c?.kind === 'pass' && !c.to ? c.P : null);
   });
   const endDraw = () => { const was = draw; draw = null; if (!was?.sp) slowFx(false, 'draw'); overlay.release(); };
   g.on('swipeCancel', () => { overlay.clear(); endDraw(); });
+  const spinOf = (e) => (Math.abs(e.bulge) < 0.025 ? 0 : Math.max(-4.5, Math.min(4.5, -e.bulge * 16)));   // 線が右へふくらむ → ボールの道すじも右へふくらむ（左へ曲がって戻る＝spin が負）。前は向きが逆だった   // ふくらみ 0.1 で約 1.6（20m で曲がり約 0.7m）、0.25 で約 4（約 1.8m）。前は 0.7 までで、ほとんど曲がらなかった
   g.on('swipe', (e) => {
     if (draw?.sp || (!draw && spWait())) {         // セットプレー
       if (!spReady()) { overlay.clear(); endDraw(); return; }
       const c = classify(e, true), type = M.restart.type;
-      const spin = Math.abs(e.bulge) < 0.025 ? 0 : Math.max(-4.5, Math.min(4.5, -e.bulge * 16));
+      const spin = spinOf(e);
       const power = Math.max(0, Math.min(1, (e.speed - 0.6) / 2.4));   // なぞる速さ（短辺/秒）0.6 → 0、3.0 → 1
       let r = 'no';
       if (c?.kind === 'shot') r = act({ type: 'shot', tx: c.tx, ty: c.ty, power, spin });
@@ -165,10 +239,14 @@ export function createControls(el, view, overlay, on = {}) {
       return;
     }
     if (!draw) { if (!me()?.on || M.phase !== 'play') return; }
-    const c = classify(e, true);
-    const spin = Math.abs(e.bulge) < 0.025 ? 0 : Math.max(-4.5, Math.min(4.5, -e.bulge * 16));   // 線が右へふくらむ → ボールの道すじも右へふくらむ（左へ曲がって戻る＝spin が負）。前は向きが逆だった   // ふくらみ 0.1 で約 1.6（20m で曲がり約 0.7m）、0.25 で約 4（約 1.8m）。前は 0.7 までで、ほとんど曲がらなかった
+    const c = classifyAny(e, true), spin = spinOf(e);
     if (c?.kind === 'shot') act({ type: 'shot', tx: c.tx, ty: c.ty, power: 0.9, spin, chip: e.loft });
     else if (c?.kind === 'pass') act({ type: 'pass', to: c.to, P: c.to ? null : c.P, loft: e.loft, spin, space: !c.to });
+    else if (c?.kind === 'dribble' || c?.kind === 'run') {   // かんたん：その道を走る（長押しから描いた道はダッシュ）
+      const path = pathOf(c.gl, c.kind === 'run' ? EASY.runMax : EASY.dribMax);
+      if (path.length > 1) act({ type: 'move', path, x: path[path.length - 1].x, z: path[path.length - 1].z, dash: !!(e.long || draw?.long) });
+      overlay.clear();
+    }
     endDraw();
   });
 
@@ -178,12 +256,19 @@ export function createControls(el, view, overlay, on = {}) {
     frame(dt) {
       // セットプレー：スティックを消して、画面のどこからでもなぞれるように。案内は変わったときだけ知らせる
       const w = spWait();
-      if (w === spStick) { spStick = !w; g.setStick(!w); if (w) { stick = null; on.stick?.(null); } }
+      if (w === spStick) { spStick = !w; g.setStick(!w && !easy); if (w) { stick = null; on.stick?.(null); } }
       const R = M.restart, info = spReady() ? { type: R.type, direct: !!R.direct, cross: !!R.cross } : null;
       if (JSON.stringify(info) !== JSON.stringify(spInfo)) { spInfo = info; on.setpiece?.(info); }
       humanInput(M, { stick });
       const p = me();
-      if (p?.on && !w) { const q = posOf(p); overlay.guide(q.x, q.z, stick, true); } else overlay.guide(0, 0, null, false);
+      // 足元のガイド：スティックの向き（かんたんは行き先の向き）。かんたんの行き先は、残りの道と輪
+      const mv = M.hin?.moveTo;
+      if (p?.on && !w) {
+        const q = posOf(p); let dir = stick;
+        if (!dir && mv) { const dx = mv.x - q.x, dz = mv.z - q.z, d = Math.hypot(dx, dz); if (d > 0.8) dir = { x: dx / d, z: dz / d }; }
+        overlay.guide(q.x, q.z, dir, true);
+      } else overlay.guide(0, 0, null, false);
+      if (p?.on && !w && mv) { const q = posOf(p); overlay.route(mv.path ? [{ x: q.x, z: q.z }, ...mv.path.slice(mv.i + 1)] : null, mv); } else overlay.route(null, null);
       overlay.tick(dt);
       let k = director.frame(dt, { drawing: !!draw && !draw.sp, level: level() });
       if (draw && !draw.sp) { const el2 = performance.now() / 1000 - draw.t0; if (el2 < SLOW.drawMax) k = Math.min(k, slowK(SLOW.draw, level())); }
@@ -201,12 +286,14 @@ export function createControls(el, view, overlay, on = {}) {
         const q = posOf(p); overlay.duel(q.x, q.z, chosen?.lanes || sp.lanes, chosen?.side);
         if (director.phase === 'decide' && sp) {
           const tip = (L) => toScreen(cam, el, q.x + L.x * 5.4, 0, q.z + L.z * 5.4);
-          on.duel?.({ line: tip(sp.lanes.line), in: tip(sp.lanes.in), me: toScreen(cam, el, q.x, 0, q.z), remain: director.remain, dur: director.dur, k, text: sp.text });
-        }
+          duelTips = { line: tip(sp.lanes.line), in: tip(sp.lanes.in) };
+          on.duel?.({ ...duelTips, me: toScreen(cam, el, q.x, 0, q.z), remain: director.remain, dur: director.dur, k, text: sp.text });
+        } else duelTips = null;
       }
       return k;
     },
     get stick() { return stick; },
+    get mode() { return easy ? 'easy' : 'standard'; },
     get director() { return director; },
     destroy() { g.destroy(); },
   };

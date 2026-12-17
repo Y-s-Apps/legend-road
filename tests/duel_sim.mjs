@@ -1,6 +1,7 @@
 // 1対1 の決断スローを画面なしで試す：node tests/duel_sim.mjs [回数] [smart|random|idle] [ポジション]
 // 実時間はスローの倍率で伸ばして数える（エンジンの 1コマ 1/30 秒 ÷ 倍率）。仕様書：スローは試合時間の1割以下、能力差10の1対1で強い側が6割ほど
 // smart＝空いている側を、DF が 2〜3m に来るまで待って選ぶ。random＝でたらめな時に、でたらめな側。idle＝選ばない（スローが切れるまで待つ）
+// tap＝smart と同じ時に、文字をタップしたのと同じ選び方（director.pickSide）
 import { readFileSync } from 'fs';
 import { createMatch, step, humanInput, humanAct, summary } from '../src/match/engine.js';
 import { exhibition } from '../src/match/setup.js';
@@ -41,7 +42,7 @@ for (let g = 0; g < N; g++) {
         const ready = MODE === 'random' ? realNow >= decideAt : (d < 3.2 || D.remain < 0.3) && realNow >= decideAt;
         if (ready && s) {
           const side = MODE === 'random' ? (Math.random() < 0.5 ? 'line' : 'in') : s.open >= 0 ? 'in' : 'line';
-          const r = D.pick(s.lanes[side]);
+          const r = MODE === 'tap' ? D.pickSide(side) : D.pick(s.lanes[side]);
           if (r) humanAct(M, r.cmd);
         }
       } else if (M.phase === 'play' && me.on && M.t >= next) {

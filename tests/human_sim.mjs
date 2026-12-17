@@ -1,5 +1,6 @@
-// 人の操作（humanInput・humanAct）を、画面なしのボットで試す：node tests/human_sim.mjs [回数] [idle|bot|mix] [ポジション]
-// idle＝何もしない（自動の位置どりだけ）、bot＝人らしく操作する、mix＝半分ずつ。止まる・エラー・極端な点と、自分の選手の記録を見る
+// 人の操作（humanInput・humanAct）を、画面なしのボットで試す：node tests/human_sim.mjs [回数] [idle|bot|easy|mix] [ポジション]
+// idle＝何もしない、bot＝人らしく操作する（スタンダード：スティック＋なぞる）、easy＝かんたん操作（スティックなし：タップで移動 move・なぞった道 path・長押しのダッシュ）、
+// mix＝idle と bot を半分ずつ。止まる・エラー・極端な点と、自分の選手の記録を見る。easy は「操作していないのに自分で動いた距離」も数える（0 のはず。§2）
 import { readFileSync } from 'fs';
 import { createMatch, step, humanInput, humanAct, summary } from '../src/match/engine.js';
 import { exhibition } from '../src/match/setup.js';
@@ -10,7 +11,9 @@ const clubs = JSON.parse(readFileSync(new URL('../src/data/clubs.json', import.m
 const ids = clubs.map((c) => c.id);
 const GROUP = { CF: ['CF'], WG: ['WG'], AM: ['AM'], CM: ['CM'], SB: ['SB'], CB: ['CB'] }[POS] || ['CF'];
 
-let tot = { goals: [0, 0], me: { touches: 0, passes: 0, passOk: 0, shots: 0, goals: 0, ast: 0, drb: 0, drbOk: 0, tkl: 0, rating: 0 }, acts: {}, anom: 0, err: 0, n: 0, wins: 0, draws: 0 };
+let tot = { goals: [0, 0], me: { touches: 0, passes: 0, passOk: 0, shots: 0, goals: 0, ast: 0, drb: 0, drbOk: 0, tkl: 0, rating: 0 }, acts: {}, anom: 0, err: 0, n: 0, wins: 0, draws: 0, dist: 0, drift: 0, path: { n: 0, dev: 0, done: 0 } };
+// かんたんのボット：なぞった道（前へ、左右に少しふくらむ）
+const pathAhead = (M, p, len, side) => { const pts = [{ x: p.x, z: p.z }]; for (let i = 1; i <= 6; i++) { const u = i / 6; pts.push({ x: p.x + side * Math.sin(Math.PI * u) * len * 0.18 + side * u * len * 0.1, z: p.z - u * len }); } return pts; };
 for (let g = 0; g < N; g++) {
   const h = ids[g % ids.length], a = ids[(g * 7 + 3) % ids.length] === h ? ids[(g + 1) % ids.length] : ids[(g * 7 + 3) % ids.length];
   const cfg = exhibition(clubs, players, h, a, { seed: 1000 + g, halfMin: 4 });
@@ -22,7 +25,52 @@ for (let g = 0; g < N; g++) {
     const me = M.me, mode = MODE === 'mix' ? (g % 2 ? 'bot' : 'idle') : MODE;
     let next = 0, stickT = 0, stick = null;
     const act = (c) => { const r = humanAct(M, c); tot.acts[c.type + ':' + r] = (tot.acts[c.type + ':' + r] || 0) + 1; return r; };
+    let lastX = me.x, lastZ = me.z, idleFrom = null, follow = null;
     while (M.phase !== 'end') {
+      if (mode === 'easy' && M.phase === 'play' && me.on && M.t >= next) {
+        next = M.t + 0.25;
+        const b = M.ball, T = M.teams[0], O = M.teams[1], H = M.hin, dg = Math.hypot(me.x, me.z + HZ);
+        if (b.owner === me && me.state === 'run') {
+          const opp = O.on.reduce((m, o) => Math.min(m, Math.hypot(o.x - me.x, o.z - me.z)), 99);
+          if (dg < 24 && M.r() < 0.6) { const s = M.r() < 0.5 ? -1 : 1; act({ type: 'shot', tx: s * (GOAL_HW - 0.6), ty: M.r() < 0.5 ? 0.4 : 1.6, power: 0.9, spin: 0 }); }
+          else if (opp < 2.6 && M.r() < 0.3) act({ type: M.r() < 0.5 ? 'cut' : 'stepover', dir: { x: M.r() < 0.5 ? -1 : 1, z: M.r() < 0.5 ? -0.5 : 0.3 } });
+          else if (M.r() < 0.4) {                                          // 味方をタップ・スペースへなぞる（スルーパス）
+            const mates = T.on.filter((m) => m !== me && m.role.g !== 'GK').map((m) => ({ m, f: me.z - m.z - Math.abs(m.x - me.x) * 0.2 })).sort((x, y) => y.f - x.f);
+            const m = mates[Math.floor(M.r() * Math.min(3, mates.length))].m;
+            if (M.r() < 0.25) act({ type: 'pass', P: { x: m.x + (M.r() - 0.5) * 4, z: m.z - 6 }, space: true }); else act({ type: 'pass', to: m });
+          } else if (!H.moveTo) {                                          // なぞった道のとおりにドリブル（30m まで）
+            const path = pathAhead(M, me, 8 + M.r() * 14, M.r() < 0.5 ? -1 : 1);
+            if (act({ type: 'move', path, x: 0, z: 0 }) === 'ok') follow = { path, dev: 0 };
+          }
+        } else if (b.owner && b.owner.team === 1) {
+          const d = Math.hypot(b.owner.x - me.x, b.owner.z - me.z);
+          if (d < 2.2 && M.r() < 0.12) act({ type: 'slide', dir: { x: b.owner.x - me.x, z: b.owner.z - me.z } });
+          else if (d < 12 && M.r() < 0.4) act({ type: 'press', on: b.owner });
+          else if (!H.moveTo && M.r() < 0.15) act({ type: 'move', x: (b.owner.x + me.x) / 2, z: (b.owner.z + me.z) / 2 + 4 });   // 戻る（タップ）
+        } else if (b.owner && b.owner.team === 0 && b.owner !== me) {
+          if (M.r() < 0.06) act({ type: 'call' });                         // 自分をタップ
+          else if (!H.moveTo && M.r() < 0.1) {                             // 前へなぞって走る（ときどき長押しから＝ダッシュ）
+            const path = pathAhead(M, me, 10 + M.r() * 14, M.r() < 0.5 ? -1 : 1);
+            if (act({ type: 'move', path, x: 0, z: 0, dash: M.r() < 0.4 }) === 'ok') follow = { path, dev: 0 };
+          } else if (!H.moveTo && M.r() < 0.05) act({ type: 'move', x: me.x + (M.r() - 0.5) * 10, z: me.z - 4 - M.r() * 8, dash: M.r() < 0.3 });   // タップ・長押し
+        } else if (!b.owner && M.pass?.to === me && dg < 20 && M.r() < 0.3) {
+          act({ type: 'shot', tx: (M.r() - 0.5) * 5, ty: 0.6, power: 0.9 });       // ダイレクト
+        } else if (!b.owner && !M.pass && Math.hypot(b.x - me.x, b.z - me.z) < 10 && M.r() < 0.5) act({ type: 'move', x: b.x, z: b.z });   // こぼれ球をタップ
+      }
+      if (mode === 'easy' && M.phase === 'play' && me.on) {
+        // 道からのずれ（なぞった道をどれだけたどれたか）と、操作していないのに動いた距離
+        if (follow) {
+          if (M.hin.moveTo?.path === follow.path || M.hin.moveTo?.path && follow.path && M.hin.moveTo.path.length === follow.path.length) {
+            let bd = 99; const P = M.hin.moveTo.path; for (let i = 0; i < P.length - 1; i++) { const a = P[i], c = P[i + 1], dx = c.x - a.x, dz = c.z - a.z, L2 = dx * dx + dz * dz || 1e-6, u = Math.max(0, Math.min(1, ((me.x - a.x) * dx + (me.z - a.z) * dz) / L2)); bd = Math.min(bd, Math.hypot(a.x + dx * u - me.x, a.z + dz * u - me.z)); }
+            follow.dev = Math.max(follow.dev, bd);
+          } else { tot.path.n++; tot.path.dev += follow.dev; const E = follow.path[follow.path.length - 1]; if (Math.hypot(E.x - me.x, E.z - me.z) < 1.5) tot.path.done++; follow = null; }
+        }
+        const H = M.hin, busy = H.moveTo || H.press || H.chase || H.queue || me.state !== 'run' || M.ball.owner === me || (M.pass && !M.pass.done && M.pass.to === me) || me.duel;
+        // 止まってから、自分の足で動いた距離（速さ×時間）を数える。再開の前に戻っていた勢い・指示をやめた直後の勢い、ほかの選手に押された分（重なりよけ）は数えない
+        if (!busy && M.t - H.last > 0.8) { if (!idleFrom) { if (Math.hypot(me.vx, me.vz) < 1) idleFrom = { run: 0 }; } else { idleFrom.run += Math.hypot(me.vx, me.vz) / 30; tot.drift = Math.max(tot.drift, idleFrom.run); } } else idleFrom = null;
+        tot.dist += Math.hypot(me.x - lastX, me.z - lastZ);
+      } else idleFrom = null;
+      lastX = me.x; lastZ = me.z;
       if (mode === 'bot' && M.phase === 'play' && me.on && M.t >= next) {
         next = M.t + 0.25;
         const b = M.ball, T = M.teams[0], O = M.teams[1];
@@ -69,5 +117,6 @@ const n = tot.n || 1, f = (v) => (v / n).toFixed(2);
 console.log(`${MODE}・${POS}・${n}試合：得点 ${f(tot.goals[0])} - ${f(tot.goals[1])}、勝ち ${(100 * tot.wins / n).toFixed(0)}%・分け ${(100 * tot.draws / n).toFixed(0)}%`);
 console.log(`自分（1試合あたり）：タッチ ${f(tot.me.touches)}、パス ${f(tot.me.passOk)}/${f(tot.me.passes)}、シュート ${f(tot.me.shots)}、ゴール ${f(tot.me.goals)}、アシスト ${f(tot.me.ast)}、仕掛け ${f(tot.me.drbOk)}/${f(tot.me.drb)}、タックル ${f(tot.me.tkl)}、評価点 ${f(tot.me.rating)}`);
 console.log('指示：', Object.entries(tot.acts).sort().map(([k, v]) => `${k} ${v}`).join('、'));
+if (MODE === 'easy') console.log(`かんたん：走った距離 ${(tot.dist / n).toFixed(0)}m/試合、なぞった道 ${tot.path.n}本（終わりまで着いた ${Math.round(100 * tot.path.done / Math.max(1, tot.path.n))}%・道からのずれ 平均 ${(tot.path.dev / Math.max(1, tot.path.n)).toFixed(2)}m）、操作していないのに自分で動いた距離 最大 ${tot.drift.toFixed(2)}m`);
 console.log(`止まり ${tot.anom}、エラー ${tot.err}`);
 process.exit(tot.err ? 1 : 0);
