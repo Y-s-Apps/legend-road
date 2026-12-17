@@ -6,4 +6,5 @@ dist/
 __pycache__/
 scripts/audio_fetch/raw/
 scripts/mocap/raw/
+scripts/blender/raw/
 scripts/audio_user/raw/

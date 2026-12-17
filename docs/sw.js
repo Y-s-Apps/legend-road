@@ -1,5 +1,5 @@
 // LEGEND ROAD の Service Worker（版とファイル一覧は vite.config.js がビルド時に埋める）
-const VERSION = '47255f350a';
+const VERSION = '1dab96a803';
 const CACHE = 'legend-road-' + VERSION;
 const FILES = [
  "./",
@@ -70,6 +70,10 @@ const FILES = [
  "./models/scalp_full.png",
  "./motions/celebrate.json",
  "./motions/cut_180.json",
+ "./motions/gk_dive_l.json",
+ "./motions/gk_dive_r.json",
+ "./motions/gk_getup.json",
+ "./motions/gk_getup_l.json",
  "./motions/header.json",
  "./motions/pass_l.json",
  "./motions/pass_r.json",
@@ -77,7 +81,12 @@ const FILES = [
  "./motions/run_sprint.json",
  "./motions/shot_l.json",
  "./motions/shot_r.json",
- "./motions/stop.json"
+ "./motions/slide_l.json",
+ "./motions/slide_r.json",
+ "./motions/stop.json",
+ "./motions/trap_chest.json",
+ "./motions/trap_l.json",
+ "./motions/trap_r.json"
 ];
 
 self.addEventListener('install', (e) => {

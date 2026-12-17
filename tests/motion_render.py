@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render front/side/back contact sheets for public/motions/*.json -> tests/out/motion_<id>.jpg."""
+"""Render front/side/back/top contact sheets for public/motions/*.json -> tests/out/motion_<id>.jpg."""
 import base64
 import glob
 import io
@@ -18,6 +18,8 @@ MOTIONS_DIR = os.path.join(ROOT, "public", "motions")
 OUT_DIR = os.path.join(HERE, "out")
 os.makedirs(OUT_DIR, exist_ok=True)
 
+EVENT_KEYS = ("hit", "peak", "reach", "land", "up", "touch", "rest")
+
 
 def free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -30,13 +32,17 @@ def pick_frames(motion: dict, n_cols: int = 8):
     if F <= n_cols:
         return list(range(F))
     idxs = [int(round(i * (F - 1) / (n_cols - 1))) for i in range(n_cols)]
-    # If motion has a hit or peak event, snap nearest frame to that exact frame
     ev = motion.get("events", {})
-    for key in ("hit", "peak"):
+    used = set()
+    for key in EVENT_KEYS:
         if key in ev:
             target_f = min(F - 1, max(0, int(round(ev[key] * motion["fps"]))))
-            nearest = min(range(len(idxs)), key=lambda i: abs(idxs[i] - target_f))
-            idxs[nearest] = target_f
+            candidates = [i for i in range(len(idxs)) if i not in used]
+            if candidates:
+                nearest = min(candidates, key=lambda i: abs(idxs[i] - target_f))
+                idxs[nearest] = target_f
+                used.add(nearest)
+    idxs.sort()
     return idxs
 
 
@@ -57,8 +63,8 @@ def render_motions(want=None):
     )
     time.sleep(0.5)
 
-    W, H = 240, 320
-    views = [("front", "FRONT"), ("side", "SIDE"), ("back", "BACK")]
+    W, H = 240, 280
+    views = [("front", "FRONT"), ("side", "SIDE"), ("back", "BACK"), ("top", "TOP")]
 
     try:
         with sync_playwright() as p:
@@ -89,28 +95,42 @@ def render_motions(want=None):
                 draw = ImageDraw.Draw(sheet)
                 ev_str = " ".join(f"{k}={v}" for k, v in m.get("events", {}).items())
                 src = m.get("source", {})
-                title = f"{mid} | {m['frames']}f ({m['frames']/m['fps']:.2f}s) loop={m['loop']} {ev_str} | {src.get('db','')} {src.get('subject','')}_{src.get('trial','')}"
+                if src.get("tool") == "Blender":
+                    src_str = f"Blender/{src.get('base', '')}"
+                else:
+                    src_str = f"{src.get('db', '')} {src.get('subject', '')}_{src.get('trial', '')}"
+                title = f"{mid} | {m['frames']}f ({m['frames']/m['fps']:.2f}s) loop={m['loop']} {ev_str} | {src_str}"
                 draw.text((10, 6), title, fill=(235, 245, 255))
 
-                hit_f = None
-                if "hit" in m.get("events", {}):
-                    hit_f = int(round(m["events"]["hit"] * m["fps"]))
+                ev_frames = {}
+                for k in EVENT_KEYS:
+                    if k in m.get("events", {}):
+                        ef = min(m["frames"] - 1, max(0, int(round(m["events"][k] * m["fps"]))))
+                        ev_frames.setdefault(ef, []).append(k.upper())
+
+                # Use slightly wider camera for diving / sliding motions
+                dist = 4.0 if mid.startswith(("gk_dive_", "slide_")) else 3.5
 
                 for row_i, (vkey, vlabel) in enumerate(views):
+                    vdist = dist + (0.4 if vkey == "top" else 0.0)
                     for col_i, fi in enumerate(frames):
-                        pg.evaluate(f"window.setFrame({fi}); window.setView({json.dumps(vkey)}, {{dist: 3.5, height: 1.0}})")
+                        pg.evaluate(
+                            f"window.setFrame({fi}); "
+                            f"window.setView({json.dumps(vkey)}, {{dist: {vdist}, height: 1.0}})"
+                        )
                         data_url = pg.evaluate("window.grab()")
                         im = Image.open(io.BytesIO(base64.b64decode(data_url.split(",")[1]))).convert("RGB")
                         x0, y0 = col_i * W, 28 + row_i * H
                         sheet.paste(im, (x0, y0))
-                        # Label
+
                         cL = "L" if m["contact"]["L"][fi] else "."
                         cR = "R" if m["contact"]["R"][fi] else "."
+                        ev_tags = ev_frames.get(fi, [])
                         tag = f"{vlabel} f={fi} ({fi/m['fps']:.2f}s) [{cL}{cR}]"
-                        if hit_f is not None and fi == hit_f:
-                            tag += " HIT"
+                        if ev_tags:
+                            tag += " " + "/".join(ev_tags)
                         draw.rectangle([x0, y0, x0 + W, y0 + 18], fill=(12, 18, 28))
-                        draw.text((x0 + 4, y0 + 2), tag, fill=(255, 210, 90) if (hit_f == fi) else (210, 225, 240))
+                        draw.text((x0 + 4, y0 + 2), tag, fill=(255, 210, 90) if ev_tags else (210, 225, 240))
 
                 out_p = os.path.join(OUT_DIR, f"motion_{mid}.jpg")
                 sheet.save(out_p, quality=88)

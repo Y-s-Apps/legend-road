@@ -18,7 +18,11 @@
 - 完了報告の形：できたこと／確認のしかた（URL・手順・見てほしい点）／既知の問題と持ち越し／決めてほしいこと。
 - このリポジトリが正本。変更はブランチ → PR → ゆうてぃーがチャットでOK → ソーイが main にマージ（Pages に反映）。
 - ゆうてぃーにしかできない作業（リポジトリ作成、Pages の設定、実機での確認）は、手順をつけて頼む。
-- 作業ごとのおすすめモデル：3Dの作り込み・試合エンジン・演出は Claude Fable 5.2（high）。キャリアなどのロジックは Claude Opus 5.5（high）。土台・不具合修正・リリース作業は Claude Opus 5.5（medium）。切り替えどきはソーイから伝える。
+- 作業ごとのおすすめモデル（2026-12-17 に変更。ゆうてぃーは Claude の Pro プランで、Pro では Fable は使ったぶんだけの別料金＝usage credits）：
+  ぜんぶ Claude Opus 5.5 で進める（ロジック・3D・試合エンジンは high、土台・不具合修正・リリースは medium）。Fable 5.2 は、ゆうてぃーが別料金でよいと言ったときだけ。
+- 分担（2026-12-17、ゆうてぃー「Opus 5.5 でいいところまで全体的に作る」「CLI で枠組みを作る」）：入口と出口がはっきりした、ほかとつながりの少ない仕事は Gemini（Antigravity・Gemini CLI。Google の枠）に
+  発注書（○○-spec/BRIEF*.md）＋ブランチで頼み、ソーイが確かめてつなぐ（練習・動き・音・Blender の動き）。試合エンジン・操作・カメラ・キャリア・UI のように、つながりの強いところはソーイが作る。
+- 1つの仕事ごとに新しいチャットにする（長いチャットほど枠を多く使う）。前の話は CLAUDE.md に残す。
 
 ## 2. 決まっていること（経緯つき）
 
@@ -115,7 +119,9 @@ public/audio/             観客の声と試合の音 14（観客の声 7＝bed�
 scripts/audio_user/       ゆうてぃーが撮った録音から作る音：make_cheer_j.py（cheer_j.mp3）。元の録音は raw/（.gitignore。リポジトリには入れない）
 tests/audio_check.py      音の長さ・音量（LUFS・ピーク）・ループのつなぎ目・大きさを測る。tests/audio_preview.html は試聴のページ（npm run dev で開く）
 scripts/mocap/            CMU のモーションキャプチャ → 17本の骨（Gemini。fetch.py・asf_amc.py・retarget.py・skeleton.py・build.py）。元のデータは raw/（.gitignore）
-public/motions/           選手の動き 10（run_jog・run_sprint・shot_r/l・pass_r/l・stop・cut_180・header・celebrate）。まだゲームでは使っていない（anim.js への組みこみは Fable 5.2 で）
+public/motions/           選手の動き 19：CMU から 10（run_jog・run_sprint・shot_r/l・pass_r/l・stop・cut_180・header・celebrate）、Blender で手作り 9（gk_dive_r/l・gk_getup・gk_getup_l・slide_r/l・trap_r/l・trap_chest。CC0）。
+                          まだゲームでは使っていない（anim.js への組みこみはこれから）
+scripts/blender/          Blender の動きを作る（Gemini。build_motions.py・motions_def.py・common.py。blender --background --python scripts/blender/build_motions.py）。.blend は raw/（.gitignore）
 tests/motion_check.py     動きの数字（足のすべり・めり込み・ループのつなぎ目・ひざとひじ）。tests/motion_render.py＝前・横・後ろのコマ撮り、tests/dev/motion_view.html＝再生のページ
 tests/smoke.py            起動・manifest・オフライン起動・更新の案内・試合を見る・試作画面のテスト
 tests/shot.py             画面を撮るだけ（title / camtest）
@@ -455,6 +461,7 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
   - 動き：CMU（サブジェクト 10・11・16・35・142・143）から10。trap・GK のダイブ・スライディングは CMU になく、ほかの無料のデータは NC・研究専用なので取れなかった
     （Gemini の案：数式で作る／ゆうてぃーの動画から MediaPipe で起こす／Quaternius の CC0 の手付けの動き）。player.glb の骨（腰 0.975）に合わせて足を地面につけてある。
     → 決めたこと（2026-12-17、ゆうてぃー「1と3」）：トラップ・GK のダイブ・スライディングは、anim.js で数式（キーフレーム）で作る＋Quaternius の CC0 の動きを探して17本の骨に移す（使えるものがあれば）。どちらも Fable 5.2 で。
+    → Gemini に Blender で作ってもらう（発注書 motion-spec/BRIEF2.md・PROMPT2.md、ブランチ motion-blender。gk_dive_r/l・gk_getup・slide_r/l・trap_r/l・trap_chest）。観客の声の仕事のあとに頼む。
     shot_r は助走つきで 1.9 秒（当たるのは 1.25 秒）。試合では当たる 0.35 秒前あたりから混ぜて使う。
 - 選手モデルでまだやっていないこと：GKのダイブ、ヘディング、スライディング、トラップ、倒れる・喜ぶ動き、顔の作り分け、長袖インナー、クラブごとのユニフォーム（フェーズ3〜4で必要になったら足す）。
 - 観客の声の鳴らし方と、1対1 の決断スロー（2026-12-17、ブランチ crowd-duel。Gemini の PR #31（ミラントアの録音）をソーイが確かめて取りこんだ）：
@@ -490,4 +497,9 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
   - 設定のクレジットを今の素材に直した（Freesound は itmightgetloud と効果音の5人、「ゴールのあとの手拍子まじりの歓声：作者が J1 の観客席で撮った録音」）。
   - 動画に応援歌・場内の音楽・アナウンスが入っていないかは、ソーイは耳で確かめられない（数字では音楽らしい音程の線はなかった）。入っていたら、ゆうてぃーに言ってもらってその部分を外す。
 - ゆうてぃーの決定（2026-12-17）：Gemini の Blender の動き（PR #32）のライセンスは CC0 のままでよい。トラップの作り直しと gk_getup_l は motion-spec/FIX2.md で Gemini に頼んだ（実行中）。
+- Gemini の Blender の動き（2026-12-17、PR #32。ソーイが確かめてマージ）：GK の横っ飛び（左右）・起き上がり（左右）・スライディング（左右）・インサイドのトラップ（左右）・胸トラップの 9。ぜんぶキーフレームの手作り（CC0。ゆうてぃーの決定）。
+  - Quaternius は使っていない（公式のライセンス QAL v1.0（2026-08-28）が「改変しても単体の素材として再配布してはいけない」になっていて、公開リポジトリに置けない。ソーイも確認）。
+  - 1回目のトラップは足を横へ 77cm・高さ 22cm に振り上げていて横蹴りに見えた → FIX2.md で作り直し（横 21cm・前 28cm・高さ 7cm・胸 +6.6cm・引く幅 13cm）。tests/motion_check.py にトラップの数字と「横っ飛びの最後 → 起き上がりの最初」が同じ姿勢かの検査が入った。
+  - 長さ：横っ飛び 1.27 秒（reach 0.60・land 0.87）、起き上がり 1.07 秒（up 0.87）、スライディング 1.40 秒（touch 0.77・rest 1.23、腰は 3.3m 前へ）、トラップ 0.77 秒（touch 0.40）、胸トラップ 0.90 秒（touch 0.43）。
+  - ゲームに組みこむとき：横っ飛びの終わりの位置に起き上がりの動きを足して 0.1 秒ほどで混ぜる。スライディングは root の動きをゲームの速さに合わせる。トラップは touch の少し前から再生してボールが届く時刻に合わせる。
 
