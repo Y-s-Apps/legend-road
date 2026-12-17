@@ -110,9 +110,9 @@ async function goPractice(menu, me) {
 
 // 試合を見る（試作）：試合エンジンの AI どうしの試合を3Dで。クラブは毎回ちがう組み合わせ
 async function goWatch() {
-  const [{ matchScene, teamKits }, { showWatch }, { exhibition }, clubsJ, playersJ, ED] = await Promise.all([
+  const [{ matchScene, teamKits }, { showWatch }, { exhibition }, clubsJ, playersJ, ED, { setEar }] = await Promise.all([
     import('./three/matchview.js'), import('./screens/watch.js'), import('./match/setup.js'),
-    import('./data/clubs.json'), import('./data/players.json'), import('./edit.js'),
+    import('./data/clubs.json'), import('./data/players.json'), import('./edit.js'), import('./screens/msound.js'),
   ]);
   const clubs = ED.editClubs(clubsJ.default), players = ED.editPlayers(playersJ.default);
   const start = () => {
@@ -125,6 +125,7 @@ async function goWatch() {
     cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
     const hooks = showWatch({ teams: cfg.teams, name, onBack: goTitle, onAgain: start, onSpeed: (v) => s.setSpeed(v), onView: (v) => s.setView(v) });
     s = matchScene(quality(), cfg, hooks);
+    setEar(s.camera);   // 観客の声（アウェイ席）の左右の向きはカメラから
     stage.paused = false; stage.show(s.scene, s.camera, s.update);
     window.__watch = s;
   };
@@ -133,13 +134,14 @@ async function goWatch() {
 
 // 3Dの試合（自分を操作する）を始める。cfg：createMatch に渡すもの（cfg.me あり）。ends：試合終了のボタン。onEnd(summary)：終わったとき
 async function startLive({ cfg, meInfo, name, ends, tag, onBack, onAgain, onEnd }) {
-  const [{ matchScene, teamKits }, { showPlay }, { createControls }, { makeOverlay }, { toScreen }, E] = await Promise.all([
-    import('./three/matchview.js'), import('./screens/play.js'), import('./play/controls.js'), import('./play/overlay.js'), import('./play/ground.js'), import('./match/engine.js'),
+  const [{ matchScene, teamKits }, { showPlay }, { createControls }, { makeOverlay }, { toScreen }, E, { setEar }] = await Promise.all([
+    import('./three/matchview.js'), import('./screens/play.js'), import('./play/controls.js'), import('./play/overlay.js'), import('./play/ground.js'), import('./match/engine.js'), import('./screens/msound.js'),
   ]);
   const kits = teamKits(cfg.teams[0], cfg.teams[1]);
   cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
   const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag });
   const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
+  setEar(s.camera);   // 観客の声（アウェイ席）の左右の向きはカメラから
   const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelResult: P.duelResult, duelNext: P.duelNext, setpiece: P.setpiece, stickCenter: P.stickCenter });
   P.onFF = (k) => s.setSpeed(k);
   // ベンチから：出番までは画面なしで進める（そのあいだの出来事は出さない）

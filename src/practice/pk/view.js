@@ -170,6 +170,7 @@ export function pkGame(ctx) {
 
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
+  const camTmp = new THREE.Vector3();
   let evIdx = 0;
 
   function syncEntities(simDt, realDt, snap = false) {
@@ -209,14 +210,16 @@ export function pkGame(ctx) {
     syncBallMesh(ball, st.ball, simDt);
 
     // ゴール裏・クロスバー下の低め視点：GK 全身＋横っ飛び＋起き上がりとキッカーの助走・軸足が1画面にすっきり収まる
-    const gkVisX = gkObj.position.x;
-    const wantPos = new THREE.Vector3(gkVisX * 0.50, 2.22, 55.85);
-    const wantLook = new THREE.Vector3(gkVisX * 0.25, 1.12, PK_SPOT_Z);
+    // 横っ飛びは動き（clip）が腰を動かすので、GK の体（腰）の位置を追う（root だけを見ると、縦長の画面では隅へのダイブで体が画面の外へ出ていた。2026-12-17 ソーイ）
+    const hips = gkObj.userData.bones?.hips;
+    const gkVisX = hips ? hips.getWorldPosition(camTmp).x : gkObj.position.x;
+    const wantPos = new THREE.Vector3(gkVisX * 0.78, 2.22, 55.85);
+    const wantLook = new THREE.Vector3(gkVisX * 0.6, 1.12, PK_SPOT_Z);
     if (snap || camPos.lengthSq() === 0) {
       camPos.copy(wantPos); camLook.copy(wantLook);
     } else {
-      camPos.lerp(wantPos, Math.min(1, realDt * 4.5));
-      camLook.lerp(wantLook, Math.min(1, realDt * 4.5));
+      camPos.lerp(wantPos, Math.min(1, realDt * 6));
+      camLook.lerp(wantLook, Math.min(1, realDt * 6));
     }
     camera.aspect = aspect();
     camera.updateProjectionMatrix();

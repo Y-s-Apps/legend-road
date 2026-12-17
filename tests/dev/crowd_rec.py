@@ -1,10 +1,13 @@
 # 開発用：観客の声のつながりを、ゲームと同じ鳴らし方で録って聞く・図にする
-# python3 tests/dev/crowd_rec.py [秒]  → tests/out/crowd_watch.mp3（試合を見る：鹿島 対 浦和・シード47）、crowd_duel.mp3（決断スロー → 抜いた）、crowd_watch.png（熱さ・ざわめき・反応の図）
+# python3 tests/dev/crowd_rec.py [秒] [a|b]  → tests/out/crowd_watch.mp3（試合を見る：鹿島 対 浦和・シード47）、crowd_duel.mp3（決断スロー → 抜いた）、crowd_watch.png（熱さ・ざわめき・反応の図）
+#   a・b：アウェイ席の声の案（設定の awayVoice）。つけると crowd_watch_away_a.mp3 のように名前に足す（2026-12-17、聞き比べ用）
 # 描画は止めて、試合だけを実時間で進める（音は本物の時間で鳴る）。MediaRecorder で録って ffmpeg で mp3 に
 import os, sys, subprocess, time, json, base64
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); OUT = os.path.join(ROOT, 'tests', 'out'); os.makedirs(OUT, exist_ok=True)
 SEC = float(sys.argv[1]) if len(sys.argv) > 1 else 75
+VOICE = sys.argv[2] if len(sys.argv) > 2 else None
+SUF = f'_away_{VOICE}' if VOICE else ''
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8781', '--bind', '127.0.0.1'], cwd=os.path.join(ROOT, 'docs'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(0.6)
 REC = """async ([sec, drive]) => {
@@ -32,7 +35,7 @@ try:
     with sync_playwright() as pw:
         br = pw.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'])
         ctx = br.new_context(viewport={'width': 393, 'height': 852})
-        ctx.add_init_script("try{localStorage.setItem('legend-road.settings.v1', JSON.stringify({quality:'low',installHintClosed:true,ver:2,matchMin:4,volume:100}))}catch(e){}; window.__watchSeed = 47; window.__watchTeams = ['kashima', 'urawa']; window.__playSeed = 11; window.__playTeams = ['kawasakif', 'kobe'];")
+        ctx.add_init_script("try{localStorage.setItem('legend-road.settings.v1', JSON.stringify({quality:'low',installHintClosed:true,ver:2,matchMin:4,volume:100" + (f",awayVoice:'{VOICE}'" if VOICE else '') + "}))}catch(e){}; window.__watchSeed = 47; window.__watchTeams = ['kashima', 'urawa']; window.__playSeed = 11; window.__playTeams = ['kawasakif', 'kobe'];")
         pg = ctx.new_page(); pg.on('pageerror', lambda e: print('エラー', e))
         pg.goto('http://127.0.0.1:8781/'); pg.wait_for_selector('.title h1', timeout=60000); pg.wait_for_timeout(800)
         pg.mouse.click(196, 200)   # タイトルのタップで音を有効に
@@ -44,7 +47,7 @@ try:
             const T = M.teams[ti], O = M.teams[1 - ti], k = T.k, by = T.on.find((p) => p.role.g === 'CF') || T.on[10], g = O.on.find((p) => p.role.g === 'GK');
             if (g) { g.x = 18; g.state = 'run'; g.gkPlan = null; }
             Object.assign(b, { owner: null, held: false, frozen: false, x: 0.5, y: 0.6, z: -k * 46, vx: 0, vy: 1, vz: -k * 24, spin: 0, path: null, last: by, lastTeam: ti, kind: 'shot' }); M.poss = -1; } }; })()""")
-        save('crowd_watch', pg.evaluate("async (sec) => { const f = " + REC + "; return f([sec, window.__drive]); }", SEC))
+        save('crowd_watch' + SUF, pg.evaluate("async (sec) => { const f = " + REC + "; return f([sec, window.__drive]); }", SEC))
         # 決断スロー：自分にボールを持たせて DF 1人 → 0.6 秒後に空いている側へ → 抜けたら一手
         pg.evaluate("window.__LR.goPlay()"); pg.wait_for_selector('.play', timeout=60000)
         pg.evaluate("window.__LR.stage.paused = true; for (let i = 0; i < 120; i++) window.__LR.stage.update(1 / 30, 0)")
@@ -56,7 +59,7 @@ try:
           // 1.8 秒（実時間）たったら空いている側を選ぶ。選ぶまではスティックで前へ
           let done = false; window.__drive = (el) => { const ctl = window.__play.ctl; if (!done && ctl.director.phase === 'decide' && el > 1.6) { const sp = ctl.director.spot, r = ctl.director.pick(sp.lanes[sp.open >= 0 ? 'in' : 'line']); if (r) window.__play.E.humanAct(M, r.cmd); done = true; } }; })()""")
         pg.evaluate("window.__recPlay = true")
-        save('crowd_duel', pg.evaluate("async (sec) => { const f = " + REC + "; return f([sec, window.__drive]); }", 9))
+        save('crowd_duel' + SUF, pg.evaluate("async (sec) => { const f = " + REC + "; return f([sec, window.__drive]); }", 9))
         br.close()
 finally:
     srv.terminate()

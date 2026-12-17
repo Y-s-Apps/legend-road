@@ -216,11 +216,16 @@ export function today(s) {
 export const TRAINING = {
   shoot: { name: 'シュート練習', keys: ['sht', 'cmp', 'pow'] },
   pass: { name: 'パス回し', keys: ['spa', 'ctl', 'off'] },
+  trap: { name: 'トラップ', keys: ['ctl', 'drb', 'cmp'] },   // 2026-12-17、Gemini（practice-spec/BRIEF2.md）
   duel: { name: '1対1', keys: ['drb', 'acc', 'tkl'] },
   defense: { name: '守備の確認', keys: ['def', 'tkl', 'hed'] },
   physical: { name: 'フィジカル', keys: ['spd', 'sta', 'phy'] },
   gk: { name: 'セービング', keys: ['gkr', 'gkc', 'gkp'] },
+  pk: { name: 'PK ストップ', keys: ['gkr', 'gkc', 'gkp'] },
 };
+// GK とフィールドの選手で出すメニュー（練習の画面）
+export const GK_TRAINING = ['gk', 'pk', 'pass', 'physical'];
+export const trainingFor = (pos) => Object.keys(TRAINING).filter((k) => (pos === 'GK' ? GK_TRAINING.includes(k) : !['gk', 'pk'].includes(k)));
 // played：練習のミニゲームを遊んだときの結果 { score:0〜100, stats, summary }（src/practice）。ないときは能力とコンディションから自動で決める
 export function train(s, menu, played = null) {
   if (s.phase !== 'week') return s.week.train;

@@ -190,7 +190,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
         audio.muffle(false, { fast: true });
         audio.react('cheer', 0.9, { offset: 0.35 });
         audio.react('swell', 0.75, { offset: 1.95, layer: true });
-        crowd?.surge(1, 3);
+        crowd?.surge(1, 3); crowd?.cheerFor(0, 0.8);   // 自分たち（チーム0）がアウェイなら、アウェイ席も
       } else { audio.muffle(false); audio.react('groan', 0.85); }
       pill.textContent = d.ok ? (d.central ? '抜けた！' : d.side === 'line' ? '縦へ抜けた！' : '中へ抜けた！') : '止められた';
       pill.classList.toggle('gold', !!d.ok); pill.classList.add('on'); clearTimeout(pillT); pillT = setTimeout(() => pill.classList.remove('on'), 1100);
