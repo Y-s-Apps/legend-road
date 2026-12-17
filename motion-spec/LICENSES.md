@@ -2,7 +2,7 @@
 
 `public/motions/*.json` のモーションデータは、以下の 2 系統で構成されています。
 1. **CMU Graphics Lab Motion Capture Database**（1 回目：10 モーション）
-2. **Blender キーフレーム自作**（2 回目：8 モーション）
+2. **Blender キーフレーム自作**（2 回目：9 モーション）
 
 ---
 
@@ -35,7 +35,7 @@
 
 ---
 
-## 2. Blender キーフレーム自作（2 回目：8 モーション）
+## 2. Blender キーフレーム自作（2 回目：9 モーション）
 
 - **作成ツール**：Blender 5.3.1（`--background --python scripts/blender/build_motions.py` により `public/models/player.glb` の 17 本リグ上でキーフレーム補間・2-Bone 解析 IK 接地固定を行い出力）
 - **外部素材の利用**：なし（すべて本リポジトリ向けにキーフレーム手付けで作成）
@@ -51,6 +51,7 @@
 | `gk_dive_r` | Blender 5.3.1 | `keyframe` | CC0-1.0 (authored in Blender for LEGEND ROAD) | `scripts/blender/build_motions.py` | GK 右への横っ飛び（腰の高さ前後） |
 | `gk_dive_l` | Blender 5.3.1 | `keyframe` | CC0-1.0 (authored in Blender for LEGEND ROAD) | `scripts/blender/build_motions.py` | `gk_dive_r` の X 軸左右反転 |
 | `gk_getup` | Blender 5.3.1 | `keyframe` | CC0-1.0 (authored in Blender for LEGEND ROAD) | `scripts/blender/build_motions.py` | 右側横臥からの起き上がり→構え |
+| `gk_getup_l` | Blender 5.3.1 | `keyframe` | CC0-1.0 (authored in Blender for LEGEND ROAD) | `scripts/blender/build_motions.py` | `gk_getup` の X 軸左右反転（左ダイブ後の起き上がり→構え） |
 | `slide_r` | Blender 5.3.1 | `keyframe` | CC0-1.0 (authored in Blender for LEGEND ROAD) | `scripts/blender/build_motions.py` | 右足伸展・左脚折りたたみスライディング |
 | `slide_l` | Blender 5.3.1 | `keyframe` | CC0-1.0 (authored in Blender for LEGEND ROAD) | `scripts/blender/build_motions.py` | `slide_r` の X 軸左右反転 |
 | `trap_r` | Blender 5.3.1 | `keyframe` | CC0-1.0 (authored in Blender for LEGEND ROAD) | `scripts/blender/build_motions.py` | 右足インサイドトラップ（クッション引き付き） |

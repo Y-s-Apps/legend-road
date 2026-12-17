@@ -202,10 +202,10 @@ def check_one(path: str, offsets: dict):
         reach, land = ev.get("reach"), ev.get("land")
         if not (isinstance(reach, (int, float)) and isinstance(land, (int, float)) and 0.0 < reach < land < dur):
             errs.append(f"gk_dive invalid events reach={reach}, land={land} (dur={dur:.2f}s)")
-    elif mid == "gk_getup":
+    elif mid.startswith("gk_getup"):
         up = ev.get("up")
         if not (isinstance(up, (int, float)) and 0.0 < up < dur):
-            errs.append(f"gk_getup invalid events.up={up} (dur={dur:.2f}s)")
+            errs.append(f"{mid} invalid events.up={up} (dur={dur:.2f}s)")
     elif mid.startswith("slide_"):
         touch, rest = ev.get("touch"), ev.get("rest")
         if not (isinstance(touch, (int, float)) and isinstance(rest, (int, float)) and 0.0 < touch < rest < dur):
@@ -214,6 +214,74 @@ def check_one(path: str, offsets: dict):
         touch = ev.get("touch")
         if not (isinstance(touch, (int, float)) and 0.0 < touch < dur):
             errs.append(f"trap invalid events.touch={touch} (dur={dur:.2f}s)")
+
+    # Inside-foot trap pose & cushion checks (FIX2.md §1)
+    trap_metrics = None
+    if mid in ("trap_r", "trap_l") and isinstance(ev.get("touch"), (int, float)):
+        side = "R" if mid == "trap_r" else "L"
+        sup = "L" if side == "R" else "R"
+        sign = 1.0 if side == "R" else -1.0
+        s_rec = sR if side == "R" else sL
+        f_t = min(F - 1, max(0, int(round(ev["touch"] * fps))))
+
+        ball_t = s_rec[f_t, 1]
+        hips_t = wp["hips"][f_t]
+        chest_t = wp["chest"][f_t]
+        lat_m = float(sign * (ball_t[0] - hips_t[0]))
+        fwd_m = float(-(ball_t[2] - hips_t[2]))
+        height_m = float(ball_t[1])
+        toe_vec = s_rec[f_t, 2] - s_rec[f_t, 0]
+        toe_yaw_deg = float(math.degrees(math.atan2(sign * toe_vec[0], -toe_vec[2])))
+        knee_rec_deg = float(-Rotation.from_quat(quats["shin" + side][f_t]).as_euler("XYZ", degrees=True)[0])
+        knee_sup_deg = float(-Rotation.from_quat(quats["shin" + sup][f_t]).as_euler("XYZ", degrees=True)[0])
+        chest_fwd_m = float(-(chest_t[2] - hips_t[2]))
+
+        # Cushion window: 0.10..0.15s after touch
+        cush_frames = [fc for fc in range(f_t + 1, F) if 0.10 - 1e-6 <= (fc - f_t) / float(fps) <= 0.15 + 1e-6]
+        if not cush_frames:
+            errs.append(f"no cushion frame in +0.10..0.15s after touch f={f_t}")
+            cush_fwd_m = 0.0
+            cush_pull_m = 0.0
+            f_cush = f_t
+        else:
+            # Peak pullback within the 0.10..0.15s cushion window
+            f_cush = min(cush_frames, key=lambda fc: float(-(s_rec[fc, 1, 2] - wp["hips"][fc, 2])))
+            cush_fwd_m = float(-(s_rec[f_cush, 1, 2] - wp["hips"][f_cush, 2]))
+            cush_pull_m = float(fwd_m - cush_fwd_m)
+
+        if not (0.12 <= lat_m <= 0.25):
+            errs.append(f"trap touch lat={lat_m:+.3f}m out of [+0.12, +0.25]")
+        if not (0.20 <= fwd_m <= 0.35):
+            errs.append(f"trap touch fwd={fwd_m:+.3f}m out of [+0.20, +0.35]")
+        if not (0.04 <= height_m <= 0.10):
+            errs.append(f"trap touch height={height_m:.3f}m out of [0.04, 0.10]")
+        if not (60.0 <= toe_yaw_deg <= 85.0):
+            errs.append(f"trap touch toe_yaw={toe_yaw_deg:.1f}deg out of [60, 85]")
+        if not (25.0 <= knee_rec_deg <= 45.0):
+            errs.append(f"trap touch knee_rec={knee_rec_deg:.1f}deg out of [25, 45]")
+        if not (20.0 <= knee_sup_deg <= 35.0):
+            errs.append(f"trap touch knee_sup={knee_sup_deg:.1f}deg out of [20, 35]")
+        if not (0.05 <= chest_fwd_m <= 0.12):
+            errs.append(f"trap touch chest_fwd={chest_fwd_m:+.3f}m out of [+0.05, +0.12]")
+        if cush_frames:
+            if not (0.08 <= cush_pull_m <= 0.15):
+                errs.append(f"trap cushion pullback={cush_pull_m:.3f}m (f={f_cush}) out of [0.08, 0.15]")
+            if cush_fwd_m < 0.05:
+                errs.append(f"trap cushion fwd={cush_fwd_m:+.3f}m (f={f_cush}) < +0.05m")
+
+        trap_metrics = {
+            "f_touch": f_t,
+            "f_cush": f_cush,
+            "lat_m": lat_m,
+            "fwd_m": fwd_m,
+            "height_m": height_m,
+            "toe_yaw_deg": toe_yaw_deg,
+            "knee_rec_deg": knee_rec_deg,
+            "knee_sup_deg": knee_sup_deg,
+            "chest_fwd_m": chest_fwd_m,
+            "cush_pull_m": cush_pull_m,
+            "cush_fwd_m": cush_fwd_m,
+        }
 
     metrics = {
         "frames": F,
@@ -229,6 +297,7 @@ def check_one(path: str, offsets: dict):
         "knee_max": max_knee_pos,
         "elbow_min": min_elbow_neg,
         "events": ev,
+        "trap": trap_metrics,
     }
     return mid, sz, metrics, errs
 
@@ -248,6 +317,7 @@ def main():
         f"{'Jump':>6s} | {'Wrap':>12s} | {'KneeMax':>7s} {'ElbMin':>7s} | Status"
     )
     print("-" * 102)
+    trap_rows = []
     for p in files:
         mid, sz, mt, errs = check_one(p, offsets)
         total_sz += sz
@@ -259,6 +329,8 @@ def main():
                 f"{mt['slip_cm']:5.2f}c | {mt['pen_cm']:5.2f}c | {mt['max_jump_deg']:5.1f}d | {wrap_s:>12s} | "
                 f"{mt['knee_max']:+6.1f}d {mt['elbow_min']:+6.1f}d | {status}"
             )
+            if mt.get("trap"):
+                trap_rows.append((mid, mt["trap"]))
         else:
             print(f"{mid:12s} | ERROR: {'; '.join(errs)}")
         for e in errs:
@@ -268,6 +340,41 @@ def main():
     print(f"Total: {len(files)} files, {total_sz/1024:.1f} KB / {MAX_TOTAL_BYTES/1024:.0f} KB")
     if total_sz > MAX_TOTAL_BYTES:
         all_errs.append(f"total size {total_sz/1024:.1f}KB > 600KB")
+
+    if trap_rows:
+        print("\nInside-foot trap checks (FIX2.md §1):")
+        for mid, tm in trap_rows:
+            print(
+                f"  {mid:7s} (touch=f{tm['f_touch']}, cush=f{tm['f_cush']}): "
+                f"lat={tm['lat_m']:+.3f}m fwd={tm['fwd_m']:+.3f}m h={tm['height_m']:.3f}m "
+                f"toe={tm['toe_yaw_deg']:.1f}d kneeR/L={tm['knee_rec_deg']:.1f}d/{tm['knee_sup_deg']:.1f}d "
+                f"chest={tm['chest_fwd_m']:+.3f}m | pull={tm['cush_pull_m']:.3f}m cushFwd={tm['cush_fwd_m']:+.3f}m"
+            )
+
+    # Seam continuity checks: gk_dive_r[-1] == gk_getup[0], gk_dive_l[-1] == gk_getup_l[0] (FIX2.md §2)
+    by_id = {os.path.splitext(os.path.basename(p))[0]: p for p in files}
+    print("\nGK dive -> getup seam checks (FIX2.md §2):")
+    for dive_id, getup_id in (("gk_dive_r", "gk_getup"), ("gk_dive_l", "gk_getup_l")):
+        if dive_id not in by_id or getup_id not in by_id:
+            all_errs.append(f"seam check missing {dive_id} or {getup_id}")
+            continue
+        with open(by_id[dive_id], "r", encoding="utf-8") as f:
+            dm = json.load(f)
+        with open(by_id[getup_id], "r", encoding="utf-8") as f:
+            gm = json.load(f)
+        dy = abs(dm["root"][-1][1] - gm["root"][0][1])
+        max_ang = 0.0
+        for bn in skel17.BONES_17:
+            q1 = np.array(dm["rot"][bn][-1], dtype=np.float64)
+            q2 = np.array(gm["rot"][bn][0], dtype=np.float64)
+            q1 /= max(float(np.linalg.norm(q1)), 1e-12)
+            q2 /= max(float(np.linalg.norm(q2)), 1e-12)
+            dot = min(1.0, abs(float(np.dot(q1, q2))))
+            max_ang = max(max_ang, math.degrees(2.0 * math.acos(dot)))
+        seam_ok = dy <= 0.005 and max_ang <= 1.0
+        print(f"  {dive_id}[-1] -> {getup_id}[0]: dy={dy*100:.2f}cm, max_rot_diff={max_ang:.2f}deg | {'OK' if seam_ok else 'FAIL'}")
+        if not seam_ok:
+            all_errs.append(f"seam {dive_id}->{getup_id}: dy={dy:.4f}m, max_rot_diff={max_ang:.2f}deg")
 
     if all_errs:
         print("\nFAILED:")
