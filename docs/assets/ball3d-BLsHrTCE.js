@@ -1,1 +1,0 @@
-import{aD as n,ar as r,aE as f,aF as o,aG as c}from"./index-Dfqhf4_B.js";function d(l){const s=n(128,64),a=s.getContext("2d");a.fillStyle="#fafafa",a.fillRect(0,0,128,64),a.fillStyle="#1b1b1f";for(let e=0;e<9;e++)a.beginPath(),a.arc(e*37%128,10+e*23%50,7,0,7),a.fill();const t=new r(new f(.11,20,14),new o({map:c(s),roughness:.4}));return t.castShadow=!0,l.add(t),t}export{d as m};
