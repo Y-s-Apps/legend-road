@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify all public/audio/*.mp3 against audio-spec/BRIEF2.md §3 and §5, and render spectrograms."""
+"""Verify all public/audio/*.mp3 against BRIEF2.md & BRIEF3.md, and render spectrograms."""
 import glob
 import os
 import re
@@ -14,27 +14,38 @@ AUDIO_DIR = os.path.join(ROOT, "public", "audio")
 OUT_DIR = os.path.join(HERE, "out")
 os.makedirs(OUT_DIR, exist_ok=True)
 
-MAX_TOTAL_BYTES = int(2.0 * 1024 * 1024)  # 2.0 MB per BRIEF2.md §3
+MAX_BASE_BYTES = int(2.0 * 1024 * 1024)       # 2.0 MB for existing 14 files (BRIEF2.md §3)
+MAX_AWAY_SET_BYTES = int(0.8 * 1024 * 1024)   # 0.8 MB per 4-file away set (BRIEF3.md §1)
 
-# Expected duration bounds (seconds) and LUFS bounds (BRIEF2.md §3 + round-1 match SFX)
+# Expected duration bounds (seconds), LUFS bounds, channel mode, bitrate bounds
 RULES = {
-    # Unified Millerntor Stadium crowd set (±1.0 LUFS, peak <= -1.5 dBTP)
-    "bed":           {"dur": (31.8, 32.2), "lufs": (-26.0, -24.0), "tp": -1.5, "loop": True},
-    "bed_hot":       {"dur": (31.8, 32.2), "lufs": (-22.0, -20.0), "tp": -1.5, "loop": True},
-    "swell":         {"dur": (1.5,  3.0),  "lufs": (-20.0, -18.0), "tp": -1.5},
-    "roar":          {"dur": (8.0,  14.0), "lufs": (-16.0, -14.0), "tp": -1.5},
-    "ooh":           {"dur": (1.5,  3.0),  "lufs": (-19.0, -17.0), "tp": -1.5},
-    "groan":         {"dur": (1.5,  3.0),  "lufs": (-20.0, -18.0), "tp": -1.5},
-    "cheer_b":       {"dur": (3.0,  5.0),  "lufs": (-18.0, -16.0), "tp": -1.5},
+    # Unified Millerntor Stadium crowd set (±1.0 LUFS, peak <= -1.5 dBTP, stereo 128kbps)
+    "bed":           {"dur": (31.8, 32.2), "lufs": (-26.0, -24.0), "tp": -1.5, "loop": True,  "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "bed_hot":       {"dur": (31.8, 32.2), "lufs": (-22.0, -20.0), "tp": -1.5, "loop": True,  "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "swell":         {"dur": (1.5,  3.0),  "lufs": (-20.0, -18.0), "tp": -1.5,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "roar":          {"dur": (8.0,  14.0), "lufs": (-16.0, -14.0), "tp": -1.5,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "ooh":           {"dur": (1.5,  3.0),  "lufs": (-19.0, -17.0), "tp": -1.5,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "groan":         {"dur": (1.5,  3.0),  "lufs": (-20.0, -18.0), "tp": -1.5,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "cheer_b":       {"dur": (3.0,  5.0),  "lufs": (-18.0, -16.0), "tp": -1.5,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
     # ゆうてぃーが J1 の観客席で撮った録音から作った層（scripts/audio_user/make_cheer_j.py）。bed_hot と同じ大きさのループ
-    "cheer_j":       {"dur": (19.8, 20.3), "lufs": (-22.0, -20.0), "tp": -1.5, "loop": True},
+    "cheer_j":       {"dur": (19.8, 20.3), "lufs": (-22.0, -20.0), "tp": -1.5, "loop": True,  "ch": "stereo", "kbps": (120, 165), "group": "base"},
     # Unchanged match SFX from round 1
-    "kick":          {"dur": (0.2,  0.42), "lufs": (-18.0, -14.0), "tp": -1.0},
-    "kick_soft":     {"dur": (0.2,  0.42), "lufs": (-18.0, -14.0), "tp": -1.0},
-    "post":          {"dur": (0.5,  1.0),  "lufs": (-18.0, -14.0), "tp": -1.0},
-    "whistle_short": {"dur": (0.3,  0.6),  "lufs": (-18.0, -14.0), "tp": -1.0},
-    "whistle_long":  {"dur": (1.0,  2.0),  "lufs": (-18.0, -14.0), "tp": -1.0},
-    "slow":          {"dur": (0.5,  1.0),  "lufs": (-18.0, -14.0), "tp": -1.0},
+    "kick":          {"dur": (0.2,  0.42), "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "kick_soft":     {"dur": (0.2,  0.42), "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "post":          {"dur": (0.5,  1.0),  "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "whistle_short": {"dur": (0.3,  0.6),  "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "whistle_long":  {"dur": (1.0,  2.0),  "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    "slow":          {"dur": (0.5,  1.0),  "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
+    # Away section crowd — Plan A (smaller crowd, YleArkisto CC BY 4.0, mono 96kbps, BRIEF3.md §1)
+    "away_bed":      {"dur": (24.0, 32.0), "lufs": (-32.0, -30.0), "tp": -1.5, "loop": True,  "ch": "mono",   "kbps": (88,  104), "group": "away_a"},
+    "away_roar":     {"dur": (6.0,  10.0), "lufs": (-23.0, -21.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_a"},
+    "away_ooh":      {"dur": (1.5,  3.0),  "lufs": (-27.0, -25.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_a"},
+    "away_cheer":    {"dur": (3.0,  5.0),  "lufs": (-26.0, -24.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_a"},
+    # Away section crowd — Plan B (Millerntor CC0 1.0 + distance shaping, mono 96kbps, BRIEF3.md §2 B)
+    "away_bed_b":    {"dur": (24.0, 32.0), "lufs": (-32.0, -30.0), "tp": -1.5, "loop": True,  "ch": "mono",   "kbps": (88,  104), "group": "away_b"},
+    "away_roar_b":   {"dur": (6.0,  10.0), "lufs": (-23.0, -21.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_b"},
+    "away_ooh_b":    {"dur": (1.5,  3.0),  "lufs": (-27.0, -25.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_b"},
+    "away_cheer_b":  {"dur": (3.0,  5.0),  "lufs": (-26.0, -24.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_b"},
 }
 
 
@@ -110,6 +121,7 @@ def main():
         sys.exit(1)
 
     total_sz = 0
+    group_sz = {"base": 0, "away_a": 0, "away_b": 0}
     all_errs = []
     measured = {}
 
@@ -128,14 +140,19 @@ def main():
         measured[name] = (p, m)
         errs = []
 
+        rule = RULES.get(name)
+        exp_ch = rule["ch"] if rule else "stereo"
+        klo, khi = rule["kbps"] if rule else (120, 165)
+        if rule:
+            group_sz[rule["group"]] += sz
+
         if m["sr"] != 44100:
             errs.append(f"sr={m['sr']} != 44100")
-        if m["ch"] != "stereo":
-            errs.append(f"ch={m['ch']} != stereo")
-        if not (120 <= m["kbps"] <= 165):
-            errs.append(f"bitrate={m['kbps']}kbps")
+        if m["ch"] != exp_ch:
+            errs.append(f"ch={m['ch']} != {exp_ch}")
+        if not (klo <= m["kbps"] <= khi):
+            errs.append(f"bitrate={m['kbps']}kbps not in [{klo},{khi}]")
 
-        rule = RULES.get(name)
         if rule:
             dlo, dhi = rule["dur"]
             if not (dlo - 0.02 <= m["dur"] <= dhi + 0.02):
@@ -181,11 +198,18 @@ def main():
             all_errs.append(f"roar last 2s ({tail_m['lufs']:.1f}) vs bed_hot ({hot_m['lufs']:.1f}) diff {tail_diff:+.1f} dB > ±3.0 dB")
 
     print("-" * 96)
-    print(f"Total: {len(files)} files, {total_sz/1024:.1f} KB ({total_sz/1024/1024:.2f} MB / 2.00 MB)")
-    if total_sz > MAX_TOTAL_BYTES:
-        all_errs.append(f"total size {total_sz/1024/1024:.2f}MB > 2.00MB")
+    print(f"Base (14 files):   {group_sz['base']/1024:6.1f} KB ({group_sz['base']/1024/1024:.2f} MB / 2.00 MB)")
+    print(f"Away A (4 files):  {group_sz['away_a']/1024:6.1f} KB ({group_sz['away_a']/1024/1024:.2f} MB / 0.80 MB)")
+    print(f"Away B (4 files):  {group_sz['away_b']/1024:6.1f} KB ({group_sz['away_b']/1024/1024:.2f} MB / 0.80 MB)")
+    print(f"Total ({len(files)} files): {total_sz/1024:6.1f} KB ({total_sz/1024/1024:.2f} MB)")
+    if group_sz["base"] > MAX_BASE_BYTES:
+        all_errs.append(f"base 14 files size {group_sz['base']/1024/1024:.2f}MB > 2.00MB")
+    if group_sz["away_a"] > MAX_AWAY_SET_BYTES:
+        all_errs.append(f"away A size {group_sz['away_a']/1024/1024:.2f}MB > 0.80MB")
+    if group_sz["away_b"] > MAX_AWAY_SET_BYTES:
+        all_errs.append(f"away B size {group_sz['away_b']/1024/1024:.2f}MB > 0.80MB")
 
-    # Ensure all 13 expected files exist
+    # Ensure all expected files exist
     missing = [k for k in RULES if k not in measured]
     if missing:
         all_errs.append(f"missing files: {missing}")
