@@ -4,6 +4,8 @@ import { createShootLogic } from '../src/practice/shoot/logic.js';
 import { createPassLogic } from '../src/practice/pass/logic.js';
 import { createDuelLogic } from '../src/practice/duel/logic.js';
 import { createGkLogic } from '../src/practice/gk/logic.js';
+import { createTrapLogic } from '../src/practice/trap/logic.js';
+import { createPkLogic } from '../src/practice/pk/logic.js';
 import { makeRng, dist2 } from '../src/practice/common/rng.js';
 import { DT, GOAL_HW } from '../src/match/const.js';
 
@@ -228,11 +230,120 @@ function runGk(me, seed, bot) {
   return { res: g.result(), steps, elapsed: st.elapsed, stuck: st.phase !== 'done' };
 }
 
+// ---- トラップのボット ----
+function runTrap(me, seed, bot, opts = {}) {
+  const g = createTrapLogic(me, seed);
+  const st = g.state;
+  const brng = makeRng(seed ^ 0xeee5);
+  let lastIdx = -1, acted = false, wantTiming = 0;
+  let steps = 0;
+  while (st.phase !== 'done' && steps < 30 * 90) {
+    if (st.idx !== lastIdx) {
+      lastIdx = st.idx;
+      acted = false;
+      wantTiming = opts.timing ?? (bot === 'skilled' ? 'just' : (brng() < 0.72 ? 'just' : 'late'));
+    }
+    if (bot !== 'idle' && !acted) {
+      const tRemain = st.arriveT - st.elapsed;
+      const shouldFire = (st.phase === 'incoming' && (
+        (wantTiming === 'early' && tRemain <= 1.25 && tRemain > 0.75) ||
+        (wantTiming === 'just' && tRemain <= 0.48)
+      )) || (st.phase === 'stopped' && (
+        (wantTiming === 'late' && st.stoppedT >= 0.14) ||
+        (wantTiming === 'after_stop' && st.stoppedT >= 0.45)
+      ));
+
+      if (shouldFire) {
+        acted = true;
+        const gate = st.gate;
+        let dx, dy, distPx = 56;
+        if (opts.dirMode === 'df') {
+          dx = st.df.x - st.me.x; dy = st.df.z - st.me.z; distPx = 52;
+        } else if (opts.dirMode === 'back') {
+          dx = 0; dy = 1; distPx = 52;
+        } else if (opts.dirMode === 'open') {
+          dx = gate.dirX; dy = gate.dirZ; distPx = 62;
+        } else if (bot === 'skilled') {
+          // 1〜2本はダイレクトパスも混ぜる
+          if (st.phase === 'incoming' && st.idx % 4 === 3) {
+            g.directPass({ tx: st.mate.x, tz: st.mate.z, curve: 0, loft: false, power: 1.0 });
+          } else {
+            dx = gate.dirX + (brng() - 0.5) * 0.08;
+            dy = gate.dirZ + (brng() - 0.5) * 0.08;
+            g.flick({ dx, dy, distPx: 60 + brng() * 14 });
+          }
+        } else {
+          // ふつう：だいたい空いた側へ弾くが角度がやや甘く、ときどき遅れる／DF側寄りになる
+          const wrongSide = brng() < 0.14;
+          const baseDx = wrongSide ? -gate.dirX : gate.dirX;
+          const jitter = (brng() - 0.5) * 0.44;
+          const ca = Math.cos(jitter), sa = Math.sin(jitter);
+          dx = baseDx * ca - gate.dirZ * sa;
+          dy = baseDx * sa + gate.dirZ * ca;
+          g.flick({ dx, dy, distPx: 36 + brng() * 34 });
+        }
+        if (opts.dirMode) {
+          g.flick({ dx, dy, distPx });
+        }
+      }
+    }
+    g.step(DT);
+    steps++;
+  }
+  return { res: g.result(), steps, elapsed: st.elapsed, stuck: st.phase !== 'done' };
+}
+
+// ---- PK ストップのボット ----
+function runPk(me, seed, bot) {
+  const g = createPkLogic(me, seed);
+  const st = g.state;
+  const brng = makeRng(seed ^ 0xfff6);
+  let lastIdx = -1, acted = false, reactDelay = 0, guessEarly = false;
+  let steps = 0;
+  while (st.phase !== 'done' && steps < 30 * 90) {
+    if (st.idx !== lastIdx) {
+      lastIdx = st.idx;
+      acted = false;
+      guessEarly = bot === 'normal' ? brng() < 0.35 : false;
+      reactDelay = bot === 'skilled' ? 0.08 + brng() * 0.07 : 0.24 + brng() * 0.28;
+    }
+    if (bot !== 'idle' && !acted) {
+      if (guessEarly && st.phase === 'runup' && st.slowActive && st.runupRemain <= 0.16) {
+        acted = true;
+        // 助走・軸足の手がかり（tellSide）を見て先に跳ぶ（山をはる）
+        const dir = st.kicker.tellSide || (brng() < 0.5 ? -1 : 1);
+        g.dive({ dxWorld: dir * (2.2 + brng() * 0.9), targetY: 0.75 + brng() * 0.95 });
+      } else if (st.phase === 'flight') {
+        reactDelay -= DT;
+        if (reactDelay <= 0) {
+          acted = true;
+          const p = st.shotPlan;
+          if (bot === 'skilled') {
+            // スロー中にキッカーのインパクトを見てコースへ正確に跳ぶ
+            g.dive({ dxWorld: p.tx + (brng() - 0.5) * 0.32, targetY: p.ty + (brng() - 0.5) * 0.25 });
+          } else {
+            // ふつう：手がかりと反応を混ぜて跳ぶ（たまに逆方向や距離不足）
+            const readRight = brng() < 0.76 ? 1 : -1;
+            const dxWorld = readRight * (p.tx * (0.58 + brng() * 0.45)) + (brng() - 0.5) * 1.25;
+            const targetY = 1.0 + (p.ty - 1.0) * 0.45 + (brng() - 0.5) * 0.85;
+            g.dive({ dxWorld, targetY });
+          }
+        }
+      }
+    }
+    g.step(DT);
+    steps++;
+  }
+  return { res: g.result(), steps, elapsed: st.elapsed, stuck: st.phase !== 'done' };
+}
+
 const GAMES = [
   { id: 'shoot', name: 'シュート練習', fn: runShoot, pos: 'CF' },
   { id: 'pass', name: 'パス回し', fn: runPass, pos: 'CMF' },
   { id: 'duel', name: '1対1', fn: runDuel, pos: 'WG' },
   { id: 'gk', name: 'セービング', fn: runGk, pos: 'GK' },
+  { id: 'trap', name: 'トラップ', fn: runTrap, pos: 'CMF' },
+  { id: 'pk', name: 'PK ストップ', fn: runPk, pos: 'GK' },
 ];
 
 const avg = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
@@ -298,6 +409,40 @@ for (const r of summaryRows) {
   check(`${r.id}: 調子1→5の小さな効き`, r.mC5 > r.mC1 && r.mC5 - r.mC1 <= 10, `+${(r.mC5 - r.mC1).toFixed(1)}`);
   check(`${r.id}: 止まりなし＆決定性`, r.stuck === 0 && r.det, `stuck=${r.stuck}, det=${r.det}`);
 }
+
+// ---- BRIEF2 §7-1：トラップの向き×タイミング比較表 ----
+console.log('\n=== トラップ：弾く向き × タイミング比較（能力65・各50回） ===');
+console.log('条件                     | 平均点 | ゲート通過 | 奪われ | 平均ずれ');
+console.log('-------------------------|--------|------------|--------|--------');
+const trapMatrix = [
+  ['空いている側 × ちょうど', { dirMode: 'open', timing: 'just' }],
+  ['空いている側 × 早い(1秒前)', { dirMode: 'open', timing: 'early' }],
+  ['空いている側 × 少し遅れ', { dirMode: 'open', timing: 'late' }],
+  ['空いている側 × 止めてから', { dirMode: 'open', timing: 'after_stop' }],
+  ['DFの側 × ちょうど', { dirMode: 'df', timing: 'just' }],
+  ['後ろへ戻す × ちょうど', { dirMode: 'back', timing: 'just' }],
+];
+const matRes = {};
+for (const [label, opts] of trapMatrix) {
+  let sSum = 0, pSum = 0, stSum = 0, eSum = 0;
+  const N = 50;
+  for (let i = 0; i < N; i++) {
+    const r = runTrap(makeMe(65, 3, 'CMF'), 3000 + i * 29, 'custom', opts).res;
+    sSum += r.score; pSum += r.stats.passed; stSum += r.stats.stolen; eSum += r.stats.avgErrDeg;
+  }
+  matRes[label] = { score: sSum / N, passed: pSum / N, stolen: stSum / N, err: eSum / N };
+  console.log(
+    `${label.padEnd(20)} | ${(sSum / N).toFixed(1).padStart(6)} | ${(pSum / N).toFixed(2).padStart(8)}/8 | ${(stSum / N).toFixed(2).padStart(6)} | ${(eSum / N).toFixed(1).padStart(5)}°`,
+  );
+}
+check('trap比較: 空き側 > DF側', matRes['空いている側 × ちょうど'].score > matRes['DFの側 × ちょうど'].score + 40,
+  `${matRes['空いている側 × ちょうど'].score.toFixed(1)} vs ${matRes['DFの側 × ちょうど'].score.toFixed(1)}`);
+check('trap比較: 空き側 > 後ろ', matRes['空いている側 × ちょうど'].score > matRes['後ろへ戻す × ちょうど'].score + 40,
+  `${matRes['空いている側 × ちょうど'].score.toFixed(1)} vs ${matRes['後ろへ戻す × ちょうど'].score.toFixed(1)}`);
+check('trap比較: ちょうど > 少し遅れ（ずれ小）', matRes['空いている側 × ちょうど'].err < matRes['空いている側 × 少し遅れ'].err,
+  `${matRes['空いている側 × ちょうど'].err.toFixed(1)}° vs ${matRes['空いている側 × 少し遅れ'].err.toFixed(1)}°`);
+check('trap比較: ちょうど > 止めてから', matRes['空いている側 × ちょうど'].score > matRes['空いている側 × 止めてから'].score + 10,
+  `${matRes['空いている側 × ちょうど'].score.toFixed(1)} vs ${matRes['空いている側 × 止めてから'].score.toFixed(1)}`);
 
 console.log(allOk ? '\nALL OK' : '\nSOME CHECKS FAILED');
 process.exit(allOk ? 0 : 1);
