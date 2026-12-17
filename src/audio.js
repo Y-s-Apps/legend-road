@@ -10,9 +10,9 @@ const FILES = {
   kick: 'kick.mp3', kick_soft: 'kick_soft.mp3', post: 'post.mp3', whistle_short: 'whistle_short.mp3', whistle_long: 'whistle_long.mp3', slow: 'slow.mp3',
 };
 // アウェイ席の観客の声（ゴール裏の数千人。モノラルで、遠さの加工ずみ：away_bed −31・away_roar −22・away_ooh −26・away_cheer −25 LUFS。audio-spec/BRIEF3.md）
-// 2つの案を聞き比べ中（2026-12-17）：A＝away_*.mp3（YleArkisto、CC BY 4.0）、B＝away_*_b.mp3（ミラントアの同じパック、CC0）。設定の awayVoice（'a'|'b'）で切りかえる。決まったら片方を消す
-for (const v of ['', '_b']) for (const n of ['bed', 'roar', 'ooh', 'cheer']) FILES[`away_${n}${v}`] = `away_${n}${v}.mp3`;
-const awayFile = (n) => `away_${n}${settings.get('awayVoice') === 'a' ? '' : '_b'}`;
+// 録音はホームの観客と同じミラントアのパック（CC0）。聞き比べで決めた（2026-12-17、ゆうてぃー「B」。YleArkisto の案A は消した）
+for (const n of ['bed', 'roar', 'ooh', 'cheer']) FILES[`away_${n}`] = `away_${n}.mp3`;
+const awayFile = (n) => `away_${n}`;
 // 観客の反応：強いものが鳴っているあいだは、弱いものを重ねない。duck＝鳴っているあいだ、ざわめきを何倍に下げるか
 const REACT = { swell: { pri: 1, duck: 0.8 }, ooh: { pri: 2, duck: 0.7 }, groan: { pri: 2, duck: 0.7 }, cheer: { pri: 2, duck: 0.75 }, roar: { pri: 3, duck: 0.5 } };
 // アウェイ席の反応（ホームの反応とは別に鳴る。アウェイのゴールでは、ホームのため息と同時にアウェイ席が爆発する）。duck＝鳴っているあいだ、アウェイ席の応援（away_bed）を何倍に

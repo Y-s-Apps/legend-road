@@ -1,38 +1,27 @@
 # 音声ファイルの出どころとライセンス（LICENSES.md）
 
-`public/audio/*.mp3` の既存 14 ファイル（ホーム観客 7・試合効果音 6・作者の J1 録音 1）に加え、発注書その3（`audio-spec/BRIEF3.md`）でアウェイ席用の候補 **案A（4 ファイル・CC BY 4.0）** と **案B（4 ファイル・CC0 1.0）** の計 8 ファイルを追加しています（どちらを残すかは耳確認で決定し、使わない側の 4 ファイルと該当行は後ほど削除します）。
+`public/audio/*.mp3` の既存 14 ファイル（ホーム観客 7・試合効果音 6・作者の J1 録音 1）に加え、発注書その3（`audio-spec/BRIEF3.md`）でアウェイ席の声 4 ファイル（`away_*.mp3`、CC0 1.0）を追加しています。候補は案A（YleArkisto、CC BY 4.0）と案B（ミラントア、CC0 1.0）の2つで、2026-12-17 に耳で聞き比べて案B に決め、案A のファイルと行は消しました（案B のファイル名の `_b` も外しました）。
 
-- ホーム観客の声 7 ファイル（`bed.mp3`, `bed_hot.mp3`, `swell.mp3`, `roar.mp3`, `ooh.mp3`, `groan.mp3`, `cheer_b.mp3`）とアウェイ案B 4 ファイル（`away_*_b.mp3`）はすべて、FC St. Pauli ミラントア・スタジアム（約 29,546 人）で録られた同一パック「Sound Of Sankt Pauli」（作者 `itmightgetloud`）の **CC0 1.0** 録音 5 本から作成しています。
-- アウェイ案A 4 ファイル（`away_bed.mp3`, `away_roar.mp3`, `away_ooh.mp3`, `away_cheer.mp3`）は、フィンランド公共放送アーカイブ `YleArkisto` の **CC BY 4.0** 録音 3 本から作成しています（CC0 1.0 候補を優先調査したうえで、歌・チャント・場内音楽・アナウンス・近接会話のない屋外放送録音が CC BY 4.0 にあったため採用）。
+- ホーム観客の声 7 ファイル（`bed.mp3`, `bed_hot.mp3`, `swell.mp3`, `roar.mp3`, `ooh.mp3`, `groan.mp3`, `cheer_b.mp3`）とアウェイ席 4 ファイル（`away_bed.mp3`, `away_roar.mp3`, `away_ooh.mp3`, `away_cheer.mp3`）はすべて、FC St. Pauli ミラントア・スタジアム（約 29,546 人）で録られた同一パック「Sound Of Sankt Pauli」（作者 `itmightgetloud`）の **CC0 1.0** 録音 5 本から作成しています。
 - `slow.mp3` は発注書その1 §2 の許可に基づき効果音として自前合成（`scripts/audio_fetch/process.py`）、`cheer_j.mp3` はこのゲームの作者（ゆうてぃー）が J1 の試合の観客席で自分で撮った録音から作っています。
 
 ## ライセンス方針の確認
 
 - **使用しているライセンス**：
   - **CC0 1.0 Universal**（`https://creativecommons.org/publicdomain/zero/1.0/`）：商用利用・改変・公開リポジトリでの再配布すべて自由、クレジット表記義務なし。
-  - **CC BY 4.0**（`https://creativecommons.org/licenses/by/4.0/`、アウェイ案A のみ）：商用利用・改変・公開リポジトリでの再配布すべて自由、クレジット表記が必要（下に表記文を記載）。
 - **使用していないもの**：非商用限定（NC）、改変禁止（ND）、Sampling+、ライセンス不明、Pixabay・GDC バンドル等の単体再配布禁止素材、場内で流れた音楽（ゴール曲等）、場内アナウンス、実在クラブの応援歌・チャント、はっきり聞き取れる個人の叫び声。
 - **元データの扱い**：取得元の音声ファイルは `.gitignore` 対象の `scripts/audio_fetch/raw/` に保存し、リポジトリには含めていません（`scripts/audio_fetch/fetch.py` で毎回ページ上のライセンス表記を自動検証したうえで再取得可能）。
 
 ## 使用録音一覧
 
-### アウェイ席の声：案A（小さめの観客・YleArkisto：4 ファイル、2026-12-17 ライセンス確認）
+### アウェイ席の声（ミラントア・スタジアム統一パック遠距離加工：4 ファイル、2026-12-17 ライセンス確認）
 
 | ファイル名 | ソース | ID | 作者 | 元のタイトル | URL | ライセンス |
 |---|---|---:|---|---|---|---|
-| `away_bed.mp3` | Freesound | 316719 | YleArkisto | Urheilukilpailut, yleisurheilu, kannustava yleisö / Large, supportive, cheering crowd, sports competition, athletics | https://freesound.org/people/YleArkisto/sounds/316719/ | CC BY 4.0 |
-| `away_roar.mp3` | Freesound | 316717 | YleArkisto | Urheilukilpailut, yleisurheilu, yleisö huutaa / Large, supportive, cheering crowd, sports competition, athletics, winning performance | https://freesound.org/people/YleArkisto/sounds/316717/ | CC BY 4.0 |
-| `away_ooh.mp3` | Freesound | 361690 | YleArkisto | Jääkiekko, ottelu, maali / Ice hockey, match in the 1970s in the ice-stadium, audience reacting | https://freesound.org/people/YleArkisto/sounds/361690/ | CC BY 4.0 |
-| `away_cheer.mp3` | Freesound | 316719 | YleArkisto | Urheilukilpailut, yleisurheilu, kannustava yleisö / Large, supportive, cheering crowd, sports competition, athletics | https://freesound.org/people/YleArkisto/sounds/316719/ | CC BY 4.0 |
-
-### アウェイ席の声：案B（ミラントア・スタジアム統一パック遠距離加工：4 ファイル、2026-12-17 ライセンス確認）
-
-| ファイル名 | ソース | ID | 作者 | 元のタイトル | URL | ライセンス |
-|---|---|---:|---|---|---|---|
-| `away_bed_b.mp3` | Freesound | 829456 | itmightgetloud | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Mood Waves 01 | https://freesound.org/people/itmightgetloud/sounds/829456/ | CC0 1.0 |
-| `away_roar_b.mp3` | Freesound | 829455 | itmightgetloud | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Goal 01 | https://freesound.org/people/itmightgetloud/sounds/829455/ | CC0 1.0 |
-| `away_ooh_b.mp3` | Freesound | 829452 | itmightgetloud | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Chance Missed 01 | https://freesound.org/people/itmightgetloud/sounds/829452/ | CC0 1.0 |
-| `away_cheer_b.mp3` | Freesound | 829453 | itmightgetloud | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Excited 01 | https://freesound.org/people/itmightgetloud/sounds/829453/ | CC0 1.0 |
+| `away_bed.mp3` | Freesound | 829456 | itmightgetloud | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Mood Waves 01 | https://freesound.org/people/itmightgetloud/sounds/829456/ | CC0 1.0 |
+| `away_roar.mp3` | Freesound | 829455 | itmightgetloud | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Goal 01 | https://freesound.org/people/itmightgetloud/sounds/829455/ | CC0 1.0 |
+| `away_ooh.mp3` | Freesound | 829452 | itmightgetloud | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Chance Missed 01 | https://freesound.org/people/itmightgetloud/sounds/829452/ | CC0 1.0 |
+| `away_cheer.mp3` | Freesound | 829453 | itmightgetloud | CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Excited 01 | https://freesound.org/people/itmightgetloud/sounds/829453/ | CC0 1.0 |
 
 ### ホーム観客の声（ミラントア・スタジアム統一パック：7 ファイル）
 
@@ -67,13 +56,7 @@
 
 ## ゲーム内クレジット表記
 
-### 案A（YleArkisto・CC BY 4.0）を採用する場合（必須クレジット）
-
-案A（`away_bed.mp3`, `away_roar.mp3`, `away_ooh.mp3`, `away_cheer.mp3`）を残す場合は CC BY 4.0 に従い、以下のクレジット表記をゲーム内クレジット画面および公開ドキュメントに記載します：
-
-> Away crowd sounds adapted from YleArkisto recordings on Freesound.org ("Urheilukilpailut, yleisurheilu, kannustava yleisö" #316719, "Urheilukilpailut, yleisurheilu, yleisö huutaa" #316717, "Jääkiekko, ottelu, maali" #361690), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
-
-### CC0 1.0 素材の謝辞（任意・案B のみ残す場合は CC0 1.0 のみで完結）
+### CC0 1.0 素材の謝辞（任意）
 
 CC0 1.0 のみを使用しているため法的なクレジット表記義務はありませんが、謝辞として記載する場合は以下を使用できます：
 

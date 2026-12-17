@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Generate away-section crowd MP3s (Plan A: YleArkisto CC BY 4.0, Plan B: Millerntor CC0 1.0)
-into public/audio/away_*.mp3 and public/audio/away_*_b.mp3 per audio-spec/BRIEF3.md.
+"""Generate away-section crowd MP3s (Millerntor CC0 1.0, the former "Plan B")
+into public/audio/away_*.mp3 per audio-spec/BRIEF3.md.
+
+2026-12-17: Plan B was chosen by ear. Plan A (YleArkisto, CC BY 4.0) files and specs were removed;
+the profile "A" shaping code is kept only for reference.
 
 Strictly NEVER modifies any existing public/audio/*.mp3 files.
 
@@ -12,7 +15,7 @@ Processing rules (BRIEF3.md §1–§3):
   * Plan B additionally trims proximity low-end (180 Hz HPF) & dips upper vocal presence (~2.2 kHz)
     so the 29,546-crowd recording reads as a smaller, distant few-thousand away section
 - NO compressor, NO limiter — pure scalar gain calibrated via ffmpeg ebur128 (peak <= -1.5 dBTP)
-- Seamless equal-power crossfade loops for away_bed / away_bed_b (0.2s seam diff <= 1.0 dB)
+- Seamless equal-power crossfade loops for away_bed (0.2s seam diff <= 1.0 dB)
 """
 import os
 import re
@@ -302,54 +305,9 @@ def make_away_oneshot(raw_file: str, t0: float, t1: float, fi: float, fo: float,
 # All windows visually (spectrogram) AND audibly verified free of songs, chants,
 # recognizable club/player calls, PA music, announcements, referee whistles, and single shouts.
 AWAY_SPECS = [
-    # --- Plan A: Smaller outdoor sports crowd (YleArkisto, CC BY 4.0) ---
-    {
-        "out": "away_bed.mp3",
-        "profile": "A",
-        "kind": "loop",
-        "src": "fs_316719.mp3",
-        "t_min": 25.0,
-        "t_max": 58.5,
-        "dur": 28.0,
-        "xfade": 3.0,
-        "lufs": -31.0,
-    },
-    {
-        "out": "away_roar.mp3",
-        "profile": "A",
-        "src": "fs_316717.mp3",
-        "t0": 19.35,
-        "t1": 28.55,
-        "fi": 0.05,
-        "fo": 1.40,
-        "out_power": 1.4,
-        "lufs": -22.0,
-    },
-    {
-        "out": "away_ooh.mp3",
-        "profile": "A",
-        "src": "fs_361690.mp3",
-        "t0": 54.10,
-        "t1": 56.70,
-        "fi": 0.05,
-        "fo": 0.40,
-        "out_power": 1.4,
-        "lufs": -26.0,
-    },
-    {
-        "out": "away_cheer.mp3",
-        "profile": "A",
-        "src": "fs_316719.mp3",
-        "t0": 14.40,
-        "t1": 18.60,
-        "fi": 0.07,
-        "fo": 0.65,
-        "out_power": 1.4,
-        "lufs": -25.0,
-    },
     # --- Plan B: Same Millerntor pack (itmightgetloud, CC0 1.0), unused takes + distance shaping ---
     {
-        "out": "away_bed_b.mp3",
+        "out": "away_bed.mp3",
         "profile": "B",
         "kind": "loop",
         "src": "fs_829456.mp3",
@@ -360,7 +318,7 @@ AWAY_SPECS = [
         "lufs": -31.0,
     },
     {
-        "out": "away_roar_b.mp3",
+        "out": "away_roar.mp3",
         "profile": "B",
         "src": "fs_829455.mp3",
         "t0": 59.45,
@@ -371,7 +329,7 @@ AWAY_SPECS = [
         "lufs": -22.0,
     },
     {
-        "out": "away_ooh_b.mp3",
+        "out": "away_ooh.mp3",
         "profile": "B",
         "src": "fs_829452.mp3",
         "t0": 16.70,
@@ -382,7 +340,7 @@ AWAY_SPECS = [
         "lufs": -26.0,
     },
     {
-        "out": "away_cheer_b.mp3",
+        "out": "away_cheer.mp3",
         "profile": "B",
         "src": "fs_829453.mp3",
         "t0": 7.30,
@@ -397,8 +355,8 @@ AWAY_SPECS = [
 
 def process_away():
     os.makedirs(OUT_DIR, exist_ok=True)
-    print("=== Building Away Section Crowd MP3s (Plan A + Plan B, 44.1kHz mono 96kbps) ===")
-    totals = {"A": 0, "B": 0}
+    print("=== Building Away Section Crowd MP3s (Millerntor, 44.1kHz mono 96kbps) ===")
+    totals = {"B": 0}
     for sp in AWAY_SPECS:
         raw_p = os.path.join(RAW_DIR, sp["src"])
         if not os.path.exists(raw_p):
@@ -414,8 +372,8 @@ def process_away():
         totals[sp["profile"]] += sz
         print(f"{sp['out']:18s} | [{sp['profile']}] dur={dur:5.2f}s | {sz/1024:6.1f} KB | I={i_lufs:6.1f} LUFS | TP={tp_db:5.1f} dBTP")
 
-    for k in ("A", "B"):
-        print(f"Plan {k} total (4 files): {totals[k]/1024:.1f} KB ({totals[k]/1024/1024:.2f} MB / 0.80 MB limit)")
+    for k in ("B",):
+        print(f"Away total (4 files): {totals[k]/1024:.1f} KB ({totals[k]/1024/1024:.2f} MB / 0.80 MB limit)")
 
 
 if __name__ == "__main__":

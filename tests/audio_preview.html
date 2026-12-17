@@ -51,15 +51,11 @@
 
 <div class="panel panel-away">
   <div class="panel-title">
-    <span>アウェイ席の耳確認（案A / 案B 聞き比べ）</span>
+    <span>アウェイ席の耳確認（ミラントア遠距離加工・CC0。2026-12-17 に案B に決めた）</span>
     <span class="pill" id="panBadge">StereoPanner: −0.6（左奥ゴール裏）</span>
   </div>
 
   <div class="bar">
-    <div class="seg" role="group" aria-label="アウェイ素材切り替え">
-      <button id="modeA" class="active">案A：小さめの観客（YleArkisto・CC BY 4.0）</button>
-      <button id="modeB">案B：ミラントア遠距離加工（CC0 1.0）</button>
-    </div>
     <button id="awayStop" class="sec">すべて止める</button>
   </div>
 
@@ -110,11 +106,8 @@
   </div>
 </div>
 
-<h2>アウェイ席：案A（小さめの観客・YleArkisto・CC BY 4.0・モノラル 96kbps）</h2>
-<div id="awayAList"></div>
-
-<h2>アウェイ席：案B（ミラントア遠距離加工・itmightgetloud・CC0 1.0・モノラル 96kbps）</h2>
-<div id="awayBList"></div>
+<h2>アウェイ席（ミラントア遠距離加工・itmightgetloud・CC0 1.0・モノラル 96kbps）</h2>
+<div id="awayList"></div>
 
 <h2>ホーム観客の声（ミラントア統一パック＋J1層：8 ファイル）</h2>
 <div id="crowdList"></div>
@@ -123,18 +116,11 @@
 <div id="sfxList"></div>
 
 <script type="module">
-const AWAY_A_ITEMS = [
-  ['away_bed.mp3',   'アウェイ席の応援ループ：手拍子と声の波（28.00s、-31.0 LUFS、つなぎ目 0.12dB）'],
-  ['away_roar.mp3',  'アウェイ席のゴール歓声：遠くで爆発（9.20s、-22.0 LUFS）'],
-  ['away_ooh.mp3',   'アウェイ席の「あぁ〜っ」（2.60s、-26.0 LUFS）'],
-  ['away_cheer.mp3', 'アウェイ席の拍手と歓声（4.20s、-25.0 LUFS）'],
-];
-
-const AWAY_B_ITEMS = [
-  ['away_bed_b.mp3',   'アウェイ席の応援ループ・案B：ミラントア遠距離（25.00s、-31.0 LUFS、つなぎ目 0.11dB）'],
-  ['away_roar_b.mp3',  'アウェイ席のゴール歓声・案B：ミラントア Take 4 遠距離（7.70s、-22.0 LUFS）'],
-  ['away_ooh_b.mp3',   'アウェイ席の「あぁ〜っ」・案B：ミラントア Take 2 遠距離（2.60s、-26.0 LUFS）'],
-  ['away_cheer_b.mp3', 'アウェイ席の拍手と歓声・案B：ミラントア Take 2 遠距離（4.20s、-25.0 LUFS）'],
+const AWAY_ITEMS = [
+  ['away_bed.mp3',     'アウェイ席の応援ループ：ミラントア遠距離（25.00s、-31.0 LUFS、つなぎ目 0.11dB）'],
+  ['away_roar.mp3',    'アウェイ席のゴール歓声：ミラントア Take 4 遠距離（7.70s、-22.0 LUFS）'],
+  ['away_ooh.mp3',     'アウェイ席の「あぁ〜っ」：ミラントア Take 2 遠距離（2.60s、-26.0 LUFS）'],
+  ['away_cheer.mp3',   'アウェイ席の拍手と歓声：ミラントア Take 2 遠距離（4.20s、-25.0 LUFS）'],
 ];
 
 const CROWD_ITEMS = [
@@ -166,7 +152,6 @@ let hotLoop = null;
 let awayBedLoop = null;
 let flowToken = 0;
 
-let awayMode = 'A'; // 'A' or 'B'
 const PAN_STEPS = [-0.6, 0.6, 0.0];
 let panIdx = 0;
 let awayPan = PAN_STEPS[panIdx];
@@ -175,11 +160,11 @@ const statusEl = document.getElementById('status');
 const dotEl = document.getElementById('dot');
 
 function awayFile(base) {
-  return awayMode === 'A' ? `${base}.mp3` : `${base}_b.mp3`;
+  return `${base}.mp3`;
 }
 
 function awayModeLabel() {
-  return awayMode === 'A' ? '案A（小さめの観客 / YleArkisto）' : '案B（ミラントア遠距離加工）';
+  return 'アウェイ席（ミラントア遠距離加工）';
 }
 
 function setStatus(text, live = false) {
@@ -571,15 +556,6 @@ async function playMissFlow() {
 }
 
 // --- Wiring ---
-function setAwayMode(m) {
-  awayMode = m;
-  document.getElementById('modeA').classList.toggle('active', m === 'A');
-  document.getElementById('modeB').classList.toggle('active', m === 'B');
-  stopEverything(`アウェイ素材を ${awayModeLabel()} に切り替えました。①〜④を押して聞き比べてください。`);
-}
-
-document.getElementById('modeA').onclick = () => setAwayMode('A');
-document.getElementById('modeB').onclick = () => setAwayMode('B');
 document.getElementById('awayFlow1').onclick = () => playAwayGoalFlow(false);
 document.getElementById('awayFlow2').onclick = () => playAwayGoalFlow(true);
 document.getElementById('awayFlow3').onclick = playAwayOohCheerFlow;
@@ -667,8 +643,7 @@ function renderList(containerId, items, { isAway = false } = {}) {
   }
 }
 
-renderList('awayAList', AWAY_A_ITEMS, { isAway: true });
-renderList('awayBList', AWAY_B_ITEMS, { isAway: true });
+renderList('awayList', AWAY_ITEMS, { isAway: true });
 renderList('crowdList', CROWD_ITEMS);
 renderList('sfxList', SFX_ITEMS);
 </script>

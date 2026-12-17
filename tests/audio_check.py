@@ -36,16 +36,11 @@ RULES = {
     "whistle_short": {"dur": (0.3,  0.6),  "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
     "whistle_long":  {"dur": (1.0,  2.0),  "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
     "slow":          {"dur": (0.5,  1.0),  "lufs": (-18.0, -14.0), "tp": -1.0,                "ch": "stereo", "kbps": (120, 165), "group": "base"},
-    # Away section crowd — Plan A (smaller crowd, YleArkisto CC BY 4.0, mono 96kbps, BRIEF3.md §1)
-    "away_bed":      {"dur": (24.0, 32.0), "lufs": (-32.0, -30.0), "tp": -1.5, "loop": True,  "ch": "mono",   "kbps": (88,  104), "group": "away_a"},
-    "away_roar":     {"dur": (6.0,  10.0), "lufs": (-23.0, -21.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_a"},
-    "away_ooh":      {"dur": (1.5,  3.0),  "lufs": (-27.0, -25.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_a"},
-    "away_cheer":    {"dur": (3.0,  5.0),  "lufs": (-26.0, -24.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_a"},
-    # Away section crowd — Plan B (Millerntor CC0 1.0 + distance shaping, mono 96kbps, BRIEF3.md §2 B)
-    "away_bed_b":    {"dur": (24.0, 32.0), "lufs": (-32.0, -30.0), "tp": -1.5, "loop": True,  "ch": "mono",   "kbps": (88,  104), "group": "away_b"},
-    "away_roar_b":   {"dur": (6.0,  10.0), "lufs": (-23.0, -21.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_b"},
-    "away_ooh_b":    {"dur": (1.5,  3.0),  "lufs": (-27.0, -25.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_b"},
-    "away_cheer_b":  {"dur": (3.0,  5.0),  "lufs": (-26.0, -24.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away_b"},
+    # Away section crowd (Millerntor CC0 1.0 + distance shaping, mono 96kbps, BRIEF3.md §2 B。2026-12-17 に案B に決めた)
+    "away_bed":      {"dur": (24.0, 32.0), "lufs": (-32.0, -30.0), "tp": -1.5, "loop": True,  "ch": "mono",   "kbps": (88,  104), "group": "away"},
+    "away_roar":     {"dur": (6.0,  10.0), "lufs": (-23.0, -21.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away"},
+    "away_ooh":      {"dur": (1.5,  3.0),  "lufs": (-27.0, -25.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away"},
+    "away_cheer":    {"dur": (3.0,  5.0),  "lufs": (-26.0, -24.0), "tp": -1.5,                "ch": "mono",   "kbps": (88,  104), "group": "away"},
 }
 
 
@@ -121,7 +116,7 @@ def main():
         sys.exit(1)
 
     total_sz = 0
-    group_sz = {"base": 0, "away_a": 0, "away_b": 0}
+    group_sz = {"base": 0, "away": 0}
     all_errs = []
     measured = {}
 
@@ -199,15 +194,12 @@ def main():
 
     print("-" * 96)
     print(f"Base (14 files):   {group_sz['base']/1024:6.1f} KB ({group_sz['base']/1024/1024:.2f} MB / 2.00 MB)")
-    print(f"Away A (4 files):  {group_sz['away_a']/1024:6.1f} KB ({group_sz['away_a']/1024/1024:.2f} MB / 0.80 MB)")
-    print(f"Away B (4 files):  {group_sz['away_b']/1024:6.1f} KB ({group_sz['away_b']/1024/1024:.2f} MB / 0.80 MB)")
+    print(f"Away (4 files):    {group_sz['away']/1024:6.1f} KB ({group_sz['away']/1024/1024:.2f} MB / 0.80 MB)")
     print(f"Total ({len(files)} files): {total_sz/1024:6.1f} KB ({total_sz/1024/1024:.2f} MB)")
     if group_sz["base"] > MAX_BASE_BYTES:
         all_errs.append(f"base 14 files size {group_sz['base']/1024/1024:.2f}MB > 2.00MB")
-    if group_sz["away_a"] > MAX_AWAY_SET_BYTES:
-        all_errs.append(f"away A size {group_sz['away_a']/1024/1024:.2f}MB > 0.80MB")
-    if group_sz["away_b"] > MAX_AWAY_SET_BYTES:
-        all_errs.append(f"away B size {group_sz['away_b']/1024/1024:.2f}MB > 0.80MB")
+    if group_sz["away"] > MAX_AWAY_SET_BYTES:
+        all_errs.append(f"away size {group_sz['away']/1024/1024:.2f}MB > 0.80MB")
 
     # Ensure all expected files exist
     missing = [k for k in RULES if k not in measured]

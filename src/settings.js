@@ -1,7 +1,6 @@
 // 設定（端末内に保存。保存できない環境ではその場かぎり）
 const KEY = 'legend-road.settings.v1';
-const DEFAULTS = { quality: 'auto', volume: 70, muted: false, control: 'standard', slow: 'normal', matchMin: 4, difficulty: 'normal', installHintClosed: false, awayVoice: 'b' };
-// awayVoice：アウェイ席の観客の声の案（'a'＝YleArkisto・'b'＝ミラントア）。ゆうてぃーが耳で決めるまでの聞き比べ用。画面には出さない（tests/dev/crowd_rec.py が切りかえて録る）
+const DEFAULTS = { quality: 'auto', volume: 70, muted: false, control: 'standard', slow: 'normal', matchMin: 4, difficulty: 'normal', installHintClosed: false };
 // matchMin：前半・後半それぞれの分（2〜5分。既定は4分：2026-12-16 ゆうてぃー。3分だとシュートが1チーム7本ほどで少ない）。difficulty：相手の反応の速さと寄せの強さ（能力値は変えない）
 
 let data = { ...DEFAULTS };

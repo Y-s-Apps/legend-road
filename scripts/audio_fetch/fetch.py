@@ -3,9 +3,7 @@
 
 All sources are license-verified on Freesound.org before download:
 - 5 unified stadium crowd recordings from FC St. Pauli's Millerntor Stadium (itmightgetloud, CC0 1.0)
-  -> used for home crowd AND Plan B away crowd (away_*_b.mp3)
-- 3 broadcast stadium/arena crowd recordings from Yle Archive (YleArkisto, CC BY 4.0)
-  -> used for Plan A away crowd (away_*.mp3)
+  -> used for home crowd AND the away crowd (away_*.mp3; the former "Plan B", chosen 2026-12-17)
 - 5 match SFX recordings (kick, kick_soft, post, whistle_short, whistle_long; CC0 1.0)
 Raw downloads are cached in scripts/audio_fetch/raw/ (gitignored).
 """
@@ -27,16 +25,12 @@ LICENSE_MARKERS = {
 # Exact Freesound recordings used for LEGEND ROAD (slow.mp3 is synthesized; cheer_j.mp3 is author's recording)
 SOURCES = [
     # Millerntor Stadium crowd set (itmightgetloud — "Sound Of Sankt Pauli", ~29,546 crowd, CC0 1.0)
-    # Also used for Away Plan B (unused takes/windows)
+    # Also used for the away crowd (unused takes/windows)
     {"id": 829454, "role": "bed_hot",              "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction General Ambience 01"},
-    {"id": 829456, "role": "bed/away_bed_b",       "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Mood Waves 01"},
-    {"id": 829453, "role": "swell/cheer_b/away_b", "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Excited 01"},
-    {"id": 829455, "role": "roar/away_roar_b",     "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Goal 01"},
-    {"id": 829452, "role": "ooh/groan/away_ooh_b", "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Chance Missed 01"},
-    # Away Plan A: Smaller sports crowd broadcast recordings (YleArkisto, CC BY 4.0)
-    {"id": 316719, "role": "away_bed/away_cheer",  "author": "YleArkisto",       "license": "CC BY 4.0", "verified": "2026-12-17", "title": "Urheilukilpailut, yleisurheilu, kannustava yleiso / Large, supportive, cheering crowd, sports competition, athletics"},
-    {"id": 316717, "role": "away_roar",            "author": "YleArkisto",       "license": "CC BY 4.0", "verified": "2026-12-17", "title": "Urheilukilpailut, yleisurheilu, yleiso huutaa / Large, supportive, cheering crowd, sports competition, athletics, winning performance"},
-    {"id": 361690, "role": "away_ooh",             "author": "YleArkisto",       "license": "CC BY 4.0", "verified": "2026-12-17", "title": "Jaakiekko, ottelu, maali / Ice hockey, match in the 1970s in the ice-stadium, audience reacting"},
+    {"id": 829456, "role": "bed/away_bed",         "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Mood Waves 01"},
+    {"id": 829453, "role": "swell/cheer_b/away",   "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Excited 01"},
+    {"id": 829455, "role": "roar/away_roar",       "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Goal 01"},
+    {"id": 829452, "role": "ooh/groan/away_ooh",   "author": "itmightgetloud",   "license": "CC0 1.0",   "verified": "2026-12-17", "title": "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Chance Missed 01"},
     # Match SFX (unchanged from round 1, CC0 1.0)
     {"id": 813402, "role": "kick",                 "author": "Luisa_Sanchez",    "license": "CC0 1.0",   "verified": "2026-12-16", "title": "Soccer ball kick"},
     {"id": 555042, "role": "kick_soft",            "author": "bittermelonheart", "license": "CC0 1.0",   "verified": "2026-12-16", "title": "Soccer Ball Kick"},

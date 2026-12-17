@@ -30,7 +30,7 @@
 
 | だれ | やること | 発注書・ブランチ | 状態 |
 |---|---|---|---|
-| Gemini | アウェイ席の観客の声 | audio-spec/BRIEF3.md・PROMPT3.md、ブランチ audio-away | 届いた（PR #37）。ソーイがつないだ（ブランチ away-trap-pk）。**案A と案B のどちらを残すか、ゆうてぃーが耳で決める**（決まったら片方の4ファイルを消す） |
+| Gemini | アウェイ席の観客の声 | audio-spec/BRIEF3.md・PROMPT3.md、ブランチ audio-away | 届いた（PR #37）。ソーイがつないだ（ブランチ away-trap-pk → PR #42）。ゆうてぃーが耳で聞き比べて案B（ミラントア、CC0）に決めた。案A の4ファイルは消した |
 | Gemini | 練習のミニゲームに、トラップ・ダイブを使うメニュー | practice-spec/BRIEF2.md・PROMPT2.md、ブランチ practice-motions | 届いた（PR #39）。ソーイがつないだ（ブランチ away-trap-pk）。練習メニューに trap・pk、練習のスティックも左下に固定 |
 | Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 発注書を書いた（2026-12-17）。ゆうてぃーが Antigravity で Carbon を選んで貼る |
 
@@ -102,7 +102,7 @@ src/main.js               起動、画面の切り替え、新しい版の案内
 src/style.css             画面の見た目（濃紺の地、操作できるものはライム、記録は金）
 src/settings.js           設定（端末内に保存）
 src/audio.js              音（最初のタップで有効化、効果音、quiet）。観客の声：bed と bed_hot を熱さ heat で混ぜる・反応 react（強さの順と、鳴るあいだざわめきを下げる）・hush・スローでこもらせる muffle。
-                          アウェイ席：away（応援の大きさ・左右・中立は半分）と awayReact（roar・ooh・cheer）。ホームのダッキングと静けさは受けない。案は設定の awayVoice（'a'|'b'、画面には出さない）
+                          アウェイ席：away（応援の大きさ・左右・中立は半分）と awayReact（roar・ooh・cheer）。ホームのダッキングと静けさは受けない
 src/screens/msound.js     試合の音（試合をする・見るで共通）：蹴る音（強い・弱い）・ヘディング・ポスト・主審の笛（反則・オフサイド・キックオフ＝短、前後半の終わり＝長）。
                           createCrowd＝観客の声の鳴らし方（ボールの場所から熱さ、シュート・セーブ・ポスト・外れ・ゴール・ドリブル・試合終了の反応。ホームとアウェイで変える。アウェイ席も）。setEar＝カメラ（アウェイ席の左右の向き）
 src/pwa.js                Service Worker の登録、更新の案内、ホーム画面への追加の案内
@@ -154,9 +154,9 @@ scripts/build_data.py     元データ → 能力値の計算 → src/data/*.jso
 scripts/sim_league.py     他会場の計算式でリーグを3,000シーズン回し、バランスを確かめる
 scripts/make_icons.py     アプリのアイコンを描く（cairo）
 scripts/audio_gen.py      観客音の合成（LEGEND GOALS から。2026-12-17 に本物の録音へ替えたので、いまは使っていない）
-scripts/audio_fetch/      本物の録音を取って整える（Gemini。fetch.py＝Freesound からライセンスを確かめて取る（--verify で確かめるだけ）、process.py＝切り出し・音量・ループ、process_away.py＝アウェイ席の8ファイル）。元の録音は raw/（.gitignore）
+scripts/audio_fetch/      本物の録音を取って整える（Gemini。fetch.py＝Freesound からライセンスを確かめて取る（--verify で確かめるだけ）、process.py＝切り出し・音量・ループ、process_away.py＝アウェイ席の4ファイル）。元の録音は raw/（.gitignore）
 public/audio/             観客の声と試合の音 14（観客の声 7＝bed・bed_hot・swell・ooh・groan・roar・cheer_b はミラントアの同じ録音、cheer_j＝ゆうてぃーが J1 の観客席で撮った録音、kick・kick_soft・post・whistle_short・whistle_long・slow）。出どころは audio-spec/LICENSES.md
-                          アウェイ席の声 8（聞き比べ中）：away_bed・away_roar・away_ooh・away_cheer（案A、YleArkisto、CC BY 4.0）と away_*_b（案B、ミラントアの同じパック、CC0）。モノラル
+                          アウェイ席の声 4：away_bed・away_roar・away_ooh・away_cheer（ミラントアの同じパックの別の部分を、遠くに聞こえるように加工。CC0。モノラル）
 scripts/audio_user/       ゆうてぃーが撮った録音から作る音：make_cheer_j.py（cheer_j.mp3）。元の録音は raw/（.gitignore。リポジトリには入れない）
 tests/audio_check.py      音の長さ・音量（LUFS・ピーク）・ループのつなぎ目・大きさを測る。tests/audio_preview.html は試聴のページ（npm run dev で開く）
 scripts/mocap/            CMU のモーションキャプチャ → 17本の骨（Gemini。fetch.py・asf_amc.py・retarget.py・skeleton.py・build.py）。元のデータは raw/（.gitignore）
@@ -228,7 +228,7 @@ tests/setpiece.py         セットプレーを画面で（python3 tests/setpiec
 tests/human_sim.mjs       人の操作をボットで試す（node tests/human_sim.mjs 回数 idle|bot|mix ポジション）。止まり・エラーと自分の記録
 tests/duel_sim.mjs        決断スローを画面なしで（node tests/duel_sim.mjs 回数 smart|random|idle ポジション）。回数・成功の割合（能力・選び方）・スローの時間の割合
 tests/duel.py             決断スローを画面で（python3 tests/duel.py 15 se max）：0.25倍・矢印と文字の位置・こもる音 → 弾く → 勝負 → 一手の 0.35倍。tests/out/du_*
-tests/dev/crowd_rec.py    開発用：観客の声を、ゲームと同じ鳴らし方で実時間で録る（mp3）と、熱さ・反応の記録（json）。試合を見る 75秒（ホームとアウェイのゴール入り）と決断スロー。2つめの引数 a|b でアウェイ席の案を選ぶ
+tests/dev/crowd_rec.py    開発用：観客の声を、ゲームと同じ鳴らし方で実時間で録る（mp3）と、熱さ・反応の記録（json）。試合を見る 75秒（ホームとアウェイのゴール入り）と決断スロー
 tests/play.py             試合をするを、指の動きを送って試して撮る（python3 tests/play.py 15 se max）→ tests/out/pl_*。スティックで進む・なぞるでスロー・シュートになるかも数字で
 tests/dev/play_clip.py    開発用：試合をするの動画
 tests/dev/play_bot_clip.py  開発用：試合をするを、ボット（または決めたスティックの動き moves）で操作して撮る。変な動き・止まり方を目で探す
@@ -664,9 +664,13 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
     応援 away_bed は試合のあいだずっと（1.0）、アウェイのチームが迫ると最大 1.6、ホームに攻められると 0.8、ハーフタイム・試合終了 0.6。
     アウェイのゴール＝ホームのため息と静けさ（いままでどおり）に away_roar を重ね、応援は 9 秒 1.7 のあとゆっくり戻る。ホームのゴールのあとはアウェイ席が 9 秒静まる（0.45）。
     アウェイのチームのシュートが止められた・ポスト・ブロック・惜しい外れ（xG 0.08 より上）＝away_ooh、アウェイの GK の好セーブ・勝って（引き分けは小さく）試合終了・決断スローで自分（アウェイ）が抜いた＝away_cheer。中立（決勝）はチーム1 のサポーターとして半分の大きさ。
-    案A を残すときは CC BY のクレジットが要る → 設定のクレジットに入れた（案B に決まったら消す）。
   - キャリアの練習：TRAINING に trap（ボールコントロール・ドリブル・落ち着き）と pk（GK の3項目）。GK は セービング・PK ストップ・パス回し・フィジカル、ほかの選手は GK の2つ以外（career.js の trainingFor）。
   - 練習のスティック：試合と同じ左下の決まった場所（hud.js の .pr-stick、gesture.js の center）。1対1 の下の案内はスティックの右に置き、文を短く（「弾いて抜き、なぞってシュート」）。
   - Gemini から本体への頼みごと（REPORT2 §6・REPORT3）：clip.js を anim.js に入れるときに引きつぐ6つ（root の接地と空中を分けて伸ばす、続けて再生するときは前の最後の姿勢から混ぜる、両足が着いているときの足の固定と2本の骨の IK、
     回転の速さの上限と slerpQuaternions の自分への上書き、全身のめり込みの持ち上げ、blendOut 中の root を戻さない）→ §0 の 5 で。トラップの操作（届く 1.5 秒前からの弾くの予約、届いて 0.25 秒までの遅れ、止めてから 1.0 秒の持ち出し）を試合の controls.js へ、
     試合の PK のゴール裏カメラで手前のネットを薄く（stadium.js）、トラップの音・キャッチの音・PK の笛。
+  - ゆうてぃーの決定（2026-12-17）：
+    - アウェイ席の声は案B（聞き比べ用の 32 秒を2つ録って、イヤホンで）。案A（YleArkisto）の4ファイル・CC BY のクレジット・設定の awayVoice・crowd_rec の a|b・試聴ページの切りかえを消し、案B のファイル名の _b を外した（away_*.mp3）。
+      audio_check ALL OK（18ファイル、アウェイ 466KB）。前に awayVoice:'a' が保存された端末でも away_bed.mp3（ミラントア）を読む。
+    - セービング練習は、横っ飛びのあと起き上がりを最後まで見せる（gk/logic.js の POST_DIVE＝2.3 秒。横っ飛びしなかった球は 1.18 秒のまま）。起き上がりの終わりは結果から 1.8〜2.3 秒（早めに跳ぶと横っ飛びがゆっくりになるため）。
+      練習の長さ 26.1 → 32.5 秒、点数は変わらない。あいだも時計が進む（次の球とつながる）。
