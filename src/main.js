@@ -79,11 +79,11 @@ function goCareer() {
 // 練習のミニゲーム（src/practice）：キャリアの画面を隠して、全画面で遊ぶ。結果 { score, stats, summary } か、やめたら null
 // s はキャリアの状態（s.me と s.me.club を使う）。テストでは window.__LR.goPractice(menu, me) で、キャリアなしで開ける
 async function playPractice(menu, s) {
-  const [P, { kitFor }, { club }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./career/data.js')]);
+  const [P, { clubKit }, { club }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./career/data.js')]);
   const me = s.me, c = me.club ? club(me.club) : null;
   return runPracticeWith(P, menu, {
     me: { pos: me.pos, foot: me.foot || 'R', attrs: { ...me.attrs }, ovr: me.ovr, cond: me.cond, age: me.age, look: me.look, num: me.num, name: [me.last, me.first].filter(Boolean).join(' ') },
-    kit: { field: kitFor(c?.colors || ['#c8ff2e', '#0a1406'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } },
+    kit: { field: clubKit(c ? { club: c.id, colors: c.colors } : ['#c8ff2e', '#0a1406'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } },
     seed: (s.rng ^ (s.wk || 0) * 7919) >>> 0, audio,
   });
 }
@@ -121,7 +121,7 @@ async function goWatch() {
     const cfg = exhibition(clubs, players, h, a, { halfMin: settings.get('matchMin'), seed: window.__watchSeed });   // テストでは組み合わせとシードを決められる
     const name = (id) => players.find((p) => p.id === id)?.name ?? '';
     let s = null;
-    const kits = teamKits(cfg.teams[0].colors, cfg.teams[1].colors);
+    const kits = teamKits(cfg.teams[0], cfg.teams[1]);
     cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
     const hooks = showWatch({ teams: cfg.teams, name, onBack: goTitle, onAgain: start, onSpeed: (v) => s.setSpeed(v), onView: (v) => s.setView(v) });
     s = matchScene(quality(), cfg, hooks);
@@ -136,11 +136,11 @@ async function startLive({ cfg, meInfo, name, ends, tag, onBack, onAgain, onEnd 
   const [{ matchScene, teamKits }, { showPlay }, { createControls }, { makeOverlay }, { toScreen }, E] = await Promise.all([
     import('./three/matchview.js'), import('./screens/play.js'), import('./play/controls.js'), import('./play/overlay.js'), import('./play/ground.js'), import('./match/engine.js'),
   ]);
-  const kits = teamKits(cfg.teams[0].colors, cfg.teams[1].colors);
+  const kits = teamKits(cfg.teams[0], cfg.teams[1]);
   cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
   const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag });
   const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
-  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelResult: P.duelResult });
+  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelResult: P.duelResult, duelNext: P.duelNext, setpiece: P.setpiece, stickCenter: P.stickCenter });
   P.onFF = (k) => s.setSpeed(k);
   // ベンチから：出番までは画面なしで進める（そのあいだの出来事は出さない）
   if (s.M.me && !s.M.me.on) { while (!s.M.me.on && s.M.phase !== 'end') E.step(s.M, 1 / 30); s.skipEvents(); }
@@ -174,7 +174,7 @@ async function goPlay() {
     let aw = T?.[1] ?? hm; while (aw === hm) aw = ids[Math.floor(Math.random() * ids.length)];
     const cfg = exhibition(clubs, players, hm, aw, { halfMin: settings.get('matchMin'), seed: window.__playSeed });
     const mine = cfg.teams[0].xi.find((x) => x.role.g === 'CF') || cfg.teams[0].xi.find((x) => x.role.g === 'AM') || cfg.teams[0].xi[10];
-    cfg.me = mine.p.id;
+    cfg.me = mine.p.id; cfg.meSet = 'all';   // 練習試合：攻めのセットプレー（CK・FK・PK・近くのスローイン）はいつも自分が蹴る
     const name = (id) => players.find((p) => p.id === id)?.name ?? '';
     L = await startLive({ cfg, meInfo: { name: mine.p.name, num: mine.p.num, pos: mine.p.pos_detail || mine.p.pos }, name, onBack: () => { L?.stop(); goTitle(); }, onAgain: start });
   };

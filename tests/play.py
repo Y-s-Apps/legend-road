@@ -38,6 +38,19 @@ try:
             print(f'  スティックで前へ {moved:.1f}m（2秒）')
             if moved < 4: print('  NG：スティックで前へ進まない'); ok = False
             pg.mouse.up()
+            # 右の指でパスを要求：味方が持っているとき、だれもいない所をタップ
+            for _ in range(60):
+                if r['ph'] == 'play': break
+                r = step(5)
+            pg.evaluate("(() => { const M = window.__play.s.M, me = M.me, b = M.ball; if (M.phase !== 'play') return; const m = M.teams[0].on.filter((q) => q !== me && q.role.g !== 'GK').sort((a, c) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(c.x - me.x, c.z - me.z))[1]; b.owner = m; b.held = false; b.pin = null; M.poss = 0; m.state = 'run'; m.kick = null; })()")
+            r = step(1)
+            spot = pg.evaluate("""(() => { const { s } = window.__play, M = s.M, el = window.__play.P.pad, r = el.getBoundingClientRect(); const pts = []; for (const T of M.teams) for (const p of T.on) { const v = s.objOf(p).position.clone(); v.y = 1; v.project(s.camera); pts.push([r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]); }
+              for (const [fx, fy] of [[0.8, 0.3], [0.2, 0.3], [0.8, 0.55], [0.5, 0.25], [0.85, 0.45]]) { const x = r.width * fx, y = r.height * fy; if (pts.every(([a, b]) => Math.hypot(a - x, b - y) > 70)) return [x, y]; } return null; })()""")
+            if spot:
+                pg.mouse.click(spot[0], spot[1]); r = step(1)
+                called = pg.evaluate("(() => { const M = window.__play.s.M; return M.events.slice(-10).some((e) => e.type === 'call' && e.id === M.me.id); })()")
+                print(f'  あいている所をタップでパスを要求：{called}')
+                if not called: print('  NG：パスを要求できない'); ok = False
             # パスを呼ぶ → 受ける → スティックでゴールから 28m まで運ぶ（とられたらやり直し。最大 4 回）
             got = False; first = True
             for tryN in range(4):
@@ -52,11 +65,14 @@ try:
                     r = step(6)
                     if not r['own'] or ((r['me'][0]) ** 2 + (r['me'][1] + 52.5) ** 2) ** 0.5 < 28: break
                 pg.mouse.up()
-                if r['own']: got = True; break
+                if r['own'] and ((r['me'][0]) ** 2 + (r['me'][1] + 52.5) ** 2) ** 0.5 < 30: got = True; break   # 遠くで受けて、運びきれなかったときはやり直し
             print(f'  受けて運んだ：{got}（{r["t"]:.0f}秒、ゴールまで {((r["me"][0]) ** 2 + (r["me"][1] + 52.5) ** 2) ** 0.5:.0f}m）')
             if not got:
                 # 4回とも途中でとられた（シードしだい）：なぞる → シュートを確かめるために、ゴールの 26m 前で自分にボールを持たせる
-                pg.evaluate("(() => { const M = window.__play.s.M, p = M.me, b = M.ball; p.x = 1; p.z = -26.5; p.vx = p.vz = 0; for (const T of M.teams) for (const q of T.on) if (q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 6) { q.z += q.team === 0 ? 8 : -8; } b.owner = p; b.x = p.x; b.z = p.z - 0.5; b.y = 0.11; b.vx = b.vy = b.vz = 0; })()")
+                for _ in range(80):
+                    if r['ph'] == 'play': break
+                    r = step(5)
+                pg.evaluate("(() => { const M = window.__play.s.M, p = M.me, b = M.ball; b.pin = null; M.poss = 0; p.state = 'run'; p.kick = null; p.x = 1; p.z = -26.5; p.vx = p.vz = 0; for (const T of M.teams) for (const q of T.on) if (q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 6) { q.z += q.team === 0 ? 8 : -8; } b.owner = p; b.x = p.x; b.z = p.z - 0.5; b.y = 0.11; b.vx = b.vy = b.vz = 0; })()")
                 r = step(3); got = r['own']; print(f'  （ゴールの前で持たせた：{got}）')
             if got:
                 # なぞる：ボールのあたりからゴールの右下へ（実時間で 0.5 秒かけて）

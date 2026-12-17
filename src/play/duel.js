@@ -51,7 +51,22 @@ export function duelSpot(M) {
   };
   // DF が外へ寄っていれば中が空いている（＋）、中へ寄っていれば縦が空いている（−）
   const open = clamp(((def.x - p.x) * out) / 1.2, -1, 1);
-  return { def, d: best, fwd: fz, out, lanes, open };
+  return { def, d: best, fwd: fz, out, lanes, open, ...duelText(p.x, out) };
+}
+// 矢印の文字と、抜いたあとにすること（ゆうてぃー「中央突破してるのにクロスに行くのも違う」）：
+// サイド（|x| 10m 以上）＝縦へ突破して抜いてクロス／中へカットインしてシュート。まんなか＝右か左へ抜いてシュート（画面の右＝+x）
+export const CENTRAL = 10;
+export function duelText(x, out) {
+  if (Math.abs(x) >= CENTRAL) return { central: false, text: { line: ['縦へ突破', '抜いてクロス'], in: ['中へカットイン', '切り込んでシュート'] }, after: { line: 'cross', in: 'shot' } };
+  const R = out > 0;
+  return { central: true, text: { line: [R ? '右へ抜く' : '左へ抜く', '抜いてシュート'], in: [R ? '左へ切り返す' : '右へ切り返す', '抜いてシュート'] }, after: { line: 'shot', in: 'shot' } };
+}
+// 抜いたあとの一手：ゴールに近い真ん中（ペナルティエリアの幅）ならシュート、サイドの深い所ならクロス
+// prefer：選んだ矢印のめあて（縦へ突破＝クロス）。真ん中に来ていればシュート
+export function afterHint(p, T, prefer) {
+  const gz = -T.k * HZ, depth = Math.abs(p.z - gz);
+  if (prefer === 'cross') return Math.abs(p.x) > 9 ? 'cross' : 'shot';
+  return Math.abs(p.x) > 15 && depth < 24 ? 'cross' : 'shot';
 }
 
 // 選んだ向きの上乗せ（勝つ見込みに足す）：タイミング（DF との距離）と、空いている側
@@ -84,13 +99,16 @@ export function createDirector(M, emit = () => {}) {
   function onEvent(e) {
     const p = me(); if (!p) return;
     if (e.type === 'beat' && e.id === p.id) {
+      const prefer = pending?.hint;
       if (pending && e.duel) { emit('result', { ok: true, side: e.duel, free: !!e.free }); pending = null; }
       // 抜いた直後のクロス・切り込み・シュート：短くスロー（1回の攻撃で 2回まで）
       if (attack && attack.follows < DUEL.followPerAttack && goalDist() < 36) {
         attack.follows++; attack.slowed = true; end('follow');
-        phase = 'follow'; t = 0; dur = DUEL.followMax; emit('follow', { dur });
+        phase = 'follow'; t = 0; dur = DUEL.followMax; emit('follow', { dur, hint: afterHint(p, M.teams[p.team], prefer) });
       }
     } else if (e.type === 'tackle' && e.on === p.id && pending) { emit('result', { ok: false, side: pending.side }); pending = null; }
+    // 一手のスローは、蹴った瞬間に終える（シュート・クロスが飛ぶあいだと、ゴールに入るところは実時間。ゆうてぃー「ゴールに入ってからの反応が遅い」）
+    if (e.type === 'kick' && e.id === p.id && phase === 'follow') end('kick');
   }
   return {
     get phase() { return phase; },
@@ -103,8 +121,8 @@ export function createDirector(M, emit = () => {}) {
       const side = pickLane(spot, dir); if (!side) return null;
       const s = duelSpot(M) || spot, bonus = duelBonus(s, side, Math.hypot(s.def.x - me().x, s.def.z - me().z));
       const lane = s.lanes[side];
-      pending = { side, at: now };
-      emit('pick', { side, bonus });
+      pending = { side, at: now, hint: s.after[side] };
+      emit('pick', { side, bonus, hint: s.after[side], central: s.central });
       end('pick');
       return { side, bonus, cmd: { type: 'duel', side, dir: lane, def: s.def, bonus: bonus.total } };
     },
@@ -122,12 +140,13 @@ export function createDirector(M, emit = () => {}) {
       if (phase === 'idle') {
         if (attack && !attack.decided && !o.drawing && now - lastEnd >= DUEL.cooldown && p.on) {
           const s = duelSpot(M);
-          if (s) { spot = s; phase = 'decide'; t = 0; dur = DUEL.max * calmK(p); attack.decided = true; attack.slowed = true; emit('decide', { spot, dur }); }
+          if (s) { spot = s; phase = 'decide'; t = 0; dur = DUEL.max * calmK(p); attack.decided = true; attack.slowed = true; M.duelHold = M.t + 0.12; emit('decide', { spot, dur }); }
         }
       } else if (phase === 'decide') {
         t += dt;
+        M.duelHold = M.t + 0.12;                 // 選んでいるあいだは、DF はタックルに来ない（エンジンの tackles。一瞬スローになって、そのまま取られないように）
         const s = duelSpot(M);
-        if (s && s.def === spot.def) spot = s;
+        if (s && s.def === spot.def) spot = { ...s, central: spot.central, text: spot.text, after: spot.after };   // 文字は出したときのまま（途中で変わらない）
         if (M.ball.owner !== p || M.phase !== 'play') end('lost');
         else if (t >= dur) end('timeout');
       } else if (phase === 'follow') {

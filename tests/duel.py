@@ -69,23 +69,47 @@ try:
                   const pr = (x, z) => { const v = p.clone(); v.set(x, 0, z); v.project(c); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; };
                   const a = pr(p.x, p.z), b = pr(p.x + L.x * 4, p.z + L.z * 4); return { side, dx: b[0] - a[0], dy: b[1] - a[1] }; })()""")
                 l = (sp['dx'] ** 2 + sp['dy'] ** 2) ** 0.5; ux, uy = sp['dx'] / l, sp['dy'] / l
-                x0, y0 = W * 0.62, H * 0.42
-                pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0 + ux * 25, y0 + uy * 25); pg.mouse.move(x0 + ux * 50, y0 + uy * 50); pg.mouse.up()
+                how = 'タップ' if tryN % 2 == 0 else '弾いた'
+                if how == 'タップ':   # 矢印の先の文字（「縦へ突破」「中へカットイン」）をタップ
+                    L = lay['line' if sp['side'] == 'line' else 'in']
+                    pg.mouse.click((L[0] + L[2]) / 2, (L[1] + L[3]) / 2)
+                else:
+                    x0, y0 = W * 0.62, H * 0.42
+                    pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0 + ux * 25, y0 + uy * 25); pg.mouse.move(x0 + ux * 50, y0 + uy * 50); pg.mouse.up()
                 r = step(2); snap(f'pick{tryN}')
-                print(f'  弾いた：{sp["side"]} → {r["duel"]}、倍率 {r["slow"]}')
+                print(f'  {how}：{sp["side"]} → {r["duel"]}、倍率 {r["slow"]}')
+                picked = pg.evaluate("(() => { const M = window.__play.s.M; const e = M.events.slice(-20).reverse().find((x) => x.type === 'duel' && x.id === M.me.id); return e ? e.side : null; })()")
+                if picked != sp['side']: print(f'  NG：{how}で選んだ向きがちがう（{picked}）'); ok = False
                 if r['slow'] < 1 and r['duel'] == 'decide': print('  NG：弾いても実時間に戻らない'); ok = False
                 res = None
                 for _ in range(40):
                     r = step(3)
-                    res = pg.evaluate("(() => { const M = window.__play.s.M; return M.events.slice(-30).reverse().find((e) => (e.type === 'beat' && e.id === M.me.id && e.duel) || (e.type === 'tackle' && e.on === M.me.id)) || null; })()")
+                    res = pg.evaluate("(() => { const M = window.__play.s.M; return M.events.slice(-30).reverse().find((e) => (e.type === 'beat' && e.id === M.me.id && e.duel) || ((e.type === 'tackle' || e.type === 'foul') && e.on === M.me.id)) || null; })()")
                     if res: break
-                print(f'  勝負：{res and ("抜いた" if res["type"] == "beat" else "止められた")}（{r["duel"]}、倍率 {r["slow"]}、音 {r["audio"]}）')
+                print(f'  勝負：{res and ("抜いた" if res["type"] == "beat" else "反則で止められた" if res["type"] == "foul" else "止められた")}（{r["duel"]}、倍率 {r["slow"]}、音 {r["audio"]}）')
                 if not res: print('  NG：勝負がつかない'); ok = False; continue
                 r = step(6); snap(f'result{tryN}')
                 if res['type'] == 'beat':
                     if r['duel'] != 'follow' or abs(r['slow'] - 0.35) > 0.01: print('  NG：抜いたあとに一手のスロー（0.35倍）にならない', r); ok = False
                     got = True; break
             if not got: print('  （4回とも止められた：一手のスローは撮れていない）')
+            # まんなか（|x| < 10）では「右へ抜く・左へ切り返す／抜いてシュート」（サイドの「縦へ突破・抜いてクロス」ではない）
+            def play_on(r):
+                for _ in range(80):
+                    if r['ph'] == 'play': break
+                    r = step(10)
+                return r
+            r = play_on(step(1)); pg.evaluate("window.__play.s.M.poss = 1"); step(1); r = play_on(step(140))   # 攻撃を終わらせて、クールダウン（4 秒）を待つ
+            pg.evaluate(SETUP, 0.1); r = step(2)
+            if r['duel'] != 'decide': print('  NG：まんなかで決断スローにならない', r); ok = False
+            else:
+                r = step(14); snap('central')
+                tx = pg.evaluate("[...document.querySelectorAll('.duel .dl')].map((e) => e.innerText.replace(/\\s+/g, ' '))")
+                print('  まんなか：', tx)
+                if not any('右へ' in t or '左へ' in t for t in tx) or any('クロス' in t for t in tx): print('  NG：まんなかの文字がちがう'); ok = False
+                lay = pg.evaluate("(() => { const q = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }; return { line: q('.duel .dl.line'), in: q('.duel .dl.in'), dq: q('.duel .dq') }; })()")
+                hit = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+                if hit(lay['line'], lay['dq']) or hit(lay['in'], lay['dq']) or hit(lay['line'], lay['in']): print('  NG：まんなかの文字が重なる', lay); ok = False
             if not shots: print('  NG：撮れたものがない'); ok = False; ctx.close(); continue
             if errs: print('  エラー：', errs[:5]); ok = False
             cols = 3; tw = 300; th = int(tw * H / W); rows = (len(shots) + cols - 1) // cols

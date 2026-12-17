@@ -17,9 +17,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let ok = 0, ng = 0;
 const check = (name, cond, info = '') => { if (cond) ok++; else ng++; console.log(`${cond ? 'OK' : 'NG'}  ${name}${info ? '  ' + info : ''}`); };
 
-async function run(name, steps, expect, test) {
+async function run(name, steps, expect, test, opt = {}) {
   const el = fakeEl(), got = [];
-  const g = createGestures(el, { now: () => T });
+  const g = createGestures(el, { now: () => T, ...opt });
   for (const k of ['tap', 'doubletap', 'flick', 'swipeStart', 'swipe', 'longpress', 'longpressEnd', 'stick', 'stickEnd', 'down']) g.on(k, (e) => got.push([k, e]));
   for (const s of steps) {
     if (s.wait) { await wait(s.wait); T += s.wait / 1000; continue; }
@@ -52,11 +52,21 @@ await run('速くなぞる（0.12 秒で 300px 上）＝浮き球', draw(250, 65
 await run('右へふくらむ線', draw(250, 650, 250, 300, 0.5, 16, 40), ['swipeStart', 'swipe'], (g) => { const e = g.find((x) => x[0] === 'swipe')[1]; check('  ふくらみは右（正）', e.bulge > 0.08, `bulge=${e.bulge.toFixed(3)}`); });
 await run('左へふくらむ線', draw(250, 650, 250, 300, 0.5, 16, -40), ['swipeStart', 'swipe'], (g) => { const e = g.find((x) => x[0] === 'swipe')[1]; check('  ふくらみは左（負）', e.bulge < -0.08, `bulge=${e.bulge.toFixed(3)}`); });
 await run('長押し', [{ t: 'pointerdown', x: 250, y: 300 }, { wait: 480 }, { t: 'pointerup', x: 251, y: 300, dt: 0.01 }], ['longpress', 'longpressEnd']);
-await run('スティック（左下で押して右上へ）', [{ t: 'pointerdown', x: 80, y: 700 }, { t: 'pointermove', x: 120, y: 670, dt: 0.05 }, { t: 'pointermove', x: 140, y: 640, dt: 0.05 }, { t: 'pointerup', x: 140, y: 640, dt: 0.05 }], ['stickEnd'], (g) => {
+// スティックは左下の決まった場所（中心 = 左から G.fixX、下から G.fixY）。中心から G.fixZone の円の中に触れたときだけ
+const CX = G.fixX, CY = H - G.fixY, FIX = { fixed: true };
+await run('スティック（中心を押して右上へ）', [{ t: 'pointerdown', x: CX, y: CY }, { t: 'pointermove', x: CX + 40, y: CY - 30, dt: 0.05 }, { t: 'pointermove', x: CX + 68, y: CY - 66, dt: 0.05 }, { t: 'pointerup', x: CX + 68, y: CY - 66, dt: 0.05 }], ['stickEnd'], (g) => {
   const s = g.filter((x) => x[0] === 'stick').pop()[1];
   check('  向きと強さ', s.x > 0.6 && s.y > 0.6 && s.mag === 1 && s.dash, `x=${s.x.toFixed(2)} y=${s.y.toFixed(2)} mag=${s.mag.toFixed(2)}`);
-});
-await run('スティックとなぞるを同時に（2本の指）', [{ t: 'pointerdown', x: 80, y: 700, id: 1 }, { t: 'pointermove', x: 100, y: 690, dt: 0.05, id: 1 }, ...draw(300, 600, 300, 350, 0.4, 10, 0, 2), { t: 'pointerup', x: 100, y: 690, dt: 0.05, id: 1 }], ['swipeStart', 'swipe', 'stickEnd']);
-await run('スティックの範囲の外（右下）はジェスチャー', [{ t: 'pointerdown', x: 300, y: 760 }, { t: 'pointerup', x: 300, y: 760, dt: 0.08 }], ['tap']);
+  check('  中心は決まった場所', s.cx === CX && s.cy === CY, `cx=${s.cx} cy=${s.cy}`);
+}, FIX);
+await run('スティック（中心から少し上に触れた）＝すぐ上へ', [{ t: 'pointerdown', x: CX, y: CY - 50 }, { t: 'pointerup', x: CX, y: CY - 50, dt: 0.3 }], ['stickEnd'], (g) => {
+  const s = g.filter((x) => x[0] === 'stick')[0][1];
+  check('  触れた瞬間から上向き', s.y > 0.8 && Math.abs(s.x) < 0.05, `x=${s.x.toFixed(2)} y=${s.y.toFixed(2)}`);
+}, FIX);
+await run('スティックとなぞるを同時に（2本の指）', [{ t: 'pointerdown', x: CX, y: CY, id: 1 }, { t: 'pointermove', x: CX + 20, y: CY - 10, dt: 0.05, id: 1 }, ...draw(300, 600, 300, 350, 0.4, 10, 0, 2), { t: 'pointerup', x: CX + 20, y: CY - 10, dt: 0.05, id: 1 }], ['swipeStart', 'swipe', 'stickEnd'], null, FIX);
+await run('スティックの円の外（右下）はジェスチャー', [{ t: 'pointerdown', x: 300, y: 760 }, { t: 'pointerup', x: 300, y: 760, dt: 0.08 }], ['tap'], null, FIX);
+await run('左でも円の外（左の真ん中）はジェスチャー', [{ t: 'pointerdown', x: 60, y: 520 }, { t: 'pointerup', x: 60, y: 520, dt: 0.08 }], ['tap'], null, FIX);
+await run('左下でも円の外から弾く＝弾く（決断スローで左の矢印へ）', [{ t: 'pointerdown', x: 150, y: 600 }, { t: 'pointermove', x: 120, y: 585, dt: 0.04 }, { t: 'pointerup', x: 100, y: 575, dt: 0.04 }], ['flick'], null, FIX);
+await run('練習（置いた所に出る）：左下のどこでもスティック', [{ t: 'pointerdown', x: 140, y: 600 }, { t: 'pointermove', x: 180, y: 560, dt: 0.05 }, { t: 'pointerup', x: 180, y: 560, dt: 0.05 }], ['stickEnd'], (g) => { const s = g.filter((x) => x[0] === 'stick')[0][1]; check('  中心は置いた所', s.cx === 140 && s.cy === 600, `cx=${s.cx} cy=${s.cy}`); });
 console.log(ng ? `NG ${ng}件（OK ${ok}）` : `ALL OK（${ok}）`);
 process.exit(ng ? 1 : 0);
