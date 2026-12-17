@@ -34,6 +34,7 @@ export function showWatch({ teams, name, onBack, onAgain, onSpeed, onView }) {
   const sc = $('.sc', el), clock = $('.clock', el), banner = $('.banner', el);
   let bannerT = null;
   const say = (text, gold) => { banner.innerHTML = text; banner.classList.toggle('gold', !!gold); banner.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => banner.classList.remove('on'), 2600); };
+  const cornerWhy = (e) => { const n = e.by ? `<span class="nb">${esc(name(e.by))}</span>` : ''; return !n ? 'CK' : e.how === 'gk' ? `CK（${n}がはじいた）` : e.how === 'clear' ? `CK（${n}のクリア）` : e.how === 'kick' ? 'CK' : `CK（${n}に当たった）`; };
   const teamName = (i) => esc(teams[i].short);
   const minute = (M) => { const base = M.half === 1 ? 45 : 90, m = Math.floor(M.clock); return m >= base ? `${base}+${Math.min(m - base + 1, M.at[M.half - 1] || 1)}` : `${m + 1}`; };
   return {
@@ -59,6 +60,7 @@ export function showWatch({ teams, name, onBack, onAgain, onSpeed, onView }) {
       if (type === 'yellow') say(`警告 <span class="nb">${esc(name(e.id))}</span>`);
       if (type === 'red') say(`退場 <span class="nb">${esc(name(e.id))}</span>`);
       if (type === 'offside') say('オフサイド');
+      if (type === 'out' && e.kind === 'corner') say(cornerWhy(e));   // ゴールラインを割る前に守る側が触った（ゆうてぃー「ゴールキックかと思ったら触ってたらしくコーナー」）
       if (type === 'restart' && e.kind === 'penalty') say('PK', true);
       if (type === 'sub') say(`交代（${teamName(e.team)}）<wbr><span class="nb">${esc(name(e.in))}</span> ⇄ <span class="nb">${esc(name(e.out))}</span>`);
       if (type === 'halftime') say('ハーフタイム');

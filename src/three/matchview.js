@@ -4,32 +4,34 @@ import * as THREE from 'three';
 import { appSize } from '../viewport.js';
 import { buildStadium } from './stadium.js';
 import { spawnPlayer } from './models.js';
-import { randomLook } from './looks.js';
-import { kitFor, teamKits } from './kits.js';
+import { randomLook, originOf } from './looks.js';
+import { kitFor, teamKits, clubKit } from './kits.js';
 import { makeBall } from './ball3d.js';
 import { createMatch, step, HUMAN_SET } from '../match/engine.js';
 import { DT, HX, HZ } from '../match/const.js';
 
-export { kitFor, teamKits };
+export { kitFor, teamKits, clubKit };
 
 const aspect = () => { const { w, h } = appSize(); return w / h; };
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 function turnTo(o, yaw, dt, rate) { let d = yaw - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * Math.min(1, dt * rate); }
 
 // 選手ごとに決まった見た目（id から）
-function lookOf(id) { let x = 2166136261; for (const ch of String(id)) x = Math.imul(x ^ ch.codePointAt(0), 16777619); x >>>= 0; const r = () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296); return randomLook(r); }
+// d：選手のデータ（birthplace と名前で、肌の色などを出身に合わせる）
+function lookOf(id, d) { let x = 2166136261; for (const ch of String(id)) x = Math.imul(x ^ ch.codePointAt(0), 16777619); x >>>= 0; const r = () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296); return randomLook(r, {}, d ? originOf(d) || 'jp' : null); }
 
 // cfg：createMatch に渡すもの（teams に colors も）。hooks：{ event(type, e, M), hud(M), minimap(s) }
 export function matchScene(quality, cfg, hooks = {}) {
   const scene = new THREE.Scene();
   const st = buildStadium(scene, { quality });
   const M = createMatch(cfg);
-  const kits = cfg.teams[0].kit ? cfg.teams.map((t) => t.kit) : teamKits(cfg.teams[0].colors || ['#f4f6fa', '#8f0f24'], cfg.teams[1].colors || ['#d0111f', '#1a1a1e']);
-  const objs = new Map();
+  const kits = cfg.teams[0].kit ? cfg.teams.map((t) => t.kit) : teamKits(cfg.teams[0].colors ? cfg.teams[0] : ['#f4f6fa', '#8f0f24'], cfg.teams[1].colors ? cfg.teams[1] : ['#d0111f', '#1a1a1e']);
+  const objs = new Map(), data = new Map();
+  for (const t of cfg.teams) for (const d of [...(t.xi || []).map((x) => x.p), ...(t.bench || [])]) if (d) data.set(d.id, d);
   for (const T of M.teams) for (const p of [...T.on, ...T.bench]) {
     const gk = p.pos === 'GK', k = gk ? kits[T.i].gk : kits[T.i].field;
     const isMe = p === M.me;
-    const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id), ...(isMe && cfg.meLook ? cfg.meLook : {}), height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, isMe ? 'game' : 'far');
+    const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id, data.get(p.id)), ...(isMe && cfg.meLook ? cfg.meLook : {}), height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, isMe ? 'game' : 'far');
     o.visible = p.on; o.position.set(p.x, 0, p.z); o.rotation.y = yawTo(p.fx, p.fz);
     if (gk) o.userData.anim.mode = 'gk';
     scene.add(o); objs.set(p, o);
@@ -43,11 +45,11 @@ export function matchScene(quality, cfg, hooks = {}) {
   // 自分のセットプレーのカメラ：ボールの後ろから、ねらう所（CK＝ゴール前、FK・PK＝ゴール、スローイン＝ピッチの内の前）を見る。
   // キッカーに選ばれて止まっているあいだと、なぞってから蹴るまで（PK の助走も）。蹴ったら 0.4 秒（CK はクロスが落ちるまで 1.6 秒）でふだんのカメラへ戻りはじめる。
   // スティックを倒したら、すぐに戻す（スティックの向きはふだんのカメラが基準）
-  let sp = null;
+  let sp = null, spOn = false, fadeT = 1;   // fadeT：切り替えてからの秒（0.25 秒で暗転が明ける）
   function setPieceCam() {
     const R = M.restart, me = M.me, b = M.ball;
     if (M.phase === 'dead' && R && R.taker === me && HUMAN_SET.has(R.type)) sp = { type: R.type, x: b.x, z: b.z, until: Infinity };
-    else if (sp && sp.until === Infinity) sp.until = me.state === 'kick' && me.kick?.setp ? Infinity : M.t + (sp.type === 'corner' ? 5 : 0.4);
+    else if (sp && sp.until === Infinity) sp.until = me.state === 'kick' && me.kick?.setp ? Infinity : M.t + ({ corner: 5, penalty: 1.8, fk: 1.5 }[sp.type] ?? 0.5);   // 蹴ったボールの行き先を見せてから、切り替える
     if (!sp) return null;
     // CK のあとは、ボールがゴール前（相手のゴールから 30m 以内）にあって、キッカーがまだコーナーの近くにいるあいだ（5 秒まで）CK のカメラのまま
     if (sp.type === 'corner' && sp.until !== Infinity && (b.z > -HZ + 30 || Math.hypot(me.x - sp.x, me.z - sp.z) > 8)) sp.until = Math.min(sp.until, M.t);
@@ -103,8 +105,11 @@ export function matchScene(quality, cfg, hooks = {}) {
       // 相手のゴールラインの近く（CK のあとなど）：前を見るとスタンドばかりなので、少し高くして足もとを見下ろす（向きは −z のまま＝スティックの向きと同じ）
       const nb = Math.max(0, Math.min(1, (-pz - (HZ - 16)) / 12)), nbs = nb * nb * (3 - 2 * nb);
       const want = spc ? spc.pos : new THREE.Vector3(px + 0.35, 3.4 + 3.2 * nbs, Math.min(HZ + 8, pz + 6.5 + 1.5 * nbs)), look = spc ? spc.look : new THREE.Vector3(px * 0.9, 1.7 * (1 - nbs), Math.max(pz - 32 * (1 - 0.7 * nbs), -HZ - 1.5));
-      if (camPos.lengthSq() === 0 || !Number.isFinite(camPos.x)) { camPos.copy(want); camLook.copy(look); }
-      camPos.lerp(want, Math.min(1, dt * 3.5)); camLook.lerp(look, Math.min(1, dt * 2.5));
+      // セットプレーのカメラに入る・出るときは、なめらかに動かさず切り替える（カット。ゆうてぃー「ぐにゃぐにゃなってる」）。画面は一瞬暗くする（hooks.cut）
+      const cut = !!spc !== spOn; spOn = !!spc;
+      if (cut || camPos.lengthSq() === 0 || !Number.isFinite(camPos.x)) { camPos.copy(want); camLook.copy(look); cam.fov = spc ? spc.fov : 70; if (cut) fadeT = 0; }
+      if (fadeT < 0.25) { fadeT = Math.min(0.25, fadeT + dt); const u = 1 - fadeT / 0.25; hooks.fade?.(0.85 * u * u); if (fadeT >= 0.25) fadeT = 1; }
+      camPos.lerp(want, Math.min(1, dt * 3.5)); camLook.lerp(look, Math.min(1, dt * 3.5));
       cam.fov += ((spc ? spc.fov : 70) - cam.fov) * Math.min(1, dt * 3); cam.aspect = aspect(); cam.updateProjectionMatrix(); cam.position.copy(camPos); cam.lookAt(camLook);
       st.aimLight(px, pz - 12);
       hudT += dt;

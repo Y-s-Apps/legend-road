@@ -34,10 +34,10 @@ export function createControls(el, view, overlay, on = {}) {
   const director = createDirector(M, (type, d) => {
     if (type === 'decide') { st.decides++; chosen = null; slowFx(true, 'decide'); }
     else if (type === 'decideEnd') { slowFx(false, 'decide'); if (d.why !== 'pick') { overlay.duel(0, 0, null); on.duel?.(null); } }
-    else if (type === 'pick') { st.picks++; chosen = { side: d.side, lanes: director.spot?.lanes }; chosenT = 0; on.duel?.(null); }
-    else if (type === 'result') { chosen = null; overlay.duel(0, 0, null); on.duel?.(null); on.duelResult?.(d); }
-    else if (type === 'follow') slowFx(true, 'follow');
-    else if (type === 'followEnd') slowFx(false, 'follow');
+    else if (type === 'pick') { st.picks++; chosen = { side: d.side, lanes: director.spot?.lanes, hint: d.hint, central: d.central }; chosenT = 0; on.duel?.(null); on.duelNext?.({ stage: 'go', hint: d.hint }); }
+    else if (type === 'result') { const c = chosen; chosen = null; overlay.duel(0, 0, null); on.duel?.(null); on.duelResult?.({ ...d, central: c?.central }); on.duelNext?.(d.ok ? { stage: 'beat', hint: c?.hint || 'shot' } : null); }
+    else if (type === 'follow') { slowFx(true, 'follow'); on.duelNext?.({ stage: 'follow', hint: d.hint }); }
+    else if (type === 'followEnd') { slowFx(false, 'follow'); on.duelNext?.(null); }
   });
   const me = () => M.me;
   const own = () => M.ball.owner === M.me && !M.ball.held;
@@ -196,12 +196,12 @@ export function createControls(el, view, overlay, on = {}) {
       if (k < 1) st.slowTime += dt;
       // 決断スローの矢印と、画面の文字の位置（矢印の先）
       const sp = director.spot;
-      if (chosen && ((chosenT += dt) > 1.6 || !p?.on)) { chosen = null; overlay.duel(0, 0, null); }   // 選んだ矢印は、勝負がつくまで（長くて 1.6 秒）
+      if (chosen && ((chosenT += dt) > 1.6 || !p?.on)) { chosen = null; overlay.duel(0, 0, null); on.duelNext?.(null); }   // 選んだ矢印は、勝負がつくまで（長くて 1.6 秒）
       if (p?.on && (sp || chosen?.lanes)) {
         const q = posOf(p); overlay.duel(q.x, q.z, chosen?.lanes || sp.lanes, chosen?.side);
         if (director.phase === 'decide' && sp) {
           const tip = (L) => toScreen(cam, el, q.x + L.x * 5.4, 0, q.z + L.z * 5.4);
-          on.duel?.({ line: tip(sp.lanes.line), in: tip(sp.lanes.in), me: toScreen(cam, el, q.x, 0, q.z), remain: director.remain, dur: director.dur, k });
+          on.duel?.({ line: tip(sp.lanes.line), in: tip(sp.lanes.in), me: toScreen(cam, el, q.x, 0, q.z), remain: director.remain, dur: director.dur, k, text: sp.text });
         }
       }
       return k;
