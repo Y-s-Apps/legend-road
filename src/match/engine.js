@@ -1015,9 +1015,11 @@ function tackles(M) {
 function foul(M, d, c, behind) {
   const D = M.teams[d.team], A = M.teams[c.team];
   d.stats.foul++; D.stats.fouls++; c.stats.fouled++;
-  const cq = tf(A, c), dogso = cq.z < -HZ + 30 && Math.abs(cq.x) < 18 && !D.on.some((p) => p !== d && p.role.g !== 'GK' && tf(A, p).z < cq.z);
+  const cq = tf(A, c), dogso = Math.hypot(cq.x, cq.z + HZ) < 26 && Math.abs(cq.x) < 18 && !D.on.some((p) => p !== d && p.role.g !== 'GK' && tf(A, p).z < cq.z);
+  // 決定機の阻止：箱の中（PK になる）は、ボールに行ったものなら警告まで（競技規則の「三重罰」の見直し）。2026-12-17、裏へのパスが増えて退場が倍になったので
+  const inBox = cq.z < -HZ + 16.5 && Math.abs(cq.x) < 20.16;
   let card = null;
-  if (dogso && M.r() < 0.55) card = 'red';
+  if (dogso && M.r() < (inBox ? 0.15 : 0.45)) card = 'red';
   else if (M.r() < (behind ? 0.32 : 0.12) + (dogso ? 0.5 : 0)) card = 'yellow';
   ev(M, 'foul', { id: d.id, on: c.id });
   if (card === 'yellow') { d.yellow++; d.stats.yellow++; D.stats.yellow++; ev(M, 'yellow', { id: d.id }); if (d.yellow >= 2) card = 'red'; }
