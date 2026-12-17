@@ -39,5 +39,5 @@ Quaternius を使わなかった判断もよい（`https://quaternius.com/licens
 
 ## 3. そのほか
 
-- `source.license` と `motion-spec/LICENSES.md` の「CC0-1.0」の書き方は、ゆうてぃーが決めてから本体（ソーイ）が合わせる。今回はさわらなくてよい。
+- `source.license` と `motion-spec/LICENSES.md` の「CC0-1.0」は、そのままでよい（2026-12-17、ゆうてぃーが決めた）。`gk_getup_l` と作り直したトラップも同じ書き方で。
 - 終わったら、同じブランチ `motion-blender` に push する（PR #32 がそのまま更新される）。REPORT2 の最後に「FIX2 で直したこと」を足す。
