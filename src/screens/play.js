@@ -23,6 +23,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
     <div class="nameplate"><p><b>${esc(me.num)}</b> ${esc(me.name)} <span>${esc(me.pos)}</span></p><div class="stam"><i></i></div></div>
     <button class="btn small ff" hidden>早送り</button>
     <div class="duel" aria-live="polite"><p class="dz"><span>× 0.25</span><i></i></p><p class="dl line"><b>縦へ突破</b><span>抜いてクロス</span></p><p class="dl in"><b>中へカットイン</b><span>切り込んでシュート</span></p><p class="dq"><b>どっちで勝負する？</b><span>行きたい方へ弾く。<wbr>なぞればパス・シュート</span></p></div>
+    <div class="setp" aria-live="polite"><p class="dq"><b></b><span></span></p></div>
     <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p><p><b>左下</b>でスティック（移動）</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p></div>
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"></div></div>
   </section>`);
@@ -45,7 +46,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
   // スロー：なぞる（draw）・決断（decide）・決断の後の一手（follow）。暗がりと色落ち、観客の声のこもり（決断と、なぞる。一手のあいだは歓声を消さない）
   const slows = new Set();
   const applySlow = () => {
-    const d = slows.has('decide'), f = slows.has('follow');
+    const d = slows.has('decide') || slows.has('pk'), f = slows.has('follow');   // PK は決断スローと同じ見せ方（暗く・色を落とす・観客の声はこもる）
     el.classList.toggle('slow', slows.size > 0); el.classList.toggle('slow-decide', d); el.classList.toggle('slow-follow', f && !d);
     document.body.classList.toggle('slowfx', d || f); document.body.classList.toggle('slowfx-soft', f && !d);
     const m = d || (slows.has('draw') && !f);
@@ -56,6 +57,16 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
   const minute = (M) => { const base = M.half === 1 ? 45 : 90, m = Math.floor(M.clock); return m >= base ? `${base}+${Math.min(m - base + 1, M.at[M.half - 1] || 1)}` : `${m + 1}`; };
   const PILL = { call: 'パスを呼んだ', press: '寄せる', slide: 'スライディング', cut: '切り返し', stepover: 'またぎ', burst: '持ち出し' };
   const learned = () => { if (++used >= 3) howto.classList.add('off'); };
+  // 自分のセットプレーの案内（下の真ん中）。文字は短く、文節で改行
+  const setpEl = $('.setp', el), setpT = $('.setp b', el), setpS = $('.setp span', el);
+  const SETP = {
+    corner: ['CK', 'なぞってクロス。<wbr>速くなぞると低く速い。<wbr>ふくらみでカーブ'],
+    fkDirect: ['FK', 'ゴールへなぞって<wbr>壁の上を越える。<wbr>速くなぞると強い'],
+    fkCross: ['FK', 'なぞってクロス。<wbr>ゴールへなぞればシュート'],
+    fk: ['FK', 'なぞってパス。<wbr>味方をタップでもよい'],
+    penalty: ['PK', 'ゴールへなぞって<wbr>コースを決める。<wbr>速くなぞると強い'],
+    throw: ['スローイン', '味方をタップか、<wbr>なぞって投げる'],
+  };
 
   return {
     el, pad: $('.pad', el), set onFF(f) { onFF = f; },
@@ -124,6 +135,14 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag }) {
       if (on) slows.add(kind); else slows.delete(kind);
       if (kind === 'decide' && on) howto.classList.add('off');
       applySlow();
+    },
+    // 自分のセットプレー：ボールのところに着いたら案内を出す（なぞる・タップで消える）
+    setpiece(info) {
+      setpEl.classList.toggle('on', !!info); el.classList.toggle('setp-on', !!info);
+      if (!info) return;
+      const key = info.type === 'fk' ? (info.direct ? 'fkDirect' : info.cross ? 'fkCross' : 'fk') : info.type, [t, d] = SETP[key] || SETP.fk;
+      setpT.textContent = t; setpS.innerHTML = d;
+      howto.classList.add('off');
     },
     // 決断スローの表示（毎コマ）：矢印の先に「縦へ突破」「中へカットイン」、上に × 0.25 と残りの時間
     duel(info) {
