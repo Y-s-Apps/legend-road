@@ -1,6 +1,6 @@
 # 髪型・髪色・顔のパターンを、ゲームと同じ読みこみ（models.js）で並べて撮る。
-#   python3 tests/variety.py styles|colors|faces|face|mix [--models DIR] [--detail hi|game|far] [--style S] [--hair #hex] [--face b] [--skin #hex] [--out 名前.jpg]
-#   styles：髪型 × 正面・斜め前・横・後ろ / colors：髪色 × 髪型3つ / faces：顔 × 正面・斜め前・横 / face：1人を大きく / mix：randomLook の 12 人
+#   python3 tests/variety.py styles|colors|faces|face|mouth|parts|mix|camcmp [--models DIR] [--detail hi|game|far] [--cam tele|wide] [--style S] [--hair #hex] [--face b] [--skin #hex] [--out 名前.jpg]
+#   styles：髪型 10 × 正面・斜め前・横・斜め後ろ・後ろ / colors：髪色 7 × 髪型 6 / faces：顔 12 × 正面・斜め前・横・全身 / camcmp：カメラ2通り × 顔 12
 # --models を渡すと、モデルと画像をそのフォルダから読む（public/models に置く前の確かめ用）。出力：tests/out/variety_*.jpg
 import os, sys, subprocess, time, base64, io, json, mimetypes
 from playwright.sync_api import sync_playwright
@@ -8,22 +8,37 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
 args = sys.argv[1:]; mode = args[0] if args and not args[0].startswith('--') else 'styles'
 opt = lambda k, d=None: args[args.index('--' + k) + 1] if '--' + k in args else d
-models = opt('models'); detail = opt('detail', 'hi'); name = opt('out', f'variety_{mode}.jpg')
-STYLES = ['short', 'volume', 'fade', 'twoblock', 'mash', 'curly', 'mohawk', 'buzz']
+models = opt('models'); detail = opt('detail', 'hi'); cam_mode = opt('cam', 'tele'); name = opt('out', f'variety_{mode}.jpg')
+STYLES = ['short', 'volume', 'fade', 'twoblock', 'mash', 'curly', 'mohawk', 'buzz', 'fringe', 'center']
 COLORS = [('black', '#17130f'), ('darkbrown', '#2e1f15'), ('brown', '#553a24'), ('lightbrown', '#86603a'), ('blond', '#cfae6c'), ('ash', '#a39c92'), ('red', '#74301f')]
-FACES = ['a', 'b', 'c', 'd', 'e', 'f']
+FACES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l']
 base = {k: opt(k) for k in ('hair', 'skin') if opt(k)}
 if opt('style'): base['hairStyle'] = opt('style')
 if opt('face'): base['faceShape'] = opt('face')
-HEAD = {'front': "'front', 0.62, 1.69, 28", 'qf': "'qf', 0.62, 1.69, 28", 'side': "'side', 0.62, 1.69, 28", 'qb': "'qb', 0.7, 1.685, 28", 'back': "'back', 0.7, 1.685, 28", 'top': "'front', 0.75, 1.72, 28"}
+# アップのカメラ：0.62m・28° だと鼻先まで 45cm しかなく中央が膨らんでほおが広く見えるため、既定は 1.6m・11.5°（望遠ポートレート）で撮る
+if cam_mode == 'wide':
+    HEAD = {'front': "'front', 0.62, 1.69, 28", 'qf': "'qf', 0.62, 1.69, 28", 'side': "'side', 0.62, 1.69, 28", 'qb': "'qb', 0.7, 1.685, 28", 'back': "'back', 0.7, 1.685, 28", 'top': "'front', 0.75, 1.72, 28"}
+else:
+    HEAD = {'front': "'front', 1.6, 1.685, 11.5", 'qf': "'qf', 1.65, 1.685, 12.5", 'side': "'side', 1.7, 1.685, 14.0", 'qb': "'qb', 1.75, 1.685, 12.2", 'back': "'back', 1.75, 1.685, 12.0", 'top': "'front', 1.8, 1.71, 12.5"}
+HEAD.update(
+    wide_front="'front', 0.62, 1.69, 28", tele_front="'front', 1.6, 1.685, 11.5",
+    wide_qf="'qf', 0.62, 1.69, 28", tele_qf="'qf', 1.65, 1.685, 12.2",
+    body="'qf', 2.4, 1.3",
+    big_front="'front', 1.35, 1.68, 11.5", big_qf="'qf', 1.4, 1.68, 12.2", big_side="'side', 1.45, 1.68, 12.6",
+    hand="'qf', 0.5, 0.84, 28, 0.2", handb="'back', 0.5, 0.84, 28, 0.2",
+    mouth="'front', 0.7, 1.585, 9", mouthq="'qf', 0.7, 1.585, 9", eye="'front', 0.7, 1.66, 9",
+    collar="'front', 0.62, 1.5, 28", collarb="'back', 0.62, 1.5, 28", shoulder="'qf', 0.8, 1.42, 28", upper="'front', 1.6, 1.42, 28", backfull="'back', 4.4, 0.95, 28"
+)
 if mode == 'styles': rows = [(s, [({**base, 'hairStyle': s}, v) for v in ('front', 'qf', 'side', 'qb', 'back')]) for s in STYLES]; cell = (300, 330)
-elif mode == 'colors': rows = [(n, [({**base, 'hair': h, 'hairStyle': s}, 'qf') for s in ('short', 'twoblock', 'mash', 'curly', 'buzz')]) for n, h in COLORS]; cell = (300, 330)
-elif mode == 'faces': rows = [(f, [({'hairStyle': 'short', **base, 'faceShape': f}, v) for v in ('front', 'qf', 'side')] + [({'hairStyle': 'short', **base, 'faceShape': f}, 'body')]) for f in FACES]; cell = (360, 400)
+elif mode == 'colors': rows = [(n, [({**base, 'hair': h, 'hairStyle': s}, 'qf') for s in ('short', 'fringe', 'center', 'twoblock', 'curly', 'buzz')]) for n, h in COLORS]; cell = (280, 310)
+elif mode == 'faces': rows = [(f, [({'hairStyle': 'short', **base, 'faceShape': f}, v) for v in ('front', 'qf', 'side')] + [({'hairStyle': 'short', **base, 'faceShape': f}, 'body')]) for f in FACES]; cell = (320, 360)
+elif mode == 'camcmp':
+    rows = [(f'{f} (0.62m/28 vs 1.6m/11.5)', [({'hairStyle': 'short', **base, 'faceShape': f}, v) for v in ('wide_front', 'tele_front', 'wide_qf', 'tele_qf')]) for f in FACES]; cell = (280, 315)
 elif mode == 'face': rows = [('', [(base, v) for v in ('big_front', 'big_qf', 'big_side')]), ('', [(base, v) for v in ('hand', 'upper', 'backfull')])]; cell = (640, 720)
 elif mode == 'mouth': rows = [('', [(base, v) for v in ('mouth', 'mouthq', 'eye')])]; cell = (560, 420)
 elif mode == 'parts': rows = [('', [(base, v) for v in ('collar', 'collarb', 'shoulder', 'hand', 'handb')])]; cell = (520, 560)
 else: rows = None; cell = (300, 330)
-HEAD.update(body="'qf', 2.4, 1.3", big_front="'front', 0.5, 1.675, 28", big_qf="'qf', 0.5, 1.675, 28", big_side="'side', 0.5, 1.675, 28", hand="'qf', 0.5, 0.84, 28, 0.2", handb="'back', 0.5, 0.84, 28, 0.2", mouth="'front', 0.7, 1.585, 9", mouthq="'qf', 0.7, 1.585, 9", eye="'front', 0.7, 1.66, 9", collar="'front', 0.62, 1.5, 28", collarb="'back', 0.62, 1.5, 28", shoulder="'qf', 0.8, 1.42, 28", upper="'front', 1.6, 1.42, 28", backfull="'back', 4.4, 0.95, 28")
+
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8784', '--bind', '127.0.0.1'], cwd=os.path.join(ROOT, 'docs'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(0.6)
 try:
     with sync_playwright() as p:
@@ -48,7 +63,7 @@ try:
         im = Image.new('RGB', (cell[0] * max(len(r[1]) for r in rows), cell[1] * len(rows)), '#101820'); dr = ImageDraw.Draw(im)
         for j, (label, cells) in enumerate(rows):
             for i, (o, view) in enumerate(cells): im.paste(shot(o, view), (i * cell[0], j * cell[1]))
-            if label: dr.rectangle((0, j * cell[1], 9 * len(label) + 12, j * cell[1] + 20), fill='#101820'); dr.text((6, j * cell[1] + 4), label, fill='#c8ff2e')
+            if label: dr.rectangle((0, j * cell[1], 7 * len(label) + 14, j * cell[1] + 20), fill='#101820'); dr.text((6, j * cell[1] + 4), label, fill='#c8ff2e')
         im.save(os.path.join(OUT, name), quality=88); print('tests/out/' + name, 'エラー：' + ('なし' if not errs else ' / '.join(errs[:3]))); b.close()
 finally:
     srv.terminate()

@@ -92,7 +92,7 @@ def weights_quality(M, face_w=6.0, hand_w=0.25, ear_w=0.0):
     q = np.ones(len(P))
     hd = W[:, bi['head']]; q += 2.0 * hd
     q += face_w * sample_mask(mask_image('mpfb_face.jpg'), M['mpfbUV']) * hd
-    q += 6.0 * np.maximum(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV']), sample_mask(mask_image('mpfb_eyelids.jpg'), M['mpfbUV']))
+    q += 16.0 * np.maximum(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV']), sample_mask(mask_image('mpfb_eyelids.jpg'), M['mpfbUV']))
     q += ear_w * sample_mask(mask_image('mpfb_ears.jpg'), M['mpfbUV'])
     hands = W[:, bi['handL']] + W[:, bi['handR']]; q = q * (1 - hands) + hand_w * hands
     return q

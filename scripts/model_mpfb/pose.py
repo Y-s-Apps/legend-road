@@ -2,7 +2,8 @@
 import numpy as np
 from mpfb import Base
 
-# 形の係数：日本人の青年（25歳）、男性、やせ型〜標準のアスリート（筋肉はやや多め）、脚が少し長めの整った比率
+# 形の係数：日本人の青年（25歳）、男性、やせ型〜標準のアスリート（筋肉はやや多め）、脚が少し長めの整った比率。
+# MPFB2 の asian-male-young は頬骨・ほおの横幅が約 15.5cm と日本人成人男性の平均（14.0〜14.5cm）より広いため、骨の位置を動かさない頭の係数で整える
 TARGETS = [
     ('macrodetails/asian-male-young', 1.0),
     ('macrodetails/universal-male-young-averagemuscle-averageweight', 0.42),
@@ -12,6 +13,11 @@ TARGETS = [
     ('macrodetails/height/male-young-maxmuscle-averageweight-maxheight', 0.09),
     ('macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions', 0.22),
     ('macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions', 0.18),
+    ('head/head-scale-horiz-decr', 0.40),
+    ('head/head-fat-decr', 0.18),
+    ('cheek/l-cheek-volume-decr', 0.10),
+    ('cheek/r-cheek-volume-decr', 0.10),
+    ('nose/nose-scale-depth-incr', 0.12),
 ]
 import os, json
 if os.environ.get('LR_EXTRA'): TARGETS = TARGETS + [tuple(t) for t in json.loads(os.environ['LR_EXTRA'])]      # 試すとき用：LR_EXTRA='[["mouth/mouth-scale-vert-decr", 0.5]]'
