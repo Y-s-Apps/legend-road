@@ -69,10 +69,17 @@ try:
                   const pr = (x, z) => { const v = p.clone(); v.set(x, 0, z); v.project(c); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; };
                   const a = pr(p.x, p.z), b = pr(p.x + L.x * 4, p.z + L.z * 4); return { side, dx: b[0] - a[0], dy: b[1] - a[1] }; })()""")
                 l = (sp['dx'] ** 2 + sp['dy'] ** 2) ** 0.5; ux, uy = sp['dx'] / l, sp['dy'] / l
-                x0, y0 = W * 0.62, H * 0.42
-                pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0 + ux * 25, y0 + uy * 25); pg.mouse.move(x0 + ux * 50, y0 + uy * 50); pg.mouse.up()
+                how = 'タップ' if tryN % 2 == 0 else '弾いた'
+                if how == 'タップ':   # 矢印の先の文字（「縦へ突破」「中へカットイン」）をタップ
+                    L = lay['line' if sp['side'] == 'line' else 'in']
+                    pg.mouse.click((L[0] + L[2]) / 2, (L[1] + L[3]) / 2)
+                else:
+                    x0, y0 = W * 0.62, H * 0.42
+                    pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0 + ux * 25, y0 + uy * 25); pg.mouse.move(x0 + ux * 50, y0 + uy * 50); pg.mouse.up()
                 r = step(2); snap(f'pick{tryN}')
-                print(f'  弾いた：{sp["side"]} → {r["duel"]}、倍率 {r["slow"]}')
+                print(f'  {how}：{sp["side"]} → {r["duel"]}、倍率 {r["slow"]}')
+                picked = pg.evaluate("(() => { const M = window.__play.s.M; const e = M.events.slice(-20).reverse().find((x) => x.type === 'duel' && x.id === M.me.id); return e ? e.side : null; })()")
+                if picked != sp['side']: print(f'  NG：{how}で選んだ向きがちがう（{picked}）'); ok = False
                 if r['slow'] < 1 and r['duel'] == 'decide': print('  NG：弾いても実時間に戻らない'); ok = False
                 res = None
                 for _ in range(40):

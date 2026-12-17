@@ -140,7 +140,7 @@ async function startLive({ cfg, meInfo, name, ends, tag, onBack, onAgain, onEnd 
   cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
   const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag });
   const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
-  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelResult: P.duelResult, setpiece: P.setpiece });
+  const ctl = createControls(P.pad, s, ov, { act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelResult: P.duelResult, setpiece: P.setpiece, stickCenter: P.stickCenter });
   P.onFF = (k) => s.setSpeed(k);
   // ベンチから：出番までは画面なしで進める（そのあいだの出来事は出さない）
   if (s.M.me && !s.M.me.on) { while (!s.M.me.on && s.M.phase !== 'end') E.step(s.M, 1 / 30); s.skipEvents(); }

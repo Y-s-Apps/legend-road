@@ -2,11 +2,12 @@
 // - スティック（左下）：移動。カメラは −z を見ているので、上に倒すと −z（画面の奥）
 // - なぞる：線の終わりがゴールの枠ならシュート、味方の近くならその味方へパス、ほかはスペースへパス。ふくらみ＝カーブ、速く描く＝浮き球（ゴールならループ）
 //   なぞっている間はスロー 0.5倍（最長 1.5秒）。ボールが届く前に描くと、届いた瞬間に蹴る（ダイレクト）
-// - タップ：味方＝すぐパス（持っているとき）、自分＝パスをちょうだい、相手＝寄せる
+// - タップ：味方＝すぐパス（持っているとき）、自分・だれもいない所＝パスをちょうだい（味方が持っているとき。右の指だけでできるように）、相手＝寄せる
+// - スティックは左下の決まった場所（gesture.js。円の外はぜんぶ右の指のジェスチャー）
 // - 弾く：持っているとき 後ろ＝切り返し・横＝またぎ・前＝持ち出し。守りで相手へ＝スライディング
 // - ダブルタップ：持ち出して加速
 // - 決断スロー（duel.js）：相手ゴールから 30m 以内で DF 1人と向き合うと 0.25倍。足元に「縦へ」「中へ」の矢印。行きたい方へ弾くと実時間で勝負、
-//   なぞればパス・シュート。抜いたら「決断の後の一手」で 0.35倍（1秒）。スローの強さは設定（標準・控えめ・なし）
+//   行きたい方の矢印（文字）をタップでも選べる。なぞればパス・シュート。抜いたら「決断の後の一手」で 0.35倍（1秒）。スローの強さは設定（標準・控えめ・なし）
 // - セットプレー（自分がキッカー。CK・FK・PK・スローイン）：ボールの所へ着くと時計が止まり、なぞる・タップで蹴る（engine.js の humanRestart）。
 //   スティックはなし（画面のどこからでもなぞれる）、なぞってもスローにしない。なぞる速さ＝強さ（power）、ふくらみ＝カーブ。
 //   PK は助走から蹴るまで 0.3倍（仕様書）、蹴ったあとも 0.5 秒（実時間）だけ 0.3倍
@@ -21,9 +22,10 @@ export const SLOW = { draw: 0.5, drawMax: 1.5, pk: 0.3, pkAfter: 0.5 };
 
 // view：matchScene の戻り値。el：指を受ける要素。overlay：makeOverlay。
 // on：{ act(kind, result), slow(on, kind＝'draw'|'decide'|'follow'|'pk'), duel(info｜null)＝決断スローの表示（毎コマ）, duelResult({ ok, side }), stick(s),
-//       setpiece(info｜null)＝自分のセットプレーの案内（{ type:'corner'|'fk'|'penalty'|'throw', direct, cross }。変わったときだけ） }
+//       setpiece(info｜null)＝自分のセットプレーの案内（{ type:'corner'|'fk'|'penalty'|'throw', direct, cross }。変わったときだけ）,
+//       stickCenter()＝スティックの中心（画面の部品の位置。gesture.js へ） }
 export function createControls(el, view, overlay, on = {}) {
-  const M = view.M, cam = view.camera, g = createGestures(el, { stick: true });
+  const M = view.M, cam = view.camera, g = createGestures(el, { stick: true, fixed: true, center: on.stickCenter });
   let stick = null, draw = null, chosen = null, chosenT = 0;
   const st = { slowTime: 0, acts: 0, decides: 0, picks: 0 };
   const level = () => settings.get('slow') || 'normal';
@@ -66,10 +68,19 @@ export function createControls(el, view, overlay, on = {}) {
       return;
     }
     if (!me()?.on || M.phase !== 'play') return;
+    // 決断スロー：行きたい方（矢印・文字のあたり）をタップでも選べる。タップした芝の点への向きで、近いほうの矢印
+    if (own() && director.phase === 'decide') {
+      const gp = toGround(cam, el, e.x, e.y), q = posOf(me());
+      if (gp) { const r = director.pick({ x: gp.x - q.x, z: gp.z - q.z }); if (r) { act(r.cmd); return; } }
+      return;
+    }
     const mate = pick(e.x, e.y, 0), foe = pick(e.x, e.y, 1);
     if (mate === me()) { act({ type: 'call' }); return; }
     if (own() && mate) { act({ type: 'pass', to: mate }); return; }
     if (foe && !own()) { act({ type: 'press', on: foe }); overlay.foe(posOf(foe)); setTimeout(() => overlay.foe(null), 600); return; }
+    // だれもいない所をタップ：味方が持っていれば「パスをちょうだい」（右の指だけで呼べる）
+    const c = M.ball.owner;
+    if (!own() && !mate && !foe && c && c.team === me().team && c !== me()) act({ type: 'call' });
   });
   g.on('doubletap', () => {
     if (!own() || spWait()) return;
