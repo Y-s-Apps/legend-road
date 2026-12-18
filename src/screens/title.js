@@ -81,12 +81,11 @@ export function openSettings() {
   const vol = h(`<input type="range" min="0" max="100" step="5" value="${settings.get('volume')}" aria-label="音量">`);
   vol.addEventListener('input', () => settings.set('volume', +vol.value));
   row('音量', vol);
-  const later = '3Dの試合（次の段階）から効きます';
   row('操作の型', segmented('操作の型', [['standard', 'スタンダード（両手）'], ['easy', 'かんたん（片手）']], settings.get('control'), (v) => settings.set('control', v)),
     'スタンダードは左下のスティックで動く。<wbr>かんたんは行きたい所をタップで動き、<wbr>なぞるとドリブル。<wbr>次の試合から効きます');
   row('試合時間（前半・後半それぞれ）', segmented('試合時間', [[2, '2分'], [3, '3分'], [4, '4分'], [5, '5分']], settings.get('matchMin'), (v) => settings.set('matchMin', v)), 'おすすめは4分。<wbr>短いほどシュートやチャンスの数も減ります。<wbr>いまは「試合を見る」に効きます');
   row('難易度', segmented('難易度', [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], settings.get('difficulty'), (v) => settings.set('difficulty', v)),
-    '相手の反応の速さと寄せの強さが変わります（能力は変わりません）。<wbr>' + later);
+    '相手の反応の速さ・寄せ・マークの強さが変わります（能力は変わりません）。<wbr>3Dで遊ぶ試合から効きます');
   row('スローの強さ', segmented('スローの強さ', [['off', 'なし'], ['soft', '控えめ'], ['normal', '標準']], settings.get('slow'), (v) => settings.set('slow', v)),
     'なぞるときと、1対1の勝負どころ（縦へ・中へを選ぶ）でゆっくりになります。<wbr>「なし」でも選ぶ時間はあります');
   const edit = h('<button class="btn small" style="width:100%">エディットを開く</button>');

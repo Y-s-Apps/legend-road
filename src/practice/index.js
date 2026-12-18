@@ -21,6 +21,7 @@ import { duelGame } from './duel/view.js';
 import { gkGame } from './gk/view.js';
 import { trapGame } from './trap/view.js';
 import { pkGame } from './pk/view.js';
+import { setSurface } from '../match/ball.js';
 
 export const GAMES = {
   shoot: { title: 'シュート練習', run: shootGame },
@@ -34,6 +35,7 @@ export const GAMES = {
 export const available = (menu) => !!GAMES[menu];
 
 export async function runPractice(menu, ctx) {
+  setSurface(null);   // 練習はいつも晴れの芝（雨の試合のあとでも、ボールの転がり・はね方を戻す）
   const g = GAMES[menu];
   if (!g) return null;
   const r = await g.run(ctx);

@@ -28,7 +28,7 @@ function lookOf(id, d) { let x = 2166136261; for (const ch of String(id)) x = Ma
 // cfg：createMatch に渡すもの（teams に colors も）。hooks：{ event(type, e, M), hud(M), minimap(s) }
 export function matchScene(quality, cfg, hooks = {}) {
   const scene = new THREE.Scene();
-  const st = buildStadium(scene, { quality });
+  const st = buildStadium(scene, { quality, night: cfg.night !== false, weather: cfg.weather });   // 昼・ナイターと天気（cfg に無ければ、いつものナイターの晴れ）
   const M = createMatch(cfg);
   const kits = cfg.teams[0].kit ? cfg.teams.map((t) => t.kit) : teamKits(cfg.teams[0].colors ? cfg.teams[0] : ['#f4f6fa', '#8f0f24'], cfg.teams[1].colors ? cfg.teams[1] : ['#d0111f', '#1a1a1e']);
   const objs = new Map(), data = new Map();
@@ -210,7 +210,7 @@ export function matchScene(quality, cfg, hooks = {}) {
       if (fadeT < 0.25) { fadeT = Math.min(0.25, fadeT + dt); const u = 1 - fadeT / 0.25; hooks.fade?.(0.85 * u * u); if (fadeT >= 0.25) fadeT = 1; }
       camPos.lerp(want, Math.min(1, dt * 3.5)); camLook.lerp(look, Math.min(1, dt * 3.5));
       cam.fov += ((spc ? spc.fov : 70) - cam.fov) * Math.min(1, dt * 3); cam.aspect = aspect(); cam.updateProjectionMatrix(); cam.position.copy(camPos); cam.lookAt(camLook);
-      st.aimLight(px, pz - 12);
+      st.aimLight(px, pz - 12); st.fx?.(sdt, cam);
       hudT += dt;
       if (hudT > 0.1) { hudT = 0; hooks.hud?.(M); hooks.minimap?.({ ball: [bx, bz], me: [M.me.x, M.me.z], teams: M.teams.map((T) => T.on.map((p) => [p.x, p.z])) }); }
       return;
@@ -245,7 +245,7 @@ export function matchScene(quality, cfg, hooks = {}) {
       camPos.x = lx * cs + lz * sn; camPos.z = -lx * sn + lz * cs;
     }
     cam.fov = fov; cam.aspect = aspect(); cam.updateProjectionMatrix(); cam.position.copy(camPos); cam.lookAt(camLook);
-    st.aimLight(bx, bz);
+    st.aimLight(bx, bz); st.fx?.(sdt, cam);
     hudT += dt;
     if (hudT > 0.1) {
       hudT = 0; hooks.hud?.(M);

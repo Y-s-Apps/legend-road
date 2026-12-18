@@ -109,6 +109,16 @@ async function goPractice(menu, me) {
   return r;
 }
 
+// 練習試合（試合をする・見る）の天気と時間：毎回ちがう（ナイター半分、晴れ 5割・くもり 3割・雨 2割）。キャリアはメンバー発表と同じ（career/info.js）
+// テストは window.__playWx・__watchWx（{ weather, night }）で決める。シードを決めたテストで天気を決めていなければ、前と同じナイターの晴れ
+const WX_NAME = { sun: '晴れ', cloud: 'くもり', rain: '雨', snow: '雪' };
+function pickSky(fixed, seeded) {
+  if (fixed) return { weather: fixed.weather || 'sun', night: fixed.night !== false };
+  if (seeded) return { weather: 'sun', night: true };
+  const r = Math.random(); return { weather: r < 0.5 ? 'sun' : r < 0.8 ? 'cloud' : 'rain', night: Math.random() < 0.5 };
+}
+const skyText = (s) => `${WX_NAME[s.weather] || '晴れ'}${s.night ? '・ナイター' : ''}`;
+
 // 試合を見る（試作）：試合エンジンの AI どうしの試合を3Dで。クラブは毎回ちがう組み合わせ
 async function goWatch() {
   const [{ matchScene, teamKits }, { showWatch }, { exhibition }, clubsJ, playersJ, ED, { setEar }] = await Promise.all([
@@ -120,6 +130,7 @@ async function goWatch() {
     const ids = clubs.map((c) => c.id), T = window.__watchTeams, h = T?.[0] ?? ids[Math.floor(Math.random() * ids.length)];
     let a = T?.[1] ?? h; while (a === h) a = ids[Math.floor(Math.random() * ids.length)];
     const cfg = exhibition(clubs, players, h, a, { halfMin: settings.get('matchMin'), seed: window.__watchSeed });   // テストでは組み合わせとシードを決められる
+    Object.assign(cfg, pickSky(window.__watchWx, window.__watchSeed != null));
     const name = (id) => players.find((p) => p.id === id)?.name ?? '';
     let s = null;
     const kits = teamKits(cfg.teams[0], cfg.teams[1]);
@@ -134,14 +145,15 @@ async function goWatch() {
 }
 
 // 3Dの試合（自分を操作する）を始める。cfg：createMatch に渡すもの（cfg.me あり）。ends：試合終了のボタン。onEnd(summary)：終わったとき
-async function startLive({ cfg, meInfo, name, ends, tag, onBack, onAgain, onEnd }) {
+async function startLive({ cfg, meInfo, name, ends, tag, wx, onBack, onAgain, onEnd }) {
   const [{ matchScene, teamKits }, { showPlay }, { createControls }, { makeOverlay }, { toScreen }, E, { setEar }] = await Promise.all([
     import('./three/matchview.js'), import('./screens/play.js'), import('./play/controls.js'), import('./play/overlay.js'), import('./play/ground.js'), import('./match/engine.js'), import('./screens/msound.js'),
   ]);
   const kits = teamKits(cfg.teams[0], cfg.teams[1]);
   cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
+  cfg.difficulty ??= settings.get('difficulty');   // 難易度（設定。相手の反応と寄せ。engine.js）
   const mode = settings.get('control') === 'easy' ? 'easy' : 'standard';   // 操作の型（設定。スタンダード／かんたん）
-  const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag, easy: mode === 'easy' });
+  const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag, wx, easy: mode === 'easy' });
   const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
   setEar(s.camera);   // 観客の声（アウェイ席）の左右の向きはカメラから
   const ctl = createControls(P.pad, s, ov, { mode, act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelHit: P.duelHit, duelResult: P.duelResult, duelNext: P.duelNext, setpiece: P.setpiece, stickCenter: P.stickCenter });
@@ -177,10 +189,11 @@ async function goPlay() {
     const ids = clubs.map((c) => c.id), T = window.__playTeams, hm = T?.[0] ?? ids[Math.floor(Math.random() * ids.length)];
     let aw = T?.[1] ?? hm; while (aw === hm) aw = ids[Math.floor(Math.random() * ids.length)];
     const cfg = exhibition(clubs, players, hm, aw, { halfMin: settings.get('matchMin'), seed: window.__playSeed });
+    const sky = pickSky(window.__playWx, window.__playSeed != null); Object.assign(cfg, sky);
     const mine = cfg.teams[0].xi.find((x) => x.role.g === 'CF') || cfg.teams[0].xi.find((x) => x.role.g === 'AM') || cfg.teams[0].xi[10];
     cfg.me = mine.p.id; cfg.meSet = 'all';   // 練習試合：攻めのセットプレー（CK・FK・PK・近くのスローイン）はいつも自分が蹴る
     const name = (id) => players.find((p) => p.id === id)?.name ?? '';
-    L = await startLive({ cfg, meInfo: { name: mine.p.name, num: mine.p.num, pos: mine.p.pos_detail || mine.p.pos }, name, onBack: () => { L?.stop(); goTitle(); }, onAgain: start });
+    L = await startLive({ cfg, meInfo: { name: mine.p.name, num: mine.p.num, pos: mine.p.pos_detail || mine.p.pos }, name, wx: skyText(sky), onBack: () => { L?.stop(); goTitle(); }, onAgain: start });
   };
   start();
 }
@@ -200,7 +213,7 @@ async function playCareerMatch(s) {
     const done = (sum) => { if (out) return; out = true; L?.stop(); audio.quiet(); stage.paused = true; resolve(Lv.liveResult(s, sum, info)); };
     startLive({
       cfg, name, meInfo: { name: meName, num: me.num, pos: me.pos },
-      tag: `${label}・${info.home ? 'ホーム' : 'アウェイ'}${info.subAt ? `・${info.subAt}分から出場` : ''}`,
+      tag: `${label}・${info.home ? 'ホーム' : 'アウェイ'}${info.subAt ? `・${info.subAt}分から出場` : ''}`, wx: info.wx,
       ends: [{ label: '試合結果へ', primary: true, on: () => done(L.finish()) }],
       onBack: async () => { if (await ask('試合をやめますか？', '残りの時間は自動で進めて、<wbr>結果を決めます。', '試合をやめる', false, '続ける')) done(L.finish()); },
     }).then((x) => { L = x; });
