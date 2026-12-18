@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { canvas2d, canvasTex } from './util.js';
 import { PALETTE, SHIRT_Y, HEAD_Y, GUTTER } from './body.js';
+import { BROW_SHAPES, HAIRLINES } from './looks.js';
 
 const FONT = (px, w = 700) => `${w} ${px}px Oswald, "Arial Narrow", "Helvetica Neue", sans-serif`;
 const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -36,12 +37,13 @@ export function strandAlpha(img, { flipY = false, res = 1024 } = {}) {
 
 // グレーの画像（白＝塗る）を、透明度の画像に直す。大きさごとに一度だけ作って使い回す
 const masks = new WeakMap();
-function alphaMask(img, w, h) {
+// ch：0・1・2 なら その色（赤・緑・青）だけをマスクにする（1枚の画像に3つの形を入れたもの：brows_thin・brows_thick・hairline）
+function alphaMask(img, w, h, ch = -1) {
   let by = masks.get(img); if (!by) masks.set(img, (by = new Map()));
-  const key = w + 'x' + h; if (by.has(key)) return by.get(key);
+  const key = w + 'x' + h + ':' + ch; if (by.has(key)) return by.get(key);
   const c = canvas2d(w, h), g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
   const d = g.getImageData(0, 0, w, h), a = d.data;
-  for (let i = 0; i < a.length; i += 4) { const v = (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) * (a[i + 3] / 255); a[i] = a[i + 1] = a[i + 2] = 255; a[i + 3] = v; }
+  for (let i = 0; i < a.length; i += 4) { const v = (ch >= 0 ? a[i + ch] : a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) * (a[i + 3] / 255); a[i] = a[i + 1] = a[i + 2] = 255; a[i + 3] = v; }
   g.putImageData(d, 0, 0); by.set(key, c); return c;
 }
 
@@ -94,10 +96,13 @@ export function paintKit(c, o) {
   if (o.face) {
     layer(o.face, 'source-over');
     if (o.brows) {
-      const m = alphaMask(o.brows, hw, hh), t = canvas2d(hw, hh), tg = t.getContext('2d');
+      // まゆの作り分け（2026-12-18）：o.brow＝{ shape: 'straight'|'arch'|'down', thick: 0|1, dens: 濃さ（0.6〜1）, dy: 上下（mm。＋で上＝目から遠い） }。なければ いままでの brows.png
+      const b = o.brow, src = b && (b.thick ? o.browsThick : o.browsThin), ch = src ? Math.max(0, BROW_SHAPES.indexOf(b.shape)) : -1;
+      const m = alphaMask(src || o.brows, hw, hh, ch), t = canvas2d(hw, hh), tg = t.getContext('2d');
       tg.fillStyle = o.browColor || mix(o.hair || '#1c1612', '#17110c', 0.42); tg.fillRect(0, 0, hw, hh);
       tg.globalCompositeOperation = 'destination-in'; tg.drawImage(m, 0, 0);
-      g.drawImage(t, hx0, hy0);
+      const dy = src ? -((b.dy || 0) / 1000) * (hh - 2 * M) / (HEAD_Y[1] - HEAD_Y[0]) : 0;
+      g.save(); if (src) g.globalAlpha = Math.max(0.3, Math.min(1, b.dens ?? 1)); g.drawImage(t, hx0, hy0 + dy); g.restore();
     } else {
       const u = hw / 256;
       for (const s of [-1, 1]) {
@@ -122,6 +127,13 @@ export function paintKit(c, o) {
     const m = alphaMask(o.scalp, hw, hh), t = canvas2d(hw, hh), tg = t.getContext('2d');
     tg.fillStyle = o.hair; tg.fillRect(0, 0, hw, hh); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(m, 0, 0);
     g.drawImage(t, hx0, hy0);
+    // 生え際の形（2026-12-18、ゆうてぃー「全員おでこ全開」）：o.hairline＝'m'|'straight'|'round'。ひたいを 6〜9mm 下げる（地肌に見える髪。3D の髪はそのまま）
+    const hi = o.hairlineImg && HAIRLINES.indexOf(o.hairline);
+    if (hi >= 0) {
+      const hm = alphaMask(o.hairlineImg, hw, hh, hi), u = canvas2d(hw, hh), ug = u.getContext('2d');
+      ug.fillStyle = o.hairStyle === 'buzz' ? mix(o.hair, o.skin, 0.2) : o.hair; ug.fillRect(0, 0, hw, hh); ug.globalCompositeOperation = 'destination-in'; ug.drawImage(hm, 0, 0);
+      g.save(); g.globalAlpha = o.hairStyle === 'buzz' ? 0.8 : 1; g.drawImage(u, hx0, hy0); g.restore();
+    }
   } else {
   // 髪の生え際：ひたい → こめかみ → もみあげ → 耳の後ろ → えりあし
   const line = [[0, 1.758], [0.45, 1.757], [0.8, 1.748], [1.0, 1.722], [1.12, 1.690], [1.2, 1.668], [1.34, 1.664], [1.42, 1.700], [1.62, 1.712], [1.86, 1.690], [2.1, 1.655], [2.5, 1.632], [Math.PI, 1.628]];
@@ -155,8 +167,9 @@ export function paintKit(c, o) {
       const lid = g.createLinearGradient(0, cy - r * 1.0, 0, cy - r * 0.35);
       lid.addColorStop(0, 'rgba(48,26,18,0.55)'); lid.addColorStop(0.5, 'rgba(60,34,24,0.22)'); lid.addColorStop(1, 'rgba(60,34,24,0)');
       g.fillStyle = lid; g.fillRect(ex, y0, w, cy - r * 0.35 - y0);
-      // 目の光（上からの光の映りこみ）：これがないと目が死んで見える。左右とも同じ側に入る。くっきりした点と、ぬれたつやの淡い光
-      g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(cx - r * 0.32, cy - r * 0.30, r * 0.19, 0, 7); g.fill();
+      // 目の光（上からの光の映りこみ）：これがないと目が死んで見える。左右とも同じ側に入る。くっきりした点と、ぬれたつやの淡い光。
+      //   点は粗さの画像の青にも描き、肌のシェーダーが自分で光らせる（2026-12-18、ゆうてぃー「まだ目に光が見えない」：まぶたの影の中で灰色になっていた）
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + CATCH[0] * r, cy + CATCH[1] * r, CATCH[2] * r, 0, 7); g.fill();
       g.fillStyle = 'rgba(255,255,255,0.40)'; g.beginPath(); g.ellipse(cx + r * 0.34, cy + r * 0.40, r * 0.16, r * 0.08, -0.4, 0, 7); g.fill();
     }
   }
@@ -181,6 +194,8 @@ let fontLoaded = false; fontReady.then(() => { fontLoaded = true; });
 // 全選手で共有する（GK の長そでだけ別）。flipY：手作りモデルは true、GLB は false
 // 緑＝粗さ（three.js は緑を読む）、赤＝肌の印（gltfPlayer.js の肌のシェーダーが読む：赤い光の回りこみ・暖かい影）。
 // face（顔のつやの画像。scripts/model_mpfb/head.py の face_rough.png）があれば、頭の区画に描く（額・鼻すじ・くちびるはややつや、ほお・あごはつや消し）
+// 目の光の点：虹彩の中心からの位置と半径（虹彩の半径が 1）。kit の目と、粗さの画像の青（gltfPlayer.js の肌のシェーダーが光らせる）で同じ
+const CATCH = [-0.30, -0.24, 0.22];
 const ROUGH = { shirt: 0.74, head: 0.56, hairtex: 0.5, eyes: 0.06, skin: 0.58, hair: 0.5, shorts: 0.68, socks: 0.9, boots: 0.32, sleeve: 0.74, cuff: 0.74, upperArm: 0.58, forearm: 0.58, hand: 0.6, shortsTrim: 0.68, sockTrim: 0.9, ear: 0.56, bootSole: 0.7, bootAccent: 0.4, spare: 0.8 };
 const SKIN = new Set(['skin', 'upperArm', 'forearm', 'hand', 'ear']);
 const roughCache = new Map();
@@ -188,8 +203,9 @@ export function roughnessTexture({ flipY = true, gk = false, longSleeve = false,
   let by = roughCache.get(face || 'none'); if (!by) roughCache.set(face || 'none', (by = new Map()));
   const key = `${flipY}|${gk}|${longSleeve}`; if (by.has(key)) return by.get(key);
   const S = face ? 1024 : 256, c = canvas2d(S, S), g = c.getContext('2d');
-  const put = (v, x, y, w, h, skin = 0) => { g.fillStyle = `rgb(${skin ? 255 : 0},${Math.round(v * 255)},0)`; g.fillRect(x, y, w, h); };
-  put(ROUGH.shirt, 0, 0, S, S / 2); put(ROUGH.head, 0, S / 2, S / 2, S / 4, 1); put(ROUGH.hairtex, S / 2, S / 2, S / 4, S / 4); put(ROUGH.eyes, S * 0.75, S / 2, S / 4, S / 4);
+  const put = (v, x, y, w, h, skin = 0) => { g.fillStyle = `rgb(${Math.round(skin * 255)},${Math.round(v * 255)},0)`; g.fillRect(x, y, w, h); };
+  put(ROUGH.shirt, 0, 0, S, S / 2); put(ROUGH.head, 0, S / 2, S / 2, S / 4, 1); put(ROUGH.hairtex, S / 2, S / 2, S / 4, S / 4); put(ROUGH.eyes, S * 0.75, S / 2, S / 4, S / 4, 0.45);    // 目も肌の半分ほど：空の青い光で白目が青白く見えないように（2026-12-18）
+  { const w = S / 4, r = w * 0.165; g.fillStyle = `rgb(0,${Math.round(ROUGH.eyes * 255)},255)`; g.beginPath(); g.arc(S * 0.75 + w / 2 + CATCH[0] * r, S / 2 + w / 2 + CATCH[1] * r, CATCH[2] * r, 0, 7); g.fill(); }   // 青＝目の光（自分で光る）
   if (face) {
     const w = S / 2, h = S / 4, t = canvas2d(w, h), tg = t.getContext('2d'); tg.drawImage(face, 0, 0, w, h);
     const d = tg.getImageData(0, 0, w, h), a = d.data;

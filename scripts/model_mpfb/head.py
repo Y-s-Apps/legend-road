@@ -139,11 +139,11 @@ def textures(M0, einfo, outdir, zh):
     #   さらに「人中が長すぎる」→ けずるのは上のふち 約 1mm に（けずるほど肌の部分＝人中が長く見える）
     ul = LIP * UP; ul2 = ul * np.roll(ul, 2, axis=0); ul4 = ul * np.roll(ul, 7, axis=0)    # 上くちびるの上のふちを 2・7 画素（約 1・3.3mm）けずった形
     lipm = blur(LIP * (1 - UP) + ul2, 1.1); over((156, 86, 80), 0.36 * lipm ** 1.6)        # くちびる：肌より少し濃く、くすんだ赤
-    over((108, 58, 54), 0.26 * blur(ul4, 1.2))                                                # 上くちびるの合わせ目に近いところは濃い
+    over((108, 58, 54), 0.18 * blur(ul4, 1.2))                                                # 上くちびるの合わせ目に近いところは濃い（0.26 → 0.18：合わせ目が太い黒い線に見え、口が少し開いて見えた）
     low = LIP * (1 - np.clip(UP * 1.5, 0, 1)); sh = np.clip(np.roll(low, 8, axis=0) - LIP, 0, 1)
     over((88, 56, 48), 0.50 * blur(sh, 2.4))                                                  # 下くちびるの下の影
     over((214, 158, 146), 0.12 * np.clip(blur(low, 1.6) * 2 - 1, 0, 1) * (1 - blur(UP, 1.0)))   # 下くちびるのふくらみの明るいところ
-    over((72, 38, 36), 0.50 * lipm * blur(np.clip(1 - AOc * 1.02, 0, 1) * 6, 0.7).clip(0, 1))          # くちびるの合わせ目（細い線）
+    over((86, 46, 42), 0.30 * lipm * blur(np.clip(1 - AOc * 1.02, 0, 1) * 6, 0.6).clip(0, 1))          # くちびるの合わせ目（細い線。2026-12-18 ゆうてぃー「少し半開きに見える」→ 0.50 から薄く、赤茶に）
     over((58, 38, 34), 0.32 * blur(LL, 1.1))
     over((20, 14, 12), 0.95 * np.clip(blur(LU, 1.0) * 1.6, 0, 1))
     out = np.dstack([rgb[:, :, ::-1], al[..., None] * 255]); cv2.imwrite(os.path.join(outdir, 'face_01.png'), np.clip(out, 0, 255).astype(np.uint8))
@@ -155,27 +155,40 @@ def textures(M0, einfo, outdir, zh):
         q = lin(np.stack([x, y], 1)); bad = np.isnan(q[:, 0])
         if bad.any(): _, i = tree.query(np.stack([x, y], 1)[bad], k=3); q[bad] = uvh[fr][i].mean(1)
         return q[:, 0] / 0.5 * Wd, (q[:, 1] - 0.5) / 0.25 * Hd
-    SS = 4; base = np.zeros((Hd * SS, Wd * SS), np.uint8); hairs = np.zeros((Hd * SS, Wd * SS), np.uint8); rng = np.random.default_rng(7); ey = einfo['r']['c'][1]
+    SS = 4; ey = einfo['r']['c'][1]
+    dn = lambda a: cv2.resize(a, (Wd, Hd), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    def draw_brow(by, bh, n_hair=420, top=0.74, tilt=0.0):
+        """まゆのマスク（0〜1）：by(t)＝中心の高さ、bh(t)＝太さの半分。t は眉頭 0 〜 眉尻 1"""
+        base = np.zeros((Hd * SS, Wd * SS), np.uint8); hairs = np.zeros((Hd * SS, Wd * SS), np.uint8); rng = np.random.default_rng(7)
+        for side in (-1, 1):
+            ux, uy = to_px(side * bx(tt), by(tt) + bh(tt)); lx, ly = to_px(side * bx(tt), by(tt) - bh(tt))
+            for i in range(len(tt) - 1):
+                quad = np.array([[ux[i], uy[i]], [ux[i + 1], uy[i + 1]], [lx[i + 1], ly[i + 1]], [lx[i], ly[i]]]) * SS
+                cv2.fillPoly(base, [np.round(quad).astype(np.int32)], int(255 * fade(tt[i])), cv2.LINE_AA)
+            for _ in range(n_hair):
+                t = rng.random() ** 0.85; x0 = bx(t); y0 = by(t) + (rng.random() - 0.5) * 1.7 * bh(t)
+                slope = (by(min(1, t + 0.02)) - by(max(0, t - 0.02))) / (bx(min(1, t + 0.02)) - bx(max(0, t - 0.02)))      # まゆの線の傾き（毛はそれに沿って寝る）
+                ang = np.radians(58 - 46 * min(1, t / 0.2)) if t < 0.2 else np.radians(12 - 34 * (t - 0.2)) + np.arctan(slope) * tilt
+                ang += np.radians(rng.normal(0, 6)); ln = 0.0026 + 0.0016 * rng.random()
+                px, py = to_px(np.array([x0, x0 + np.cos(ang) * ln]) * side, np.array([y0, y0 + np.sin(ang) * ln]))
+                cv2.line(hairs, (int(px[0] * SS), int(py[0] * SS)), (int(px[1] * SS), int(py[1] * SS)), int(255 * fade(t)), 1, cv2.LINE_AA)
+        return np.clip(0.50 * blur(dn(base), 1.15) + 0.36 * blur(dn(hairs), 0.65), 0, top)
     # まゆ（2026-12-18、日本人に寄せる）：男性のまゆは山を作らず平らで太め、東アジア人はまゆの位置が高く上まぶたが広い（PMC5587258）。
     #   瞳の中心から まゆの上のふちまで 25mm 前後（男性はこれより低いと眼瞼下垂の目安）、韓国人の瞳〜まゆ 23mm（Yoon & Ahn 2019）。前は上のふちが 19mm と低く、山と下がった眉尻で欧米ふうに見えた → 24mm、山なし
     bx = lambda t: 0.0125 + 0.0465 * t                                                    # 眉頭（0）〜 眉尻（1）
     by = lambda t: ey + BROW_Y + 0.0022 * np.sin(np.pi * np.minimum(1, t / 0.7) * 0.5) - 0.0040 * np.maximum(0, t - 0.7) / 0.3
     bh = lambda t: 0.0034 * (1 - 0.62 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分（2026-12-18 ゆうてぃー「眉毛も濃い」→ 3.9mm から細く）
     tt = np.linspace(0, 1, 49); fade = lambda t: 0.5 + 0.5 * mo.sm(0.0, 0.28, t)          # 眉頭はうすく（毛がまばら）
-    for side in (-1, 1):
-        ux, uy = to_px(side * bx(tt), by(tt) + bh(tt)); lx, ly = to_px(side * bx(tt), by(tt) - bh(tt))
-        for i in range(len(tt) - 1):
-            quad = np.array([[ux[i], uy[i]], [ux[i + 1], uy[i + 1]], [lx[i + 1], ly[i + 1]], [lx[i], ly[i]]]) * SS
-            cv2.fillPoly(base, [np.round(quad).astype(np.int32)], int(255 * fade(tt[i])), cv2.LINE_AA)
-        for _ in range(420):
-            t = rng.random() ** 0.85; x0 = bx(t); y0 = by(t) + (rng.random() - 0.5) * 1.7 * bh(t)
-            ang = np.radians(58 - 46 * min(1, t / 0.2)) if t < 0.2 else np.radians(12 - 34 * (t - 0.2))
-            ang += np.radians(rng.normal(0, 6)); ln = 0.0026 + 0.0016 * rng.random()
-            px, py = to_px(np.array([x0, x0 + np.cos(ang) * ln]) * side, np.array([y0, y0 + np.sin(ang) * ln]))
-            cv2.line(hairs, (int(px[0] * SS), int(py[0] * SS)), (int(px[1] * SS), int(py[1] * SS)), int(255 * fade(t)), 1, cv2.LINE_AA)
-    dn = lambda a: cv2.resize(a, (Wd, Hd), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-    brows = np.clip(0.50 * blur(dn(base), 1.15) + 0.36 * blur(dn(hairs), 0.65), 0, 0.74)     # 地肌がすけて見える濃さ（前は 0.84・0.94 で、ぬりつぶしに見えた）
+    brows = draw_brow(by, bh)                                                             # 地肌がすけて見える濃さ（前は 0.84・0.94 で、ぬりつぶしに見えた）
     cv2.imwrite(os.path.join(outdir, 'brows.png'), (brows * 255).astype(np.uint8))
+    # まゆの作り分け（2026-12-18、ゆうてぃー「眉の太さ（細い〜かなり太く濃い）、形（ストレート・アーチ・下がり眉）」）：
+    #   brows_thin.png・brows_thick.png の 赤＝ストレート、緑＝アーチ（眉山がはっきり）、青＝下がり眉。kit.js が o.brow で選ぶ（濃さ・上下の位置も）
+    SHAPES = [lambda t: ey + BROW_Y + 0.0010 * np.sin(np.pi * np.minimum(1, t / 0.8) * 0.5) - 0.0012 * np.maximum(0, t - 0.8) / 0.2,
+              lambda t: ey + BROW_Y + 0.0046 * np.sin(np.pi * np.minimum(1, t / 0.6) * 0.5) - 0.0070 * np.maximum(0, t - 0.6) / 0.4,
+              lambda t: ey + BROW_Y + 0.0008 * np.sin(np.pi * np.minimum(1, t / 0.3) * 0.5) - 0.0062 * np.clip(t - 0.25, 0, 1) ** 1.2 / 0.75 ** 1.2]
+    for nm, k, nh, top in (('thin', 0.66, 300, 0.70), ('thick', 1.25, 640, 0.80)):
+        bhk = lambda t, k=k: 0.0034 * k * (1 - 0.64 * np.clip(t, 0, 1) ** 1.4) * np.clip(t / 0.07, 0.4, 1) + 0.0003
+        cv2.imwrite(os.path.join(outdir, f'brows_{nm}.png'), (np.dstack([draw_brow(f, bhk, nh, top, 0.8) for f in SHAPES[::-1]]) * 255).astype(np.uint8))   # cv2 は BGR
     # --- 生え際（地肌に見える髪）：白＝髪の色。ふちは細かい毛でぼかす ---
     rs = np.random.default_rng(3); noise = cv2.resize(rs.random((Hd // 2, Wd)).astype(np.float32), (Wd, Hd), interpolation=cv2.INTER_LINEAR); noise = cv2.GaussianBlur(noise, (0, 0), 0.6)
     hs = blur(HS, 1.5)
@@ -188,6 +201,19 @@ def textures(M0, einfo, outdir, zh):
     # センターパート：正面〜頭頂の中心線に細く自然な分け目の地肌を描く（白く目立ちすぎないよう毛根の陰を残す）
     pm = np.clip(blur(PART, 0.55) * (0.68 + 0.20 * (noise - 0.5)), 0, 0.68)
     cv2.imwrite(os.path.join(outdir, 'scalp_part.png'), (np.clip(scalp * (1 - pm), 0, 1) * 255).astype(np.uint8))
+    # 生え際の形（2026-12-18、ゆうてぃー「全員おでこが広いオールバック」「生え際を少し下げて、自然な M字・直線・丸みに」）：
+    #   hairline.png の 赤＝M字（真ん中だけ 6mm 下がる）、緑＝直線（ひたいを 7mm 下げて水平に）、青＝丸み（真ん中を 9mm 下げ、こめかみへ丸く）。
+    #   kit.js が地肌に見える髪として髪の色でぬる（o.hairline）。3D の髪の殻は変えない。頭の区画の画素は、横＝頭のまわりの角度、縦＝高さそのもの
+    u = (np.arange(Wd) + 0.5) / Wd * 0.5; v = 0.5 + (np.arange(Hd) + 0.5) / Hd * 0.25
+    AZ, Y = np.meshgrid(np.abs((u - G) / (0.5 - 2 * G) - 0.5) * 2 * np.pi, HEAD_Y[1] - (v - 0.5 - G) / (0.25 - 2 * G) * (HEAD_Y[1] - HEAD_Y[0]))
+    hl = np.interp(AZ, HAIRLINE[:, 0], HAIRLINE[:, 1]); front = AZ < 1.15
+    lines = [hl - 0.006 * np.exp(-(AZ / 0.22) ** 2),
+             np.where(AZ < 0.9, np.minimum(hl, HAIRLINE[0, 1] - 0.007), hl),
+             hl - 0.009 * np.cos(np.clip(AZ / 0.95, 0, 1) * np.pi / 2) ** 1.5]
+    def hair_band(line):
+        hsn = blur((Y > line).astype(np.float32), 1.5)
+        return np.clip((hsn - 0.5) * 3.2 + 0.5 + (noise - 0.5) * 0.9, 0, 1) ** 0.8 * front * (Y < hl + 0.012)
+    cv2.imwrite(os.path.join(outdir, 'hairline.png'), (np.dstack([hair_band(l) for l in lines[::-1]]) * 255).astype(np.uint8))      # cv2 は BGR
     return dict(ao=ao_w)
 
 # ---- 髪型 ----

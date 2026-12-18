@@ -166,14 +166,19 @@ def unfold(out, tries=10):
     F0 = fn(P); a0 = np.linalg.norm(F0, axis=1); live = a0 > 1e-7
     mo_ = out['morph']
     # 1つずつと、顔のパターン＋顔立ち（looks.js の RACES：欧米・アフリカ・南米）の組み合わせで調べる。組み合わせで裏返るときは顔立ちのほうだけ弱める（アジアの顔は変えない）
+    #   パーツ（faces.py の PARTS）は −1 でも調べ、パーツどうし・顔のパターンとのでたらめな組み合わせ（毎回同じ）でも調べる。組み合わせで裏返るときはパーツのほうを弱める
+    from faces import PARTS, ONE_WAY
     races = [{'face_eu': 1.0}, {'face_af': 1.0}, {'face_eu': 0.6, 'face_af': 0.35}] if 'face_eu' in mo_ else []
-    combos = [{k: 1.0} for k in mo_] + [{f: 1.0, **r} for f in mo_ if f not in ('face_eu', 'face_af') for r in races] + races[2:]
+    parts = ['face_' + k for k in PARTS if 'face_' + k in mo_]; shapes = [f for f in mo_ if f not in ('face_eu', 'face_af') and f not in parts]
+    rng = np.random.default_rng(11)
+    rand = [{**({str(rng.choice(shapes)): 1.0} if shapes else {}), **{str(p): 1.0 if p[5:] in ONE_WAY else float(rng.choice([-1.0, 1.0])) for p in rng.choice(parts, 4, replace=False)}} for _ in range(24)] if len(parts) >= 4 else []
+    combos = [{k: 1.0} for k in mo_] + [{p: -1.0} for p in parts if p[5:] not in ONE_WAY] + [{f: 1.0, **r} for f in shapes for r in races] + races[2:] + rand
     for cb in combos:
         for _ in range(tries):
             F = fn(P + sum(mo_[k][0] * w for k, w in cb.items())); bad = live & ((F * F0).sum(1) < 0.1 * np.linalg.norm(F, axis=1) * a0)
             if not bad.any(): break
             v = np.unique(T[bad])
-            for k in [k for k in cb if k in ('face_eu', 'face_af')] or list(cb): mo_[k][0][v] *= 0.6; mo_[k][1][v] *= 0.6
+            for k in [k for k in cb if k in ('face_eu', 'face_af')] or [k for k in cb if k in parts] or list(cb): mo_[k][0][v] *= 0.6; mo_[k][1][v] *= 0.6
 
 def group_normals(P, T, nk):
     """同じ nk（＝同じ場所・同じ殻）の頂点は法線をそろえる（UV の切れ目で光の線が出ないように）"""
@@ -271,7 +276,8 @@ def face_light(body, M, flat=0.0):
         # 口の中：合わせ目より奥で、外から光が届かない頂点（光線の陰が最低の 0.42 に近い）。軽くした合わせ目のすき間から、口の奥の正面を向いた面が
         #   のぞいて、肌の色で明るく見えていた（頭の画像の横顔のあたりを使うため）。ここは暗く、法線を正面へ（映り込みを小さく）
         cav = mo.sm(zs + 0.001, zs + 0.003, Pf[:, 2]) * mo.sm(0.03, 0.02, np.abs(Pf[:, 1] - ys)) * (np.abs(Pf[:, 0]) < 0.06) * mo.sm(0.55, 0.46, C0)
-        C[ok] = (C[ok] * (1 - deep) + C0 * deep) * (1 - 0.5 * deep) * (1 - 0.8 * cav)
+        # 暗くする量（2026-12-18、ゆうてぃー「少し半開きに見える」）：合わせ目 0.5 → 0.3、口の中 0.8 → 0.65（黒い すき間に見えないように。口の中が白く光らない程度は残す）
+        C[ok] = (C[ok] * (1 - deep) + C0 * deep) * (1 - 0.3 * deep) * (1 - 0.65 * cav)
         # 頂点カラーは映り込みを暗くしないので、法線も正面へ向ける（上向き・下向きの面をななめから見ると、空の映り込みで白く光る）
         N = body['N']; dk = np.maximum(deep, cav)[:, None]; n = N[ok] * (1 - dk) + np.array([0, 0, -1.0]) * dk; N[ok] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         for nm, (dP, dN) in body['morph'].items(): dN[ok] *= 1 - dk

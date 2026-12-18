@@ -98,6 +98,8 @@ function skinShader(mat) {
       .replace('#include <common>', '#include <common>\nfloat lrSkin = 0.0;')
       .replace('#include <lights_physical_pars_fragment>', SKIN_PARS)
       .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_ROUGHNESSMAP\n\tlrSkin = texture2D( roughnessMap, vRoughnessMapUv ).r;\n#endif')
+      // 目の光（2026-12-18）：粗さの画像の青＝目の光の点。光の当たり方によらず白く光らせる（まぶたの影の中でも見える）
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_ROUGHNESSMAP\n\ttotalEmissiveRadiance += vec3( 0.9 ) * smoothstep( 0.35, 0.9, texture2D( roughnessMap, vRoughnessMapUv ).b );\n#endif')
       .replace('#include <color_fragment>', `#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
 	diffuseColor.rgb *= mix( vColor.rgb, pow( max( vColor.rgb, vec3( 1e-4 ) ), vec3( 0.86, 1.0, 1.12 ) ), lrSkin );
 #endif

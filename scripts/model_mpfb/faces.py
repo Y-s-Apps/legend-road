@@ -60,3 +60,25 @@ FACES = {
     # af：アフリカ（鼻が広く、くちびるが厚い。鼻先が下へ長くなりすぎないよう整える）
     'af': ETH('african', 1.0) + [('nose/nose-scale-vert-decr', 0.30), ('nose/nose-trans-up', 0.20), ('nose/nose-point-up', 0.22)],
 }
+
+# パーツ（2026-12-18、ゆうてぃー「4人を並べると、輪郭とまゆの角度以外は目・鼻・口がほぼコピペ」「数値を控えめにすると変化が見えない」）：
+#   顔のパターン（上）とは別に、目・鼻・口・まゆを1つずつ動かすモーフ。重みは looks.js の PARTS（範囲 −1〜+1。負は逆向き）。
+#   1.0 で、いままでの顔のパターンに入っていたパーツの係数（0.15〜0.45）の 2〜3 倍。動く量は最大の頂点で（ ）の中
+PARTS = {
+    'eye_narrow': LR('eye-height1-decr', 0.8) + LR('eye-height2-decr', 0.95) + LR('eye-height3-decr', 0.6) + LR('eye-epicanthus-in', 0.8) + LR('eye-eyefold-down', 0.8) + LR('eye-scale-incr', 0.25),   # 切れ長・一重寄り（4.6mm）
+    'eye_round': LR('eye-height1-incr', 0.45) + LR('eye-height2-incr', 0.65) + LR('eye-height3-incr', 0.35) + LR('eye-eyefold-up', 0.9) + LR('eye-epicanthus-out', 0.5) + LR('eye-scale-incr', 0.35),       # 縦にぱっちり・二重寄り（4.5mm。0.9 などでは白目が出すぎて見開いた目に）
+    'eye_tilt': LR('eye-corner1-up', 1.4) + LR('eye-corner2-down', 0.8),                                    # ＋ツリ目／−タレ目（目じり 2.6mm）
+    'eye_wide': LR('eye-scale-incr', 1.0) + LR('eye-height1-decr', 0.45) + LR('eye-height2-decr', 0.5) + LR('eye-height3-decr', 0.3),   # 目の横幅（2.6mm）
+    'eye_apart': LR('eye-trans-out', 0.9),                                                                  # ＋離れ目／−寄り目（4.1mm）
+    'nose_high': [('nose/nose-scale-depth-incr', 0.6), ('nose/nose-width1-decr', 0.6), ('nose/nose-width2-decr', 0.6), ('nose/nose-greek-incr', 0.4), ('nose/nose-trans-forward', 0.3)],   # 鼻すじが細く高い（7.9mm）
+    'nose_broad': [('nose/nose-width1-incr', 1.0), ('nose/nose-width2-incr', 1.0), ('nose/nose-volume-incr', 0.3)],                   # 鼻すじが太い（3.2mm）
+    'nose_bulb': [('nose/nose-flaring-incr', 0.65), ('nose/nose-width3-incr', 0.6), ('nose/nose-nostrils-width-incr', 0.5), ('nose/nose-point-width-incr', 0.7)],   # 小鼻が張った団子鼻（7mm。10mm では鼻の穴が上を向いて大きく見えた）
+    'nose_long': [('nose/nose-scale-vert-incr', 0.9)],                                                       # 鼻の長さ（5mm）
+    'lip_thick': [('mouth/mouth-upperlip-volume-incr', 0.6), ('mouth/mouth-lowerlip-volume-incr', 0.6), ('mouth/mouth-upperlip-height-incr', 0.55), ('mouth/mouth-lowerlip-height-incr', 0.55)],   # くちびるの厚さ（前へ出すより上下に厚く。前へ 0.8 だと とがった口に見えた）
+    'mouth_wide': [('mouth/mouth-scale-horiz-incr', 0.9)],                                                   # 口の横幅（5.6mm）
+    'mouth_low': [('mouth/mouth-trans-down', 0.7)],                                                          # 人中の長さ（口を下へ。6.4mm）
+    'brow_low': [('eyebrows/eyebrows-trans-down', 0.55), ('eyebrows/eyebrows-trans-forward', 0.45)],         # ＋目とまゆが近い・眉骨が前（精悍）／−遠い（やさしげ）（6.5mm。0.8 では顔のパターンの分と重なって、まゆが目にのった）
+    'brow_angle': [('eyebrows/eyebrows-angle-down', 0.6)],                                                   # ＋眉頭が下がる（きりっと・強いと怒った顔）／−八の字（5.5mm）
+}
+ONE_WAY = {'eye_narrow', 'eye_round', 'nose_high'}       # ＋だけで使う（looks.js の PARTS の min が 0）。ほかは −1 でも使う
+FACES.update(PARTS)

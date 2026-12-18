@@ -11,13 +11,14 @@ const img = (name) => new Promise((ok, ng) => { const i = new Image(); i.onload 
 export async function loadModels() {
   if (M) return M;
   const { loadPlayerModel, playerFromGLTF } = await import('./gltfPlayer.js');
-  const [game, hi, face, headDetail, brows, faceRough, full, fade, buzz, part, straight, curly] = await Promise.all([
+  const [game, hi, face, headDetail, brows, faceRough, full, fade, buzz, part, straight, curly, browsThin, browsThick, hairlineImg] = await Promise.all([
     loadPlayerModel(BASE + 'player.glb'), loadPlayerModel(BASE + 'player_hi.glb').catch(() => null),
     img('face_01.png'), img('head_detail.png'), img('brows.png').catch(() => null), img('face_rough.png').catch(() => null),
     img('scalp_full.png'), img('scalp_fade.png'), img('scalp_buzz.png'), img('scalp_part.png').catch(() => null),
     img('hair_strands.png'), img('hair_strands_curly.png'),
+    img('brows_thin.png').catch(() => null), img('brows_thick.png').catch(() => null), img('hairline.png').catch(() => null),     // まゆの作り分け・生え際の形（2026-12-18）
   ]);
-  M = { game, hi: hi || game, make: playerFromGLTF, images: { face, headDetail, brows, faceRough }, scalp: { full, fade, buzz, part: part || full }, strands: { straight, curly } };
+  M = { game, hi: hi || game, make: playerFromGLTF, images: { face, headDetail, brows, faceRough, browsThin, browsThick, hairlineImg }, scalp: { full, fade, buzz, part: part || full }, strands: { straight, curly } };
   return M;
 }
 export const modelsReady = () => !!M;
