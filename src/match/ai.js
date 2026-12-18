@@ -218,8 +218,8 @@ function gkAI(M, T) {
   const b = tf(T, src);
   let t = gkTarget(b, g.a.gkp);
   // 1対1：相手がボールを持ってペナルティエリアに入り、間に味方がいない
-  const c = M.ball.owner;
-  if (c && c.team !== T.i) {
+  const c = M.ball.owner, hu = g === M.me;   // 人の GK：飛び出し（1対1・こぼれ球）は自分で決める（立ち位置だけ自動）
+  if (c && c.team !== T.i && !hu) {
     const cq = tf(T, c);
     if (cq.z > HZ - BOX_D - 2 && Math.abs(cq.x) < BOX_HW) {
       const cover = T.on.some((p) => p !== g && tf(T, p).z > cq.z + 0.5 && Math.abs(tf(T, p).x - cq.x) < 3);
@@ -227,8 +227,9 @@ function gkAI(M, T) {
     }
   }
   // こぼれ球がゴール前（6m の箱の近く）に来たら取りに出る
-  if (!c && M.ball.y < 2 && Math.abs(b.x) < 11 && b.z > HZ - 9) { const ip = intercept(M, g); const q = tf(T, ip); if (q.z > HZ - 12) t = q; }
+  if (!c && !hu && M.ball.y < 2 && Math.abs(b.x) < 11 && b.z > HZ - 9) { const ip = intercept(M, g); const q = tf(T, ip); if (q.z > HZ - 12) t = q; }
   const w = W(T, t.x, t.z); g.tx = w.x; g.tz = w.z; if (g.task !== 'rush') { g.run = 1.2; g.task = 'gk'; }
+  g.gkAuto = { x: w.x, z: w.z, run: g.run };   // 人の GK の自動の立ち位置（engine.js の gkHumanTick）
 }
 
 // ============ ボールを持った選手の判断 ============

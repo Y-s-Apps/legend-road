@@ -25,7 +25,7 @@
 | 2 | 試合エンジンの薄いところ | シュートの多くがミドル、クロスとスルーパスが少ない。**キックの軌道・さわった判定（2026-12-17 夕の実機の感想）もここで**。#40 の感想（GK の向き・ゴールのあとの反応・勝手に歩く）も | できた（PR #41、マージ済み。中身は §7「試合エンジンの薄いところ（2026-12-17）」）。実機の確認待ち |
 | 3 | かんたん操作 | タップで移動＋なぞる（仕様書「かんたん（片手）」）。決断スローはタップで選ぶ | できた（PR #43、マージ済み。中身は §7「かんたん操作（2026-12-17）」）。実機の確認待ち |
 | 4 | 3D の試合に効かせる | 難易度・スキル・天気・ナイター | できた（ブランチ claude/project-thread-00ukiu → PR #49。#48 のあとにマージ。中身は §7「3D の試合に効かせる（2026-12-18）」）。実機の確認待ち |
-| 5 | GK の操作のしくみ＋動きの組みこみ | 構え・飛ぶ向き・キャッチかはじくか。public/motions の 19 の動きを anim.js に組みこむ（練習の clip.js と同じ形の anim.play。practice-spec/BRIEF2.md §3）：GK のダイブ・起き上がり、トラップ、スライディング、走り・キック・止まる・切り返し・ヘディング・喜ぶ（2026-12-17、ゆうてぃー「いいよ」。Fable ではなくここでソーイが）。GK の横っ飛び・起き上がりは 2026-12-18 に試合の見た目だけ先に入れた（matchview の gkDive。clip.js をそのまま使う） | まだ |
+| 5 | GK の操作のしくみ＋動きの組みこみ | 構え・飛ぶ向き・キャッチかはじくか。public/motions の 19 の動きを anim.js に組みこむ（練習の clip.js と同じ形の anim.play。practice-spec/BRIEF2.md §3）：GK のダイブ・起き上がり、トラップ、スライディング、走り・キック・止まる・切り返し・ヘディング・喜ぶ（2026-12-17、ゆうてぃー「いいよ」。Fable ではなくここでソーイが）。GK の横っ飛び・起き上がりは 2026-12-18 に試合の見た目だけ先に入れた（matchview の gkDive。clip.js をそのまま使う） | できた（ブランチ claude/project-thread-vb5gqt → PR。#48・#49 のあとにマージ。中身は §7「GK の操作と動きの組みこみ（2026-12-19）」）。実機の確認待ち |
 
 並べて進めるもの：
 
@@ -116,21 +116,23 @@ src/ui.js                 DOM の部品（トースト、シート、切り替�
 src/screens/title.js      タイトル画面と設定
 src/screens/camtest.js    試合カメラの試作の画面（スコア、ミニマップ、fps）。いまは開発用（window.__LR.goCameraTest()）
 src/screens/watch.js      試合を見る（試作）：スコア・時計・ミニマップ・出来事の帯（ゴール・ポスト・警告・オフサイド・PK・交代）・速さ ×1/×2/×4・カメラ 広く/近く・試合終了のカード
-src/three/matchview.js    試合エンジンの試合を3Dで描く：22人とボールをコマの間で補間、キック・構え、カメラ、ボールの真下の影、GK の横っ飛びと起き上がり（public/motions の gk_dive・gk_getup を練習の clip.js で再生。見た目だけで、止めるかはエンジンのまま。動きが読めないときは横へ倒れる）、さわった選手の踏みこみ、自分の背中の名前（cfg.meBack）
+src/three/matchview.js    試合エンジンの試合を3Dで描く：22人とボールをコマの間で補間、キック・構え、カメラ（自分が GK のときはゴールの後ろから）、ボールの真下の影、GK の横っ飛びと起き上がり（public/motions の gk_dive・gk_getup を anim.play で。見た目だけで、止めるかはエンジンのまま。動きが読めないときは横へ倒れる）、
+                          受け手のトラップ（足・胸。届く高さで）・ヘディング・スライディング・ゴールのあと喜ぶ（receiveMo・playMo・moTick）、さわった選手の踏みこみ、自分の背中の名前（cfg.meBack）
 src/three/kits.js         ユニフォームの色：J1 20クラブの実際の配色 CLUB_KITS（1st・2nd のシャツ・パンツ・ソックス・文字）と clubKit、表にないクラブはクラブの2色から kitFor、
                           ホームが 1st・アウェイは色が近ければ 2nd の teamKits（a・b は { club, colors, home }）、GK の色。試合・練習で共通
 src/three/ball3d.js       3Dのボールの見た目（makeBall）。試合・練習で共通
 src/play/gesture.js       指の動きの判定（タップ・ダブルタップ・弾く・なぞる・長押し・スティック。仕様書の初期値は G）。試合と練習で共通。長押しのまま動かすと、なぞる（e.long）
 src/play/ground.js        画面の点 ⇄ 芝の上の点（toGround・toScreen・lineToGround）、画面の点 → ゴールの面（toPlaneZ）
 src/play/controls.js      試合の操作：指の動き → humanInput・humanAct。操作の型は設定の control（スタンダード＝スティック＋なぞる／かんたん＝タップで移動・長押しでダッシュ・なぞってドリブル）。
-                          なぞった線の意味（シュート／パス／スペース。かんたんはドリブル・走る道・スルーパスも）、スロー（なぞる・決断・一手。設定のスローの強さ）、決断スローの文字・矢印のタップ
+                          なぞった線の意味（シュート／パス／スペース。かんたんはドリブル・走る道・スルーパスも）、スロー（なぞる・決断・一手。設定のスローの強さ）、決断スローの文字・矢印のタップ。
+                          GK（どちらの型でも同じ）：弾いて跳ぶ（向き・長さ・高さ）、枠へのシュートと相手の PK のスロー、クロスの落ちる所の輪をタップで飛び出す、相手へ弾く・なぞると寄せる、持ったら味方へなぞる
 src/play/duel.js          1対1 の決断スロー（画面なし）：条件 duelSpot、縦へ・中への向き、上乗せ duelBonus（タイミング・空いている側）、スローの進行 createDirector（決断 → 実時間の勝負 → 決断の後の一手、クールダウン）
 src/play/overlay.js       芝の上に描くもの：足元のガイド、なぞった線（蹴る＝ライム、走る・運ぶ＝白）、受け手の輪、スペースの点、ゴールの照準、寄せる相手の印、決断スローの2本の矢印（文字は出さない）、
-                          かんたん操作の行き先（残りの道の細い帯と輪）
+                          かんたん操作の行き先（残りの道の細い帯と輪）、GK：相手のクロスが落ちる所の白い輪（land）
 src/screens/play.js       試合をする（試作）：スコア・時計・ミニマップ（自分を輪で）・スティック・自分の名前とスタミナ・操作の知らせ・ボールが画面の外の印・はじめの案内・スローの暗がりと色落ち・
-                          決断スローの表示（× 0.25 と残り・「縦へ突破」「中へカットイン」・どっちで勝負する？）と結果の歓声／どよめき・試合終了（評価点と記録）
+                          決断スローの表示（× 0.25 と残り・「縦へ突破」「中へカットイン」・どっちで勝負する？）と結果の歓声／どよめき・試合終了（評価点と記録）。GK の案内（跳べ！・PK・キャッチ）と記録（セーブ・失点）
 src/practice/             練習のミニゲーム（Gemini 4 Neon と Gemini が作った。shoot・pass・trap・duel・gk・pk。index.js の GAMES、runPractice(menu, ctx)）。
-                          common/clip.js＝public/motions の動きを再生する（loadClip・playClip・tickClips。anim.js に入れるときの形。引きつぐこと：practice-spec/REPORT2.md §6）
+                          common/clip.js＝src/three/clip.js をそのまま出すだけ（2026-12-19 に試合と共通の場所へ移した）
                           common/（hud.js＝説明 → 3・2・1 → プレー → 結果の共通の進行、scene.js＝3D の部品と後片付け、rng.js）、ゲームごとに logic.js（画面なし）と view.js
 tests/practice_sim.mjs    練習のロジックを画面なしで（何もしない・ふつう・うまいボット、能力55と80の差、止まり、決定性）
 tests/practice_ui.py      練習の画面を3機種で撮る（説明・プレー中・結果。pk はスローも）→ tests/out/pr_*
@@ -143,7 +145,9 @@ src/three/stage.js        3Dの描画、画質の自動調整（重いと 高→
 src/three/stadium.js      ピッチ、ゴール、スタンドと観客、屋根と照明、広告ボード、光。空と光の組 SKY（昼・夜 × 晴れ・くもり・雨・雪。skyKey）、雨でぬれた芝、雨と雪の粒（makePrecip。カメラのまわりだけ）
 src/three/body.js         選手の体。骨17本のスキンメッシュを数値から作る（外部の3Dデータなし）。形は全選手で共有
 src/three/kit.js          選手のテクスチャ1枚：シャツ（柄・背番号・名前。字の本当の高さ＝measureText で帯に合わせる）、顔と髪の生え際、色見本
-src/three/anim.js         動き：立つ・歩く・走る・止まる・蹴る（シュート／パス）・守備の構え・GKの構え
+src/three/anim.js         動き：立つ・歩く・走る・止まる・蹴る（シュート／パス）・守備の構え・GKの構え（手で作る動き）＋ public/motions の動きの再生 anim.play(id, opts)・playing・stopClip(fade)。preloadMotions で先に読む
+src/three/clip.js         public/motions の動き（17本の骨の回転の JSON）を読む・再生する（Gemini が練習用に作った）。loadClip・clipNow・playClip（root・lock・auto）・tickClips・tickAuto・fadeClips。
+                          接地と空中で root の伸ばし方を分ける、足の固定と2本の骨の IK、めり込みの持ち上げ（practice-spec/REPORT2.md §6）
 src/three/player.js       体＋テクスチャ＋動きを組み立てる makePlayer、試作用のユニフォーム KITS
 src/three/scenes.js       タイトルの背景、ビハインドカメラの試作（ドリブル → シュート → 止まる）
 src/three/gltfPlayer.js   外で作った選手モデル（GLB）を読み、makePlayer と同じ形の選手にする（必要なときだけ import() で読む）
@@ -168,7 +172,7 @@ scripts/audio_user/       ゆうてぃーが撮った録音から作る音：mak
 tests/audio_check.py      音の長さ・音量（LUFS・ピーク）・ループのつなぎ目・大きさを測る。tests/audio_preview.html は試聴のページ（npm run dev で開く）
 scripts/mocap/            CMU のモーションキャプチャ → 17本の骨（Gemini。fetch.py・asf_amc.py・retarget.py・skeleton.py・build.py）。元のデータは raw/（.gitignore）
 public/motions/           選手の動き 19：CMU から 10（run_jog・run_sprint・shot_r/l・pass_r/l・stop・cut_180・header・celebrate）、Blender で手作り 9（gk_dive_r/l・gk_getup・gk_getup_l・slide_r/l・trap_r/l・trap_chest。CC0）。
-                          まだゲームでは使っていない（anim.js への組みこみはこれから）
+                          試合で使うのは gk_dive_r/l・gk_getup・gk_getup_l・trap_r/l・trap_chest・header・slide_r/l・celebrate（anim.play）。走り・キック・止まる・切り返しは手で作る動きのまま（§7「GK の操作と動きの組みこみ」）
 scripts/blender/          Blender の動きを作る（Gemini。build_motions.py・motions_def.py・common.py。blender --background --python scripts/blender/build_motions.py）。.blend は raw/（.gitignore）
 tests/motion_check.py     動きの数字（足のすべり・めり込み・ループのつなぎ目・ひざとひじ）。tests/motion_render.py＝前・横・後ろのコマ撮り、tests/dev/motion_view.html＝再生のページ
 tests/smoke.py            起動・manifest・オフライン起動・更新の案内・試合を見る・試作画面のテスト
@@ -237,12 +241,14 @@ tests/dev/watch_frame.py  開発用：ボールが画面の見える範囲（上
 tests/gesture_sim.mjs     指の動きの判定を画面なしで確かめる（node tests/gesture_sim.mjs）
 tests/setpiece_sim.mjs    セットプレーを画面なしで（node tests/setpiece_sim.mjs ai|bot|idle|lab 回数）：AI の直接 FK・PK・CK の数字、自分がキッカーの回数と結果、lab＝決めた場所の FK・PK・CK をねらいごとに（LAB=fk,pk,ck）
 tests/setpiece.py         セットプレーを画面で（python3 tests/setpiece.py 15 se max）：FK・CK・PK・スローインの待ち（案内・カメラ）→ なぞる → 蹴る（PK は 0.3倍、壁が跳ぶ）→ tests/out/sp_*
-tests/human_sim.mjs       人の操作をボットで試す（node tests/human_sim.mjs 回数 idle|bot|easy|mix ポジション。DIFF=easy|hard・WX=rain|snow・SKILLS=all か id,id で難易度・天気・自分のスキル。どれかを入れると、くわしい数字とスキルが効いた回数も）。止まり・エラーと自分の記録。easy＝かんたん操作のボット（タップ・なぞった道・長押し。道からのずれ、操作していないのに自分で動いた距離）
+tests/human_sim.mjs       人の操作をボットで試す（node tests/human_sim.mjs 回数 idle|bot|easy|mix ポジション。GK は idle|bot|ai（ai＝同じ試合を AI の GK で。くらべる用）。DIFF=easy|hard・WX=rain|snow・SKILLS=all か id,id で難易度・天気・自分のスキル。どれかを入れると、くわしい数字とスキルが効いた回数も）。止まり・エラーと自分の記録。easy＝かんたん操作のボット（タップ・なぞった道・長押し。道からのずれ、操作していないのに自分で動いた距離）
 tests/duel_sim.mjs        決断スローを画面なしで（node tests/duel_sim.mjs 回数 smart|random|idle|tap ポジション）。回数・成功の割合（能力・選び方）・スローの時間の割合。tap＝文字をタップした選び方（pickSide）
 tests/duel.py             決断スローを画面で（python3 tests/duel.py 15 se max [easy]）：0.25倍・矢印と文字の位置・こもる音 → 弾く → 勝負 → 一手の 0.35倍。tests/out/du_*（easy は due_*）
 tests/easy.py             かんたん操作を画面で（python3 tests/easy.py 15 se max）：スティックなし・タップで走って止まる・走る途中で自分をタップで止まって呼ぶ・長押しでダッシュ・なぞってドリブル（白い線・道からのずれ）・自分をタップで止まる・味方をタップでパス。tests/out/ea_*
 tests/dev/crowd_rec.py    開発用：観客の声を、ゲームと同じ鳴らし方で実時間で録る（mp3）と、熱さ・反応の記録（json）。試合を見る 75秒（ホームとアウェイのゴール入り）と決断スロー
 tests/play.py             試合をするを、指の動きを送って試して撮る（python3 tests/play.py 15 se max）→ tests/out/pl_*。スティックで進む・なぞるでスロー・シュートになるかも数字で
+tests/gk.py               自分が GK の試合をするを撮る（python3 tests/gk.py se 15 max）：タイトルで GK を選ぶ・シュートで 0.3倍と「跳べ！」・弾いて跳ぶ・クロスの輪をタップで飛び出す・持ったら投げる・相手の PK（山をはる・助走 0.3倍）→ tests/out/gk_*
+tests/dev/motions_play.py 開発用：試合をするで、自分のトラップ・胸トラップ・スライディング・喜ぶをコマ撮りで並べる → tests/out/mo_*.jpg
 tests/dev/play_clip.py    開発用：試合をするの動画
 tests/dev/play_bot_clip.py  開発用：試合をするを、ボット（または決めたスティックの動き moves）で操作して撮る。変な動き・止まり方を目で探す
 tests/career_live.mjs     キャリアの試合を試合エンジンで行う流れを画面なしで（node tests/career_live.mjs 試合数 ポジション idle|bot）。先発・ベンチ・記録・信頼度・成長
@@ -954,3 +960,29 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
   - 確かめたこと：AI だけの試合（match_sim many 60）と、ふつう・晴れの human_sim（bot CF 20）は前と1つもちがわない。human_sim（難易度 3つ・雨・雪・スキル）、setpiece_sim bot、duel_sim、career_live、gesture_sim、止まり・エラー 0。
     tests/weather.py（3機種：6つの空、案内の1行目が画面の中で1行、「★ ミドルシュート」が画面の中）、smoke・play・watch・career_play・duel・setpiece・easy（15）。
   - 残り：雨の音（いまは観客の声だけ）。雪の芝（白くはしない）。やさしいが強すぎないか・むずかしいが難しすぎないかは実際に遊んで。スキルの効き目の大きさも。
+
+- GK の操作と動きの組みこみ（2026-12-19、ブランチ claude/project-thread-vb5gqt → PR、Opus 5.5。§0 の 5。#49 の先に作った）：
+  - 動きの再生（anim.js）：練習の clip.js を src/three/clip.js へ移し（練習の common/clip.js はそれを出すだけ）、anim.play(id, { from, rate, rootScale, blendIn, blendOut, root, lock })・anim.playing・anim.stopClip(fade) にした。
+    anim.update(dt, 速さ) が手で作る動き（pose）のあとに、再生中の動きを重ねる（tickAuto）。蹴る（anim.kick）と再生中の動きは 0.1 秒で消える。root: false はその場で（位置はエンジンのまま）、lock: false は足を固定しない。
+  - 試合に入れた動き（matchview.js。全員。見た目だけで、エンジンの結果は変わらない）：
+    - GK の横っ飛び・起き上がり（前の PR の gkDive を anim.play に）。
+    - 受け手のトラップ：パスが届く 0.4 秒前（ゆっくり＝3.4 m/s 以下のとき）に、届く高さで 足（左右は来る側）・胸（0.8〜1.55m）・ヘディング（1.55〜2.7m、跳ぶ頂点を届く時刻に）。受けながら 4.6 m/s をこえて走りだしたら、足がすべるのでトラップをやめる。
+    - ヘディング（頭に当たった出来事で、跳んだところから）、スライディング（0.12 秒から 1.25 倍。その場で）、ゴールを決めた選手が喜ぶ（蹴る動きが終わってから。動きの root のとおりに走って跳び、0.4 秒でエンジンの位置へ戻る）。
+    - 使っていないもの：run_jog・run_sprint・shot・pass・stop・cut_180。手で作る走り・キックは、エンジンの速さ・当たる時刻・ボールの位置に合わせてあり、差し替えると足がすべる・ボールに当たらない（決めてほしいことに）。
+  - GK の操作（仕様書の GK の表。engine.js。自分が GK のときだけで、AI どうしの試合は前と1つもちがわない＝match_sim many 20 が #49 と同じ数字）：
+    - 立ち位置：AI と同じ自動（ai.js の gkAuto）＋スティックでずらす（最大 6m、離すと 2.5 秒で戻る）。AI の飛び出し（1対1・こぼれ球）は自分ではしない。
+    - 枠へのシュート：跳ぶ方へ弾く（なぞってもよい）。横の距離＝線の長さ（画面の短辺で 8m）、高さ＝離した所が画面の上ほど高い。向きが合っていれば飛んでくる所へ 4〜5.5 割寄せる（反応の能力）。
+      0.6m より近いのは立ったまま手を出す。届くか＝手と球の距離（高さは 0.7 倍）と届く半径 0.62＋0.3×反応、キャッチかはじくかは AI と同じ（雨・スキル・横に跳んだ距離）。跳ばなければ正面の球だけ立って取れる。
+    - スロー：枠へのシュートは 0.3倍・最長 0.8 秒（跳んだら終わり）、相手の PK は助走から蹴るまで 0.3倍＋蹴ったあと 0.5 秒（仕様書）。画面は暗く・色を落とす（決断スローと同じ）、「跳べ！／跳ぶ方へ弾く。上へ弾くほど高く」。
+    - 相手の PK：待っているあいだに弾くと山をはる（蹴った瞬間にその向きへ跳ぶ）。蹴ってから弾いてもよい（間に合えば）。AI のキッカーはふつうの PK と同じ ねらい・ずれ（助走 1.0 秒）。
+    - クロス：落ちる所（2.3m の高さを下りながら通る所。自分の箱＋2m の中）に白い輪（overlay.land）。輪のあたり（自分の箱のあたり）をタップで飛び出す（gkRush。2.5 秒）。キャッチかパンチかは自動（AI と同じ）。
+    - 1対1：相手へ弾く・なぞる・相手をタップ＝飛び出して寄せる。箱の中で GK が寄せたタックルは手で押さえる（取れたら持つ）。
+    - 持ったら：味方へなぞる＝32m までの味方には投げる、速くなぞる・遠いときはパントキック。持っていられる時間は AI より 5 秒長い。ゴールキックは AI のまま。
+    - カメラ（matchview.js）：ゴールの後ろ 5.5m・高さ 5.6〜6.8m・視野 78°から、GK とボールのあいだ（ボール寄り）を見る。見る所は GK の 7〜17m 前まで（GK が画面の下 7割に残る）。クロスが上がったら落ちる所へ速く向ける。自分のゴールのネットは薄く（0.35）。
+  - タイトルの「試合をする」：FW（点を取る）か GK（ゴールを守る）を選ぶシート。キャリアで自分が GK なら、そのまま GK の操作・案内・記録（セーブ・失点・パス）。テストでは window.__playPos = 'GK'。
+  - 数字（node tests/human_sim.mjs 20 … GK。同じ試合）：AI の GK＝失点 1.50・止めた割合 66%。GK のボット（跳ぶ 0.1〜0.2 秒遅れ・ずれあり、クロスの半分に飛び出す、PK は 8 割で山をはる）＝失点 1.05・70%・跳んだ 3.1・飛び出し 3.2（キャッチ 1.3）・投げた 1.4・蹴った 4.6、PK 6本で止めた 2。
+    なにもしない＝失点 1.80・20%。止まり・エラー 0。FW のボット（bot CF 20）は #49 と1つもちがわない。人は反応が遅れるので、ボットよりは止められないはず。
+  - 確かめたこと：tests/gk.py（3機種）、tests/dev/motions_play.py（トラップ・胸トラップ・スライディング・喜ぶが出る）、match_sim many 20（#49 と同じ）、human_sim（GK・CF）、practice_sim・practice_motion・practice_ui（clip.js を移したので）、gesture_sim、setpiece_sim bot、duel_sim、career_live、
+    smoke・play・duel・setpiece・easy・watch（15）・career_play。タイトルの「試合をする」で FW を選ぶ手順をテスト（play・duel・setpiece・easy と dev の2つ）に足した。
+  - 残り：実機で GK の手ざわり（弾く長さと跳ぶ距離、スローの長さ、クロスの輪のタップ）、トラップ・ヘディング・喜ぶの見え方。ヘディングの動きは、人の選手へのクロスは胸の高さで届くことが多く、胸トラップになりやすい。
+    ゴールキックを自分で蹴る（いまは AI）、パントのねらい。GK のスキル：反応セーブは人の GK でも届く半径 +0.15m、ハイボールに強い・キャッチのしやすさは AI と同じ式。

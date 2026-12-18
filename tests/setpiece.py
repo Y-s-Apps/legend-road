@@ -40,7 +40,7 @@ try:
             pg.on('pageerror', lambda e: errs.append(str(e)))
             pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_' not in m.text else None)
             pg.goto('http://127.0.0.1:8781/'); pg.wait_for_selector('.title h1', timeout=60000); pg.wait_for_timeout(1000)
-            pg.click('#play'); pg.wait_for_selector('.play', timeout=60000)
+            pg.click('#play'); pg.click('[data-pos=CF]'); pg.wait_for_selector('.play', timeout=60000)
             pg.evaluate("window.__LR.stage.paused = true")
             shots = []
             def step(n): return pg.evaluate(STEP, n)

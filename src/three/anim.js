@@ -1,6 +1,11 @@
-// 選手の動き：立つ・歩く・走る・止まる・蹴る・構える。関節の角度をその場で計算する（モーションデータは持たない）
+// 選手の動き：立つ・歩く・走る・止まる・蹴る・構える。関節の角度をその場で計算する。
+// それに重ねて、public/motions の動き（モーションキャプチャと手作りのキーフレーム。clip.js）を anim.play で再生できる（§0 の 5）
 // 使い方：毎フレーム anim.update(dt, 速さ m/s)。向きと位置は呼ぶ側が root に入れる。蹴るときは anim.kick({ type, foot, power })
+//   anim.play('gk_dive_r', { from, rate, blendIn, blendOut, hold, rootScale, root, lock, onEvent })：動きを再生（読み終わっていなければ null。先に preloadMotions）。
+//   再生中は anim.update が進める。腰の前後左右の動き（root）は root の位置に足すので、呼ぶ側は毎コマ root の位置を入れなおしてから update を呼ぶ
 import { Matrix4, Vector3 } from 'three';
+import { playClip, tickAuto, stopClips, fadeClips, isClipPlaying, clipNow, preloadClips } from './clip.js';
+export { preloadClips as preloadMotions };
 const M = new Matrix4(), V = new Vector3();
 const CH = ['hipsRx', 'hipsRy', 'hipsRz', 'spineRx', 'spineRy', 'spineRz', 'chestRx', 'chestRy', 'chestRz', 'neckRx', 'neckRy', 'headRx', 'headRy',
   'armLx', 'armLy', 'armLz', 'foreL', 'armRx', 'armRy', 'armRz', 'foreR',
@@ -147,6 +152,14 @@ export class Anim {
     for (const n of ['armL', 'armR', 'legL', 'legR']) bones[n].rotation.order = 'XZY';   // ひねり → 開き → 振り
     bones.hips.rotation.order = 'YXZ';
   }
+  // public/motions の動き（id か loadClip の戻り値）を再生する。戻り値は clip.js の handle（t・dur・done・worldDelta・stop()）。読めていなければ null
+  play(clip, opts = {}) {
+    const c = typeof clip === 'string' ? clipNow(clip) : clip;
+    if (!c || !this.root.userData?.bones) return null;
+    return playClip(this.root, c, { ...opts, auto: true });
+  }
+  get playing() { return isClipPlaying(this.root); }
+  stopClip(fade = 0) { if (fade > 0) fadeClips(this.root, fade); else stopClips(this.root); }
   // type: 'shot' | 'pass'、foot: 'R' | 'L'、power: 0〜1。戻り値はボールに当たるまでの秒数
   // 走っているときは、軸足が前へ振り出されるところまで走りを続けてから蹴り始める（pre 秒。全力疾走で最大 0.17 秒ほど）
   kick({ type = 'shot', foot = 'R', power = 1 } = {}) {
@@ -160,6 +173,7 @@ export class Anim {
     }
     this.k = { t: -pre, d, left, done: false, seg: -1 };
     this.lock = null;
+    fadeClips(this.root, 0.1);   // トラップなどの動きの途中で蹴る：その動きは 0.1 秒で消す
     return pre + d.hit;
   }
   // 蹴っているあいだ、地面に着いている足の「すべり」（ワールド座標。呼ぶ側は root の位置からこれを引く）
@@ -171,6 +185,10 @@ export class Anim {
   }
   get kicking() { return !!this.k; }
   update(dt, speed = 0) {
+    this.pose(dt, speed);
+    tickAuto(this.root, dt);   // anim.play の動き（再生中なら、作った姿勢の上に重ねる）
+  }
+  pose(dt, speed = 0) {
     const p = this.p, B = this.B;
     if (dt > 0) {
       this.acc += ((speed - this.v) / dt - this.acc) * Math.min(1, dt * 6);

@@ -17,6 +17,14 @@
 // - なぞる（持っていない）：その道を走る（裏へ抜ける・戻る）。自分へのパスが飛んでいるあいだは、スタンダードと同じダイレクト
 // - 弾く・ダブルタップ：スタンダードと同じ（ダブルタップの持ち出しは、タップした向きへ）
 //
+// GK（仕様書「GK」の操作の表。かんたんの設定でも、GK はスタンダードと同じ）
+// - 立ち位置は自動（エンジンの gkAuto）。スティックでずらせる（離すと少しずつもとへ）
+// - 枠へのシュート：0.3倍（最長 0.8 秒）。跳ぶ向きへ弾く・なぞる＝横っ飛び（長いほど遠く、画面の上で離すほど高く。練習のセービングと同じ）。弾かなければ、体の正面だけ止める
+// - 相手のクロス：落ちる所に白い輪。そこ（ペナルティエリアのあたり）をタップ＝飛び出す。キャッチかパンチかは自動
+// - 1対1：ボールを持つ相手へ弾く・なぞる・タップ＝飛び出して寄せる（箱の中なら手で押さえる）
+// - ボールを手に持ったら：味方へなぞる＝近ければ投げる、速くなぞる・遠いと蹴る（パント）。5 秒なにもしなければ自動
+// - 相手の PK：助走から蹴るまで 0.3倍。そのあいだに弾いて「読み」（蹴った瞬間に跳ぶ）
+//
 // どちらの型でも
 // - 決断スロー（duel.js）：相手ゴールから 30m 以内で DF 1人と向き合うと 0.25倍。足元に2本の矢印と、矢印の先に「縦へ突破」「中へカットイン」などの文字。
 //   文字か矢印をタップ（それ以外の所は、タップした芝の点への向きで近いほうの矢印）、または行きたい方へ弾くと実時間で勝負。なぞればパス・シュート。
@@ -28,10 +36,10 @@ import { createGestures } from './gesture.js';
 import { createDirector, slowK } from './duel.js';
 import { settings } from '../settings.js';
 import { toGround, toScreen, lineToGround, toPlaneZ } from './ground.js';
-import { humanInput, humanAct, HUMAN_SET } from '../match/engine.js';
-import { HZ, GOAL_HW, GOAL_H } from '../match/const.js';
+import { humanInput, humanAct, HUMAN_SET, penWait, crossLanding } from '../match/engine.js';
+import { HZ, GOAL_HW, GOAL_H, BOX_D, BOX_HW } from '../match/const.js';
 
-export const SLOW = { draw: 0.5, drawMax: 1.5, pk: 0.3, pkAfter: 0.5 };
+export const SLOW = { draw: 0.5, drawMax: 1.5, pk: 0.3, pkAfter: 0.5, gk: 0.3, gkMax: 0.8 };
 // かんたん操作：ドリブルの道は 30m まで（LEGEND GOALS と同じ）、走る道は 40m まで。スルーパスにするのは、先に着ける味方がいるとき（LEGEND GOALS と同じ考え）
 export const EASY = { dribMax: 30, runMax: 40, thruMin: 5, thruLate: 1.5, mateV: 7.5 };
 
@@ -41,7 +49,8 @@ export const EASY = { dribMax: 30, runMax: 40, thruMin: 5, thruLate: 1.5, mateV:
 //       setpiece(info｜null)＝自分のセットプレーの案内（{ type:'corner'|'fk'|'penalty'|'throw', direct, cross }。変わったときだけ）,
 //       stickCenter()＝スティックの中心（画面の部品の位置。gesture.js へ） }
 export function createControls(el, view, overlay, on = {}) {
-  const easy = (on.mode ?? settings.get('control')) === 'easy';
+  const isGK = view.M.me?.role?.g === 'GK';
+  const easy = !isGK && (on.mode ?? settings.get('control')) === 'easy';   // GK の操作はスタンダードと同じ（仕様書）
   const M = view.M, cam = view.camera, g = createGestures(el, { stick: !easy, fixed: true, center: on.stickCenter });
   let stick = null, draw = null, chosen = null, chosenT = 0;
   const st = { slowTime: 0, acts: 0, decides: 0, picks: 0, mode: easy ? 'easy' : 'standard' };
@@ -63,6 +72,30 @@ export function createControls(el, view, overlay, on = {}) {
   const spReady = () => spWait() && !!M.restart.ready;
   let spInfo = null, spStick = true, pk = null;
   const posOf = (p) => { const o = view.objOf(p); return o ? o.position : p; };
+  // ---- GK ----
+  let gkSeen = null, gkSlowT = 0, gkSlowOn = false, gkPkT = null;
+  const gkShot = () => isGK && M.phase === 'play' && !!me()?.gkPlan?.human && me().state !== 'dive';   // 枠へ飛んでくる（跳ぶのを待っている）
+  const gkPk = () => isGK && penWait(M, me());
+  // 弾いた・なぞった線 → 横っ飛び（画面の短辺ぶんで 8m。練習のセービングは 5.6m だが、試合はカメラが遠い。離した所が画面の上ほど高く）。横の向きは、ピッチの +x が画面のどちらか
+  function gkDive(x0, y0, x1, y1) {
+    const r = el.getBoundingClientRect(), short = Math.max(1, Math.min(r.width, r.height)), q = posOf(me());
+    const a = toScreen(cam, el, q.x - 1, 0, q.z), b = toScreen(cam, el, q.x + 1, 0, q.z), ux = b.x - a.x, uy = b.y - a.y, ul = Math.hypot(ux, uy) || 1;
+    const along = ((x1 - x0) * ux + (y1 - y0) * uy) / ul;
+    const hn = Math.max(0.08, Math.min(0.92, 1 - (y1 - r.top) / Math.max(1, r.height)));
+    return act({ type: 'gkDive', dx: (along / short) * 8, y: Math.max(0.22, Math.min(2.38, 0.18 + hn * 2.35)) });
+  }
+  // 相手のクロスが落ちる所／ボールを持つ相手（1対1）
+  const gkLand = () => (isGK && M.phase === 'play' && me()?.on ? crossLanding(M, me()) : null);
+  const foeBall = () => { const c = M.ball.owner; return c && c.team !== me()?.team ? c : null; };
+  function gkTap(e) {
+    const foe = pick(e.x, e.y, 1), c = foeBall();
+    if (foe && foe === c) { act({ type: 'press', on: foe }); overlay.foe(posOf(foe)); setTimeout(() => overlay.foe(null), 600); return true; }
+    if (c) return false;
+    const gp = toGround(cam, el, e.x, e.y); if (!gp) return false;
+    const T = M.teams[me().team], qz = T.k * gp.z, qx = T.k * gp.x;   // 自分のゴールから見た位置
+    if (qz > HZ - BOX_D - 3 && Math.abs(qx) < BOX_HW + 2 && M.ball.owner?.team !== me().team) return act({ type: 'gkRush', x: gp.x, z: gp.z }) === 'ok';
+    return false;
+  }
   // 画面の点のいちばん近くの選手（頭の少し下を基準。half 以内）
   function pick(sx, sy, team, half = 44) {
     let best = null, bd = half;
@@ -74,6 +107,8 @@ export function createControls(el, view, overlay, on = {}) {
   }
   const act = (c) => { const r = humanAct(M, c); st.acts++; on.act?.(c.type, r, c); return r; };
   const worldDir = (dx, dy) => { const l = Math.hypot(dx, dy) || 1; return { x: dx / l, z: dy / l }; };   // 画面の右＝+x、下＝+z
+  // 画面で弾いた向き（dir）が、ピッチの向き（ux, uz）と近いか（GK のカメラは向きが変わるので、画面の上で比べる）
+  const toScreenDirOk = (dir, ux, uz) => { const q = posOf(me()), a = toScreen(cam, el, q.x, 0, q.z), b = toScreen(cam, el, q.x + ux * 3, 0, q.z + uz * 3), sx = b.x - a.x, sy = b.y - a.y, sl = Math.hypot(sx, sy) || 1; return (dir.x * sx + dir.z * sy) / sl > 0.6; };
 
   g.on('stick', (s) => { stick = s.mag > 0.12 ? { x: s.x / (Math.hypot(s.x, s.y) || 1), z: -s.y / (Math.hypot(s.x, s.y) || 1), mag: s.mag, dash: s.dash } : null; on.stick?.(s); });
   g.on('stickEnd', () => { stick = null; on.stick?.(null); });
@@ -99,6 +134,7 @@ export function createControls(el, view, overlay, on = {}) {
       return;
     }
     if (!me()?.on || M.phase !== 'play') return;
+    if (isGK && !own() && M.ball.owner !== me() && gkTap(e)) return;
     if (own() && director.phase === 'decide') { duelTap(e); return; }
     const mate = pick(e.x, e.y, 0), foe = pick(e.x, e.y, 1), c = M.ball.owner, mateHas = !!c && c.team === me().team && c !== me();
     if (mate === me()) {                            // 自分をタップ：パスをちょうだい（かんたん：走っていたら止まって呼ぶ。持っているときは その場で止まる）
@@ -131,7 +167,14 @@ export function createControls(el, view, overlay, on = {}) {
     moveTo(e, true);
   });
   g.on('flick', (e) => {
+    if (isGK && (gkShot() || gkPk())) { gkDive(e.x0, e.y0, e.x1, e.y1); return; }
     if (!me()?.on || M.phase !== 'play' || spWait()) return;
+    if (isGK && M.ball.owner === me()) return;               // GK が持っている：弾くのは使わない（なぞって投げる・蹴る）
+    if (isGK && foeBall()) {                                  // 1対1：相手へ弾く＝飛び出して寄せる
+      const c = foeBall(), q = posOf(me()), cq = posOf(c), dir = worldDir(e.dx, e.dy), dx = cq.x - q.x, dz = cq.z - q.z, d = Math.hypot(dx, dz) || 1;
+      if (toScreenDirOk(dir, dx / d, dz / d)) act({ type: 'press', on: c });
+      return;
+    }
     const dir = worldDir(e.dx, e.dy), p = me();
     if (own() && director.phase === 'decide') {       // 決断スロー：縦へ・中へ（後ろへ弾いたら、ふつうの切り返し）
       const r = director.pick(dir);
@@ -205,6 +248,7 @@ export function createControls(el, view, overlay, on = {}) {
   }
   const classifyAny = (e, final) => (easy && !spWait() ? classifyEasy(e, final) : classify(e, final));
   g.on('swipeStart', (e) => {
+    if (gkShot() || gkPk()) { draw = { t0: performance.now() / 1000, sp: true, gk: true }; return; }   // GK：跳ぶ（なぞってもよい）
     if (spWait()) { if (spReady()) draw = { t0: performance.now() / 1000, sp: true }; return; }   // セットプレー：スローにしない
     if (!me()?.on || M.phase !== 'play') return;
     draw = { t0: performance.now() / 1000, long: !!e.long };
@@ -212,7 +256,7 @@ export function createControls(el, view, overlay, on = {}) {
     slowFx(true, 'draw');
   });
   g.on('swipeMove', (e) => {
-    if (!draw) return;
+    if (!draw || draw.gk) return;
     const c = classifyAny({ pts: e.pts }, false);
     const gl = c?.gl || groundOf(e.pts);
     const walk = c?.kind === 'run' || c?.kind === 'dribble';   // 走る・運ぶ道は白、蹴る線はライム
@@ -225,6 +269,18 @@ export function createControls(el, view, overlay, on = {}) {
   g.on('swipeCancel', () => { overlay.clear(); endDraw(); });
   const spinOf = (e) => (Math.abs(e.bulge) < 0.025 ? 0 : Math.max(-4.5, Math.min(4.5, -e.bulge * 16)));   // 線が右へふくらむ → ボールの道すじも右へふくらむ（左へ曲がって戻る＝spin が負）。前は向きが逆だった   // ふくらみ 0.1 で約 1.6（20m で曲がり約 0.7m）、0.25 で約 4（約 1.8m）。前は 0.7 までで、ほとんど曲がらなかった
   g.on('swipe', (e) => {
+    if (draw?.gk || (isGK && !draw && (gkShot() || gkPk()))) {   // GK：なぞった線でも跳ぶ（始まりと終わり）
+      const a = e.pts[0], z = e.pts[e.pts.length - 1]; draw = null;
+      if (gkShot() || gkPk()) gkDive(a.x, a.y, z.x, z.y);
+      return;
+    }
+    if (isGK && foeBall() && M.ball.owner !== me()) {        // 1対1：相手へなぞる＝飛び出して寄せる
+      const c = foeBall(), z = e.pts[e.pts.length - 1], s = toScreen(cam, el, posOf(c).x, 1, posOf(c).z), q = posOf(me()), cq = posOf(c);
+      const a = e.pts[0], ok = Math.hypot(s.x - z.x, s.y - z.y) < 90 || toScreenDirOk(worldDir(z.x - a.x, z.y - a.y), (cq.x - q.x) / (Math.hypot(cq.x - q.x, cq.z - q.z) || 1), (cq.z - q.z) / (Math.hypot(cq.x - q.x, cq.z - q.z) || 1));
+      overlay.clear(); endDraw();
+      if (ok) act({ type: 'press', on: c });
+      return;
+    }
     if (draw?.sp || (!draw && spWait())) {         // セットプレー
       if (!spReady()) { overlay.clear(); endDraw(); return; }
       const c = classify(e, true), type = M.restart.type;
@@ -272,6 +328,18 @@ export function createControls(el, view, overlay, on = {}) {
       overlay.tick(dt);
       let k = director.frame(dt, { drawing: !!draw && !draw.sp, level: level() });
       if (draw && !draw.sp) { const el2 = performance.now() / 1000 - draw.t0; if (el2 < SLOW.drawMax) k = Math.min(k, slowK(SLOW.draw, level())); }
+      if (isGK) {                                  // GK：枠へのシュートは 0.3倍（最長 0.8 秒・跳んだら終わり）。相手の PK は助走から蹴るまで 0.3倍
+        const P = p?.gkPlan;
+        if (gkShot() && P.pathT !== gkSeen) { gkSeen = P.pathT; gkSlowT = (P.shot || P.onFrame) ? SLOW.gkMax : 0; }
+        const want = (gkShot() && gkSlowT > 0) || (gkPk() && M.phase === 'play');
+        if (gkPk() && M.phase === 'play') gkPkT = SLOW.pkAfter;
+        else if (gkPkT != null && (gkPkT -= dt) <= 0) gkPkT = null;
+        if (want || gkPkT != null) { k = Math.min(k, slowK(SLOW.gk, level())); if (gkShot()) gkSlowT -= dt; }
+        const on2 = want || gkPkT != null;
+        if (on2 !== gkSlowOn) { gkSlowOn = on2; slowFx(on2, gkPk() || gkPkT != null ? 'pk' : 'gk'); if (!on2) on.slow?.(false, 'pk'); }
+        on.gk?.({ shot: gkShot() && gkSlowT > 0, pk: gkPk(), hold: M.ball.owner === p && M.ball.held });
+        overlay.land(gkLand());
+      }
       if (pk) {                                    // PK：助走から蹴るまで 0.3倍、蹴ったあとも少し
         const now = performance.now() / 1000, run = p?.state === 'kick' && p.kick?.pen;
         if (!run && pk.kicked == null) pk.kicked = now;

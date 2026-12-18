@@ -47,6 +47,8 @@ export function makeOverlay(scene) {
   const spot = add(new THREE.Mesh(new THREE.CircleGeometry(0.35, 24).rotateX(-Math.PI / 2), mat(LIME, 0.8)), 8); spot.position.y = 0.05; spot.visible = false;
   // ゴールの照準（ゴールの面に立てた輪）
   const aim = add(new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 32), mat(GOLD, 0.95)), 9); aim.visible = false;
+  // GK：相手のクロスが落ちる所（タップで飛び出す目印。ゆっくり脈打つ白い輪）
+  const landM = add(new THREE.Mesh(new THREE.RingGeometry(0.9, 1.08, 40).rotateX(-Math.PI / 2), mat(WHITE, 0.75)), 7); landM.position.y = 0.045; landM.visible = false;
   // 寄せる相手の印
   const foe = add(new THREE.Mesh(new THREE.RingGeometry(0.6, 0.72, 40).rotateX(-Math.PI / 2), mat(WHITE, 0.7)), 6); foe.position.y = 0.04; foe.visible = false;
   // 決断スローの2本の矢印（足元から芝の上に。縦へ＝ライム、中へ＝金。モックと同じ色）。長さ 5.2m、先が三角。下に黒い縁（芝の上で見えやすく）
@@ -83,6 +85,7 @@ export function makeOverlay(scene) {
     spot(p) { spot.visible = !!p; if (p) spot.position.set(p.x, 0.05, p.z); },
     aim(p) { aim.visible = !!p; if (p) aim.position.set(p.x, p.y, -HZ + 0.02); },
     foe(p) { foe.visible = !!p; if (p) foe.position.set(p.x, 0.04, p.z); },
+    land(p) { landM.visible = !!p; if (p) landM.position.set(p.x, 0.045, p.z); },
     // 決断スローの矢印：x, z（自分の足元）、lanes＝{ line:{x,z}, in:{x,z} }（向き）か null。chosen＝選んだ側（残して、もう片方を消す）
     duel(x, z, L, chosen = null) {
       for (const k of ['line', 'in']) {
@@ -96,6 +99,7 @@ export function makeOverlay(scene) {
     tick(dt) {
       pulse += dt; const o = 0.62 + 0.3 * (0.5 + 0.5 * Math.sin(pulse * 7));
       lanes.line.fg.material.opacity = o; lanes.in.fg.material.opacity = o;
+      if (landM.visible) { const k = 1 + 0.12 * Math.sin(pulse * 5); landM.scale.set(k, 1, k); }
       if (fade > 0) { fade -= dt; lineMat.opacity = Math.max(0, 0.85 * (fade / 0.45)); if (fade <= 0) { line.hide(); target.visible = spot.visible = aim.visible = false; } }
     },
     dispose() { for (const m of all) { scene.remove(m); m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } },

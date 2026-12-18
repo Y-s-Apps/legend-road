@@ -9,11 +9,13 @@ const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 // teams：[{ short, kit, colors }]、me：{ name, num, pos }、name(id)。戻り値：hooks（matchScene へ）と、操作の画面の部品
 // ends：試合終了のボタン [{ label, primary, on }]（なければ「タイトルへ」「もう1試合」）。tag：右上の案内の1行目（なければ「試作」）。easy：かんたん操作（スティックなし・案内を変える）
-// wx：天気とナイター（「雨・ナイター」。案内の1行目のあと）
-export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = false, wx = '' }) {
+// wx：天気とナイター（「雨・ナイター」。案内の1行目のあと）。gk：自分が GK（案内・知らせ・記録を GK 用に。操作はスタンダードと同じ）
+export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = false, wx = '', gk = false }) {
   const root = ui(); root.innerHTML = '';
   const [A, B] = teams, c0 = A.kit?.field.shirt ?? A.colors[0], c1 = B.kit?.field.shirt ?? B.colors[0];
-  const HOWTO = easy
+  const HOWTO = gk
+    ? '<p><b>立ち位置は自動</b><small>（スティックでずらす）</small></p><p>シュートは<b>跳ぶ方へ弾く</b><small>（上ほど高く）</small></p><p>クロスは<b>白い輪をタップ</b>で飛び出す</p><p>取ったら<b>味方へなぞる</b>（速いとキック）</p>'
+    : easy
     ? '<p><b>行きたい所をタップ</b>で移動<small>（長押しでダッシュ）</small></p><p><b>なぞる</b>とパス・シュート・ドリブル</p><p><b>味方をタップ</b>ですぐパス</p><p><b>自分をタップ</b>でパスを要求</p>'
     : '<p><b>左下</b>のスティックで移動</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p><p><b>あいている所をタップ</b>でパスを要求</p>';
   const el = h(`<section class="screen camtest watch play${easy ? ' easy' : ''}" aria-label="試合をする（試作）">
@@ -60,7 +62,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
   // スロー：なぞる（draw）・決断（decide）・決断の後の一手（follow）。暗がりと色落ち、観客の声のこもり（決断と、なぞる。一手のあいだは歓声を消さない）
   const slows = new Set();
   const applySlow = () => {
-    const d = slows.has('decide') || slows.has('pk'), f = slows.has('follow');   // PK は決断スローと同じ見せ方（暗く・色を落とす・観客の声はこもる）
+    const d = slows.has('decide') || slows.has('pk') || slows.has('gk'), f = slows.has('follow');   // PK・GK へのシュートは決断スローと同じ見せ方（暗く・色を落とす・観客の声はこもる）
     el.classList.toggle('slow', slows.size > 0); el.classList.toggle('slow-decide', d); el.classList.toggle('slow-follow', f && !d);
     document.body.classList.toggle('slowfx', d || f); document.body.classList.toggle('slowfx-soft', f && !d);
     const m = d || (slows.has('draw') && !f);
@@ -82,6 +84,13 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
     penalty: ['PK', 'ゴールへなぞって<wbr>コースを決める。<wbr>速くなぞると強い'],
     throw: ['スローイン', '味方をタップか、<wbr>なぞって投げる'],
   };
+  // GK の案内（gk の hook）
+  const GKH = {
+    shot: ['跳べ！', '跳ぶ方へ弾く。<wbr>上へ弾くほど高く'],
+    pk: ['PK', '跳ぶ方へ弾く。<wbr>蹴る前に弾くと山をはる'],
+    hold: ['キャッチ', '味方へなぞって投げる。<wbr>速くなぞると遠くへキック'],
+  };
+  let gkKey = null;
 
   return {
     el, pad: $('.pad', el), set onFF(f) { onFF = f; },
@@ -132,6 +141,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
     // 試合の終わりの自分の記録
     result(S, me) {
       const p = S.players.find((x) => x.id === me.id); if (!p) return;
+      if (p.pos === 'GK' || gk) { const s = p.stats; $('.end .st', el).innerHTML = `評価点 <b class="num">${p.rating.toFixed(1)}</b><br>セーブ ${s.save}・失点 ${s.conceded}<br>パス ${s.passOk}/${s.passes}`; return; }
       const s = p.stats, goals = S.goals.filter((g2) => g2.by === me.id).length, ast = S.goals.filter((g2) => g2.assist === me.id).length;
       $('.end .st', el).innerHTML = `評価点 <b class="num">${p.rating.toFixed(1)}</b><br>ゴール ${goals}・アシスト ${ast}・シュート ${s.shots}<br>パス ${s.passOk}/${s.passes}・タックル ${s.tkl}`;
     },
@@ -157,6 +167,15 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
       if (on) slows.add(kind); else slows.delete(kind);
       if (kind === 'decide' && on) howto.classList.add('off');
       applySlow();
+    },
+    // GK の案内（下の真ん中。変わったときだけ）：枠へのシュート・相手の PK・ボールを持った
+    gk(info) {
+      const key = info?.pk ? 'pk' : info?.shot ? 'shot' : info?.hold ? 'hold' : null;
+      if (key === gkKey || el.classList.contains('setp-on') && !gkKey) return;
+      gkKey = key; setpEl.classList.toggle('on', !!key); setpEl.classList.toggle('gk', !!key);
+      if (!key) return;
+      const [t, d] = GKH[key]; setpT.textContent = t; setpS.innerHTML = d;
+      if (key !== 'hold') howto.classList.add('off');
     },
     // 自分のセットプレー：ボールのところに着いたら案内を出す（なぞる・タップで消える）
     setpiece(info) {
