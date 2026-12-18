@@ -150,9 +150,14 @@ export function paintKit(c, o) {
       const ec = o.eyeColor || '#6a4428', ir = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r); ir.addColorStop(0, ec); ir.addColorStop(0.72, mix(ec, '#1a0f08', 0.4)); ir.addColorStop(1, '#140c08');
       g.fillStyle = ir; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
       g.fillStyle = '#080504'; g.beginPath(); g.arc(cx, cy, r * 0.4, 0, 7); g.fill();
-      // 目の光（上からの光の映りこみ）：これがないと目が死んで見える。左右とも同じ側に入る
-      g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(cx - r * 0.34, cy - r * 0.36, r * 0.17, 0, 7); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(cx + r * 0.3, cy + r * 0.34, r * 0.1, 0, 7); g.fill();
+      // 上まぶたの影（2026-12-18）：目玉の上のほうは、まぶたとまつげの陰で暗い。これがないと目が顔に貼りついて見える。
+      //   見えている目の高さは区画の幅の約 0.23（目玉の直径 30mm に 8mm ほど）なので、黒目の中心の少し上から上へ暗くする
+      const lid = g.createLinearGradient(0, cy - r * 1.0, 0, cy - r * 0.35);
+      lid.addColorStop(0, 'rgba(48,26,18,0.55)'); lid.addColorStop(0.5, 'rgba(60,34,24,0.22)'); lid.addColorStop(1, 'rgba(60,34,24,0)');
+      g.fillStyle = lid; g.fillRect(ex, y0, w, cy - r * 0.35 - y0);
+      // 目の光（上からの光の映りこみ）：これがないと目が死んで見える。左右とも同じ側に入る。くっきりした点と、ぬれたつやの淡い光
+      g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(cx - r * 0.32, cy - r * 0.30, r * 0.19, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.40)'; g.beginPath(); g.ellipse(cx + r * 0.34, cy + r * 0.40, r * 0.16, r * 0.08, -0.4, 0, 7); g.fill();
     }
   }
 
@@ -174,17 +179,28 @@ let fontLoaded = false; fontReady.then(() => { fontLoaded = true; });
 
 // 光り方（粗さ）の画像：割り付けは色の画像と同じ。肌はしっとり、髪とスパイクはつや、目はぬれたつや、ソックスやシャツはつや消し。
 // 全選手で共有する（GK の長そでだけ別）。flipY：手作りモデルは true、GLB は false
-const ROUGH = { shirt: 0.74, head: 0.56, hairtex: 0.5, eyes: 0.1, skin: 0.58, hair: 0.5, shorts: 0.68, socks: 0.9, boots: 0.32, sleeve: 0.74, cuff: 0.74, upperArm: 0.58, forearm: 0.58, hand: 0.6, shortsTrim: 0.68, sockTrim: 0.9, ear: 0.56, bootSole: 0.7, bootAccent: 0.4, spare: 0.8 };
+// 緑＝粗さ（three.js は緑を読む）、赤＝肌の印（gltfPlayer.js の肌のシェーダーが読む：赤い光の回りこみ・暖かい影）。
+// face（顔のつやの画像。scripts/model_mpfb/head.py の face_rough.png）があれば、頭の区画に描く（額・鼻すじ・くちびるはややつや、ほお・あごはつや消し）
+const ROUGH = { shirt: 0.74, head: 0.56, hairtex: 0.5, eyes: 0.06, skin: 0.58, hair: 0.5, shorts: 0.68, socks: 0.9, boots: 0.32, sleeve: 0.74, cuff: 0.74, upperArm: 0.58, forearm: 0.58, hand: 0.6, shortsTrim: 0.68, sockTrim: 0.9, ear: 0.56, bootSole: 0.7, bootAccent: 0.4, spare: 0.8 };
+const SKIN = new Set(['skin', 'upperArm', 'forearm', 'hand', 'ear']);
 const roughCache = new Map();
-export function roughnessTexture({ flipY = true, gk = false, longSleeve = false } = {}) {
-  const key = `${flipY}|${gk}|${longSleeve}`; if (roughCache.has(key)) return roughCache.get(key);
-  const S = 256, c = canvas2d(S, S), g = c.getContext('2d');
-  const put = (v, x, y, w, h) => { const n = Math.round(v * 255); g.fillStyle = `rgb(${n},${n},${n})`; g.fillRect(x, y, w, h); };
-  put(ROUGH.shirt, 0, 0, S, S / 2); put(ROUGH.head, 0, S / 2, S / 2, S / 4); put(ROUGH.hairtex, S / 2, S / 2, S / 4, S / 4); put(ROUGH.eyes, S * 0.75, S / 2, S / 4, S / 4);
+export function roughnessTexture({ flipY = true, gk = false, longSleeve = false, face = null } = {}) {
+  let by = roughCache.get(face || 'none'); if (!by) roughCache.set(face || 'none', (by = new Map()));
+  const key = `${flipY}|${gk}|${longSleeve}`; if (by.has(key)) return by.get(key);
+  const S = face ? 1024 : 256, c = canvas2d(S, S), g = c.getContext('2d');
+  const put = (v, x, y, w, h, skin = 0) => { g.fillStyle = `rgb(${skin ? 255 : 0},${Math.round(v * 255)},0)`; g.fillRect(x, y, w, h); };
+  put(ROUGH.shirt, 0, 0, S, S / 2); put(ROUGH.head, 0, S / 2, S / 2, S / 4, 1); put(ROUGH.hairtex, S / 2, S / 2, S / 4, S / 4); put(ROUGH.eyes, S * 0.75, S / 2, S / 4, S / 4);
+  if (face) {
+    const w = S / 2, h = S / 4, t = canvas2d(w, h), tg = t.getContext('2d'); tg.drawImage(face, 0, 0, w, h);
+    const d = tg.getImageData(0, 0, w, h), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { a[i + 1] = a[i]; a[i] = 255; a[i + 2] = 0; a[i + 3] = 255; }
+    g.putImageData(d, 0, S / 2);
+  }
+  const covered = (n) => (gk || longSleeve) && (n === 'upperArm' || n === 'forearm') || (gk && n === 'hand');
   const sl = (n) => ((gk || longSleeve) && (n === 'upperArm' || n === 'forearm') ? ROUGH.sleeve : gk && n === 'hand' ? 0.8 : ROUGH[n]);
-  PALETTE.forEach((n, i) => put(sl(n), ((i % 8) * S) / 8, (i < 8 ? 0.75 : 0.875) * S, S / 8, S / 8));
+  PALETTE.forEach((n, i) => put(sl(n), ((i % 8) * S) / 8, (i < 8 ? 0.75 : 0.875) * S, S / 8, S / 8, SKIN.has(n) && !covered(n)));
   const t = new THREE.CanvasTexture(c); t.flipY = flipY; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
-  roughCache.set(key, t); return t;
+  by.set(key, t); return t;
 }
 
 export function kitTexture(o, res = 512) {

@@ -79,6 +79,34 @@ function faceGeometry(mesh, face) {
   by.set(key, out); return out;
 }
 
+// 肌のシェーダー（2026-12-18、ゆうてぃー「マネキンのようにのっぺり」「影が黒く濁る」）：粗さの画像の赤＝肌の印（kit.js の roughnessTexture）のところだけ、
+//   ・光の当たらない側へ、赤い光ほど深く回りこませる（wrap lighting。皮膚の中を光が通る感じ＝疑似 SSS）。影のふちが赤茶になる
+//   ・まわりの光（空の青・芝の緑の照り返し）は、明るさはそのまま暖かい色に寄せる（影が灰色・緑に濁らない）
+//   ・頂点の陰（くぼみ）は、赤を残して青を多く落とす（黒ではなく赤茶の陰に）
+const SKIN_PARS = THREE.ShaderChunk.lights_physical_pars_fragment
+  .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+    `vec3 lrW = lrSkin * vec3( 0.32, 0.13, 0.07 );
+	vec3 lrNL = clamp( ( vec3( dot( geometryNormal, directLight.direction ) ) + lrW ) / ( 1.0 + lrW ), 0.0, 1.0 );
+	reflectedLight.directDiffuse += lrNL * directLight.color * BRDF_Lambert( material.diffuseColor );`)
+  .replace('reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+    `vec3 lrI = mix( irradiance, vec3( dot( irradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * vec3( 1.07, 0.98, 0.91 ), 0.55 * lrSkin );
+	reflectedLight.indirectDiffuse += lrI * BRDF_Lambert( material.diffuseColor );`);
+function skinShader(mat) {
+  mat.customProgramCacheKey = () => 'lr-skin';
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nfloat lrSkin = 0.0;')
+      .replace('#include <lights_physical_pars_fragment>', SKIN_PARS)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_ROUGHNESSMAP\n\tlrSkin = texture2D( roughnessMap, vRoughnessMapUv ).r;\n#endif')
+      .replace('#include <color_fragment>', `#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+	diffuseColor.rgb *= mix( vColor.rgb, pow( max( vColor.rgb, vec3( 1e-4 ) ), vec3( 0.86, 1.0, 1.12 ) ), lrSkin );
+#endif
+#if defined( USE_COLOR_ALPHA )
+	diffuseColor.a *= vColor.a;
+#endif`);
+  };
+}
+
 // gltf: loadPlayerModel の結果。o: makePlayer と同じ（ユニフォームの色、num、name、skin、hair、hairStyle、height、build、res）
 // ＋ faceShape（顔のパターン）、画像：face, headDetail, brows, beard, scalp, eyes（kit.js）、hairStrands（毛流れ）、normalMap。player_hi.glb（アップ用）も同じ関数で読む
 export function playerFromGLTF(gltf, o) {
@@ -88,7 +116,7 @@ export function playerFromGLTF(gltf, o) {
   // 光り方：部位ごとの粗さ（肌・髪・布）と、映り込み（o.envMap か scene.environment があるとき）。法線マップ（o.normalMap：画像）は全選手で共有できる
   const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0, roughness: o.flatLook ? 0.82 : 1, envMapIntensity: o.envIntensity ?? 0.45 });
   if (o.envMap) mat.envMap = o.envMap;
-  if (!o.flatLook) mat.roughnessMap = roughnessTexture({ flipY: false, gk: !!o.gk, longSleeve: !!o.longSleeve });
+  if (!o.flatLook) { mat.roughnessMap = roughnessTexture({ flipY: false, gk: !!o.gk, longSleeve: !!o.longSleeve, face: o.faceRough || null }); skinShader(mat); }
   if (o.normalMap) {
     const k = o.normalScale ?? 1;
     // glTF の UV は v が画像の下向き、法線マップは OpenGL 形式（緑＝画像の上）なので、縦の向きを反転して読む（--flipy の撮り比べで確認）

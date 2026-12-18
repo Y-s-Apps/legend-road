@@ -32,7 +32,7 @@
 |---|---|---|---|
 | Gemini | アウェイ席の観客の声 | audio-spec/BRIEF3.md・PROMPT3.md、ブランチ audio-away | 届いた（PR #37）。ソーイがつないだ（ブランチ away-trap-pk → PR #42）。ゆうてぃーが耳で聞き比べて案B（ミラントア、CC0）に決めた。案A の4ファイルは消した |
 | Gemini | 練習のミニゲームに、トラップ・ダイブを使うメニュー | practice-spec/BRIEF2.md・PROMPT2.md、ブランチ practice-motions | 届いた（PR #39）。ソーイがつないだ（ブランチ away-trap-pk）。練習メニューに trap・pk、練習のスティックも左下に固定 |
-| Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 届いた（PR #44）。ソーイが確かめ、遠くの選手の顔の影を直し、欧米・アフリカの顔立ちを足して PR #45（ブランチ claude/project-thread-0m5gcn。中身は §7「Carbon の顔と髪を確かめた」「欧米・アフリカの顔立ち」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：日本人の顔に寄せた（ゆうてぃー「日本人はもっと寄せられる」「参考資料の調査も」→ PR #46、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔に寄せる」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：顔をパーツごとに（ゆうてぃー「顔は各パーツかな」→ PR #47、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔：パーツごとに」）。つづき：ゆうてぃー「鼻が低すぎる」「眉毛も濃い」「口分厚くない？」、そのあと正面の口・上くちびる・人中の直しも → 同じ PR #47 に積んだ（§7「鼻・まゆ・口の直し」）。ゆうてぃーの確認待ち。次：AI に描かせた顔の絵を見本に寄せる（ゆうてぃー「やってみよう」） |
+| Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 届いた（PR #44）。ソーイが確かめ、遠くの選手の顔の影を直し、欧米・アフリカの顔立ちを足して PR #45（ブランチ claude/project-thread-0m5gcn。中身は §7「Carbon の顔と髪を確かめた」「欧米・アフリカの顔立ち」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：日本人の顔に寄せた（ゆうてぃー「日本人はもっと寄せられる」「参考資料の調査も」→ PR #46、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔に寄せる」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：顔をパーツごとに（ゆうてぃー「顔は各パーツかな」→ PR #47、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔：パーツごとに」）。つづき：ゆうてぃー「鼻が低すぎる」「眉毛も濃い」「口分厚くない？」、そのあと正面の口・上くちびる・人中の直しも → 同じ PR #47 に積んだ（§7「鼻・まゆ・口の直し」）。つづき：ゆうてぃーの発注文「マネキンのようにのっぺり・全員同じ顔」の 1（質感・光）と 2（目元・表情）も同じ PR #47 に（§7「顔の質感と光、目元」）。ゆうてぃーの確認待ち。そのあと 3（顔のばらつき・生え際）。次：AI に描かせた顔の絵を見本に寄せる（ゆうてぃー「やってみよう」） |
 
 ---
 
@@ -185,12 +185,12 @@ scripts/model_mpfb/       選手モデルを MPFB2 の素体（CC0）から作�
                           mpfb.py（素体・係数・関節・重みを読む）、pose.py（気をつけの姿勢・指・17本の骨）、build.py（足を外す・軽くする・部位に切る）、
                           assemble.py（服の殻とふちの段・スパイク・UV・陰・GLB）、head.py（目・髪・顔と生え際の画像）、meshops.py（切る・ならす・軽くする・陰）、
                           faces.py（顔のパターン＝MPFB の顔の係数の組）、dbg.py＋tests/dev/meshview.html（形だけを撮る）、assets/boots.npz（スパイク。GPT の1回目の形）
-public/models/            選手モデル：player.glb（試合用）、player_hi.glb（アップ用）、face_01.png（くちびる・まつげ）、brows.png（まゆ。白＝髪より少し暗い色でぬる）、head_detail.png、scalp_full／fade／buzz／part.png（地肌に見える髪。part＝センターパートの分け目）、hair_strands.png・hair_strands_curly.png（毛流れ）
+public/models/            選手モデル：player.glb（試合用）、player_hi.glb（アップ用）、face_01.png（くちびる・まつげ）、brows.png（まゆ。白＝髪より少し暗い色でぬる）、head_detail.png（くぼみの明暗と肌の色ムラ。ソフトライト）、face_rough.png（顔のつや）、scalp_full／fade／buzz／part.png（地肌に見える髪。part＝センターパートの分け目）、hair_strands.png・hair_strands_curly.png（毛流れ）
 src/three/models.js       モデルと画像を読みこむ。spawnPlayer(o, 'hi'|'game'|'far')。読めないときは手作りの体（makePlayer）
 src/three/looks.js        見た目の選択肢（three.js なし。画面の選択肢にもそのまま使える）：HAIR_STYLES 10・HAIR_COLORS 7・FACES 12（a〜l）・SKINS 6・RACES 6（顔立ち。選手作成に出るのは4）・EYE_COLORS 6、
                           faceMix(o)＝顔のパターン＋顔立ちのモーフの重み、randomLook(rnd, o, origin)＝選手ごとの決まった見た目、
                           originOf(p)＝出生地と名前から出身（jp・kr・mix・br・eu・af・la・me・sea）。肌・顔・髪の色・顔立ち・目の色の出やすさを出身で変える
-tests/variety.py          髪型・髪色・顔を、ゲームと同じ読みこみで並べて撮る（styles|colors|faces|races|face|parts|mouth|mix|camcmp。races＝顔立ち 6 × 顔 8、--view far6 で 6m から。--models DIR で public に置く前のモデルを見る。--race eu で顔立ち。立ち姿の揺れは毎回同じ位置で撮る。アップは 1.6m・視野 11.5°、--cam wide で前の 0.62m・28°）→ tests/out/variety_*.jpg
+tests/variety.py          髪型・髪色・顔を、ゲームと同じ読みこみで並べて撮る（styles|colors|faces|races|face|parts|mouth|mix|camcmp|look。look＝顔 4 × 3 方向で質感と光、--light close|game|create＝アップ用・スタジアム・選手作成の画面の光。races＝顔立ち 6 × 顔 8、--view far6 で 6m から。--models DIR で public に置く前のモデルを見る。--race eu で顔立ち。立ち姿の揺れは毎回同じ位置で撮る。アップは 1.6m・視野 11.5°、--cam wide で前の 0.62m・28°）→ tests/out/variety_*.jpg
 tests/face_check.py       選手モデルの検査：大きさと三角形の上限、骨の位置（main とのずれ 3mm 未満）、メッシュ・モーフの名前と looks.js の id、出やすさの配列の長さ、日本人の同じ顔の割合（25% 以下）
 tests/face_ui.py          選手作成の「見た目」を3機種でスクロールして撮り、髪型 10・顔 12 のボタンがはみ出さない・2行にならないかを見る → tests/out/face_ui_*
 tests/closeup.py          GLB の選手の顔・上半身・全身を、アップ用の光で大きく撮る
@@ -737,6 +737,22 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
     → 口を少し上へ（pose.py の mouth-trans-up 0.60。Sn-Sto 21.7 → 19.3mm、口の下〜あご先はそのぶん長く）、上くちびるの色のけずりは 約 1mm に（head.py）。
     口を動かしたら、遠く用（body_lod1）の目じりの奥（まぶたの裏。法線が内・下向き）の頂点が残り、目じりからほおへ黒いくさびが出た → 遠く用だけ、目のまわりの法線を正面へ寄せる（assemble.py の face_light、0.8）。遠く用の目は少し薄く見える（6m の望遠でも目の形はわかる）。
   - 残り：E ライン（鼻先とあご先の線）よりくちびるが 2〜3mm 奥になった（日本人の資料は 3〜4mm 前。鼻を高くしたため）。遠く用の口の合わせ目は、近くで見ると明るい三角形がある（6m では見えない）。
+- 顔の質感と光、目元（2026-12-18、PR #47 に追加。ゆうてぃーの発注文「PS2〜PS3 世代のマネキンのようにのっぺり」「全員同じ顔」の 1 と 2。3＝顔のばらつき・生え際は、見てもらってから）：
+  - 原因：選手作成の画面はスタジアムの光のままで、太陽が選手の後ろ（顔は空の青と芝の緑の照り返しだけ）。肌の陰は色のない灰色を掛けるだけ。顔のつやは一律 0.56。目は白目と黒目の絵と光の点だけ。
+  - 肌のシェーダー（gltfPlayer.js の skinShader。MeshStandardMaterial の onBeforeCompile）：粗さの画像の赤＝肌の印（kit.js の roughnessTexture。頭の区画と、肌・腕・手・耳の色見本）のところだけ
+    ① 直接の光を赤ほど深く回りこませる（wrap lighting。赤 0.32・緑 0.13・青 0.07＝疑似 SSS。影のふちが赤茶に）、② まわりの光（半球の光）は明るさを保って暖かい色へ 55% 寄せる（1.07・0.98・0.91）、
+    ③ 頂点の陰は赤を残して青を多く落とす（pow 0.86・1.0・1.12。強く 0.72・1.22 にすると、影の側のほおが打ち身のような赤茶のまだらに見えた）。試合の選手も同じ（軽さは変わらない。シェーダーの数行）。
+  - 肌の色ムラ（head.py → head_detail.png を色つきに。kit.js がソフトライトで重ねる。128＝変えない）：血色（ほお・鼻先・まぶた・耳。緑 −14・青 −11）、額のわずかな黄み（青 −18）、口のまわり〜あごの青み（ひげそり跡。赤 −14・青 +7）、
+    くぼみの陰は赤を 0.8 倍・青を 1.22 倍落とす。ソフトライトは明るい色ほど効きが弱いので差は大きめ。face_01.png のほおの赤み（上ぬり）はやめた。
+  - 顔のつや（head.py → face_rough.png、512×256。roughnessTexture が頭の区画に描き、そのときは 1024 四方）：ふつう 0.60、T ゾーン（額の真ん中・鼻すじ・鼻先）0.46、くちびる 0.40、ほお 0.66。目のつや 0.1 → 0.06。
+  - 選手作成の画面の光（stadium.js の portraitLight、scenes.js・lab.js）：顔・全身・足もとのときだけ、左前の上から暖かい光（1.15）と、右前から弱い光（0.45）。太陽は後ろからのふちの光になる。影は落とさない。
+    tests/variety.py の --light create が同じ光（--light game が前の選手作成の画面と同じ）。
+  - 目（kit.js）：上まぶたの影（目玉の上のほうを暗く。強いと目が細く眠そうに見えたので 0.55 から）、光の点をくっきり大きく、下にぬれたつやの淡い光。
+  - 形（pose.py）：口角は水平のまま。ほお骨（cheek-bones-incr 0.30）と眉間（eyebrows-trans-forward 0.25）を少し前へ。
+  - 大きさ：player.glb 1,033KB（変わらず）、player_hi.glb 1,983KB、head_detail.png 120KB（色つき）、face_rough.png 10KB。
+  - 確かめたこと：face_check（ALL OK）、face_ui（3機種。選手作成の画面で顔が前から照らされる）、smoke、watch 15、variety（look の game→create・close、mouth、races の 6m の遠く用）。
+  - 残り：遠く用（body_lod1）の目は、6m の望遠で見るとオレンジの細い線（目玉のメッシュがなく、まぶたの頂点の陰に暖かい色がのる。試合の距離では 1 画素ほど）。
+    影の側のほおの血色が、斜めから見るとうっすら赤いまだら。部屋の映りこみ（環境マップ）は選手作成の画面には入れていない（重さのため。つやは前からの光で出る）。
 - アウェイ席の声と、練習のトラップ・PK ストップ（2026-12-17、ブランチ away-trap-pk、Opus 5.5。Gemini の PR #37・#39 をソーイが確かめて1本にした）：
   - 確かめたこと：どちらも発注書の「さわってよい範囲」の外は変えていない（#37 は public/audio/away_*・scripts/audio_fetch・tests/audio_*・audio-spec、#39 は src/practice・tests/practice_*・practice-spec/REPORT2.md）。
     ライセンス：案A の YleArkisto の3つ（#316719＝1994年のヨーロッパ陸上・ヘルシンキの五輪スタジアム、#316717＝1983年の世界陸上・同じスタジアム、#361690＝1971年のアイスホッケー・タンペレの屋内リンク）はページで CC BY 4.0 を確認。案B はミラントアの CC0（前に確認ずみ）。

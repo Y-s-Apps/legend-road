@@ -165,3 +165,16 @@ export function buildStadium(scene, opt = {}) {
   aimLight(0, 0);
   return { aimLight };
 }
+
+// 選手作成の画面（顔・全身のアップ）の光（2026-12-18、ゆうてぃー「のっぺり」）：スタジアムの太陽は選手の後ろにあるので、
+//   顔は空と芝の照り返しだけで照らされ、陰影がなくなっていた。顔を左前の上から照らす暖かい光を足す（太陽は後ろからのふちの光になる）。
+//   x・z は選手の位置（−z を向いて立つ）。影は落とさない（軽さのため。くぼみの陰は顔の画像と頂点の陰）
+export function portraitLight(scene) {
+  //   反対の前からは弱い光（影の側のほおが濁らないように）
+  const key = new THREE.DirectionalLight(0xffe6cf, 0), fill = new THREE.DirectionalLight(0xe8eeff, 0);
+  scene.add(key, key.target, fill, fill.target);
+  return (on, x = 0, z = 0) => {
+    key.intensity = on ? 1.15 : 0; key.position.set(x + 2.6, 2.6, z - 2.0); key.target.position.set(x, 1.55, z);
+    fill.intensity = on ? 0.45 : 0; fill.position.set(x - 2.4, 1.9, z - 2.4); fill.target.position.set(x, 1.6, z);
+  };
+}

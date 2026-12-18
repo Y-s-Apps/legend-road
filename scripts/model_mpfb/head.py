@@ -95,23 +95,44 @@ def textures(M0, einfo, outdir, zh):
     nost = np.exp(-((P[:, 0] / 0.017) ** 2 + ((P[:, 1] - (prn[1] - 0.010)) / 0.008) ** 2)) * (P[:, 2] < prn[2] + 0.03)
     lm = hd[(lips[hd] > 0.5) & (np.abs(P[hd, 0]) < 0.004)]; sto_y = P[lm[np.argmax(P[lm, 2])], 1]        # くちびるの合わせ目＝正中でいちばん奥
     up = np.clip((P[:, 1] - sto_y) / 0.002, 0, 1)
-    vals = np.stack([ao_w, ao_c, lips, lash_u, lash_l, np.clip(s_h / 0.02 + 0.5, 0, 1), np.clip(cheek + 0.8 * nose, 0, 1), ff, part_3d, nost, up], 1).astype(np.float32)
+    # 肌の色ムラとつやの場所（2026-12-18、ゆうてぃー「マネキンのようにのっぺり」）：血色（ほお・鼻先・まぶた・耳）、額（わずかに黄み）、
+    #   口のまわり〜あご（ひげそり跡のわずかな青み）、T ゾーン（額の真ん中・鼻すじ・鼻先。つや）
+    front = mo.sm(zh - 0.03, zh - 0.07, P[:, 2]); ey = einfo['r']['c'][1]
+    tip = np.exp(-((P[:, 0] / 0.011) ** 2 + ((P[:, 1] - prn[1] - 0.002) / 0.011) ** 2)) * (P[:, 2] < prn[2] + 0.02)
+    lid = sum(np.exp(-(((P[:, 0] - einfo[s]['c'][0]) / 0.016) ** 2 + ((P[:, 1] - einfo[s]['c'][1] - 0.004) / 0.009) ** 2)) * (P[:, 2] < einfo[s]['c'][2] + 0.004) for s in 'lr')
+    ear = np.exp(-(((np.abs(P[:, 0]) - 0.074) / 0.012) ** 2 + ((P[:, 1] - 1.675) / 0.026) ** 2)) * (np.abs(P[:, 0]) > 0.062)
+    blush = np.clip(1.15 * cheek + 0.9 * tip + 0.25 * lid + 0.8 * ear, 0, 1)
+    fore = mo.sm(ey + 0.022, ey + 0.045, P[:, 1]) * np.exp(-(P[:, 0] / 0.05) ** 2) * front
+    beard = np.exp(-(P[:, 0] / 0.034) ** 2) * mo.sm(prn[1] - 0.004, prn[1] - 0.016, P[:, 1]) * mo.sm(sto_y - 0.062, sto_y - 0.045, P[:, 1]) * front
+    tz = np.clip(np.exp(-(P[:, 0] / 0.016) ** 2) * mo.sm(prn[1] - 0.008, prn[1] + 0.004, P[:, 1]) + fore * np.exp(-(P[:, 0] / 0.03) ** 2), 0, 1) * front
+    vals = np.stack([ao_w, ao_c, lips, lash_u, lash_l, np.clip(s_h / 0.02 + 0.5, 0, 1), blush, ff, part_3d, nost, up, fore, beard, tz], 1).astype(np.float32)
     img = raster(P, Th, zh, vals)
     blur = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
-    AOw, AOc, LIP, LU, LL, HS, BL, FF, PART, NOST, UP = [img[:, :, i] for i in range(11)]
+    AOw, AOc, LIP, LU, LL, HS, BL, FF, PART, NOST, UP, FORE, BEARD, TZ = [img[:, :, i] for i in range(14)]
     Wd, Hd = 1024, 512
     # --- head_detail：くぼみの明暗（128＝変えない） ---
     d = 128 + 150 * (blur(AOc, 1.2) - 0.93) + 60 * (blur(AOw, 2.5) - 0.82)
     d = np.clip(d, 58, 150); d[:, :] = np.where(d > 128, 128 + (d - 128) * 0.6, d)
     lp = np.clip(blur(LIP, 2.0) * 1.3, 0, 1) * 0.20; d = d * (1 - lp) + 128 * lp          # くちびるの合わせ目は暗くしすぎない（口が開いて見える）。0.65 だと正面でくちびるの立体が消えてのっぺりした（2026-12-18）
     ns = np.clip(blur(NOST, 1.5) * 1.2, 0, 1); d = d * (1 - 0.7 * ns) + np.maximum(blur(d, 2.4), 84) * 0.7 * ns          # 鼻の穴：やわらかい影に
-    cv2.imwrite(os.path.join(outdir, 'head_detail.png'), np.clip(blur(d, 0.8), 0, 255).astype(np.uint8))
+    d = blur(d, 0.8)
+    # 色つき（kit.js でソフトライトで重ねる。128＝変えない）：くぼみの陰は赤みを残して暗く（青を多めに落とす）、血色・額の黄み・口のまわりの青み。
+    #   ソフトライトは明るい色ほど効きが弱いので、肌の明るさで数 % ずつ色が動くように、差は大きめ（±20 前後）にとる
+    dd = np.minimum(d - 128, 0); lim = 1 - blur(LIP, 1.5).clip(0, 1)
+    bl, fo, be = blur(BL, 3.0), blur(FORE, 5.0), blur(BEARD, 4.0) * lim
+    rgb_d = np.stack([128 + 0.80 * dd + (d - 128 - dd) + 8 * bl + 2 * fo - 14 * be,
+                      d - 14 * bl + 2 * fo - 6 * be,
+                      128 + 1.22 * dd + (d - 128 - dd) - 11 * bl - 18 * fo + 7 * be], 2)
+    cv2.imwrite(os.path.join(outdir, 'head_detail.png'), np.clip(rgb_d[:, :, ::-1], 0, 255).astype(np.uint8))
+    # --- face_rough：顔のつや（kit.js の roughnessTexture が頭の区画に描く。白＝粗い）。額・鼻すじ・鼻先と、くちびるはややつや、ほお・あごはつや消し ---
+    rough = 0.60 + 0.06 * np.clip(blur(BL, 4.0) * 1.4, 0, 1) - 0.14 * blur(TZ, 3.0) - 0.20 * np.clip(blur(LIP, 1.2) * 1.3, 0, 1)
+    cv2.imwrite(os.path.join(outdir, 'face_rough.png'), cv2.resize(np.clip(rough * 255, 0, 255).astype(np.uint8), (Wd // 2, Hd // 2), interpolation=cv2.INTER_AREA))
     # --- face_01：くちびる・まつげの線・赤み（肌とまゆは描かない。まゆは brows.png に分ける） ---
     rgb = np.zeros((Hd, Wd, 3), np.float32); al = np.zeros((Hd, Wd), np.float32)
     def over(col, a):
         nonlocal rgb, al
         a = np.clip(a, 0, 1); na = a + al * (1 - a); rgb = np.where(na[..., None] > 1e-6, (np.array(col, np.float32) * a[..., None] + rgb * (al * (1 - a))[..., None]) / np.maximum(na, 1e-6)[..., None], rgb); al = na
-    over((205, 96, 88), 0.10 * blur(BL, 4))
+    # ほお・鼻先の赤みは head_detail（ソフトライト。肌の色に合わせて効く）に移した
     # くちびる（2026-12-18）：「口分厚くない？」で色を薄くしたら、正面で「のっぺり」 → 色は広げずに（ふちのぼかしを小さく）芯を少し濃く、
     #   上くちびるは下向きで光が当たりにくいので濃く、下くちびるの下に影（下くちびるの形を 4mm 下へずらした所）を足して、正面でも立体に見えるように
     #   そのあと「全部上が分厚くない？」→ 上くちびるの色は上のふち 約 2mm にのせず（肌の色のまま）、濃くするのは合わせ目に近い下の半分だけ

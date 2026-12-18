@@ -1,6 +1,7 @@
 # 髪型・髪色・顔のパターンを、ゲームと同じ読みこみ（models.js）で並べて撮る。
 #   python3 tests/variety.py styles|colors|faces|races|face|mouth|parts|mix|camcmp [--models DIR] [--detail hi|game|far] [--cam tele|wide] [--style S] [--hair #hex] [--face b] [--race eu] [--skin #hex] [--out 名前.jpg]
 #   styles：髪型 10 × 正面・斜め前・横・斜め後ろ・後ろ / colors：髪色 7 × 髪型 6 / faces：顔 12 × 正面・斜め前・横・全身 / camcmp：カメラ2通り × 顔 12 / races：顔立ち 6 × 顔 8（--view front|qf|side）
+# --light close|game|create：光（アップ用・スタジアム・選手作成の画面）。look：顔 4 × 3 方向で、質感と光を見る
 # --models を渡すと、モデルと画像をそのフォルダから読む（public/models に置く前の確かめ用）。出力：tests/out/variety_*.jpg
 import os, sys, subprocess, time, base64, io, json, mimetypes
 from playwright.sync_api import sync_playwright
@@ -41,6 +42,7 @@ elif mode == 'races':     # 顔立ち 6 × 顔のパターン 8（顔立ちご�
                  'la': ('#c99672', '#2e1f15', '#6a4428'), 'heu': ('#e2b48e', '#2e1f15', '#7b6131'), 'haf': ('#a9744f', '#17130f', '#3d2616')}
     view = opt('view', 'front')
     rows = [(r, [({'hairStyle': 'buzz' if r in ('af', 'haf') else 'short', 'skin': sk, 'hair': hc, **({'eyeColor': ec} if ec else {}), **base, 'race': r, 'faceShape': f}, view) for f in ('a', 'b', 'd', 'e', 'f', 'i', 'k', 'h')]) for r, (sk, hc, ec) in RACE_LOOK.items()]; cell = (260, 290)
+elif mode == 'look': rows = [(f, [({'hairStyle': 'short', **base, 'faceShape': f}, v) for v in ('front', 'qf', 'side')]) for f in ('a', 'd', 'h', 'j')]; cell = (400, 450)     # 質感と光を見る：顔 4 × 正面・斜め前・横
 elif mode == 'face': rows = [('', [(base, v) for v in ('big_front', 'big_qf', 'big_side')]), ('', [(base, v) for v in ('hand', 'upper', 'backfull')])]; cell = (640, 720)
 elif mode == 'mouth': rows = [('', [(base, v) for v in ('mouth', 'mouthq', 'eye')])]; cell = (560, 420)
 elif mode == 'parts': rows = [('', [(base, v) for v in ('collar', 'collarb', 'shoulder', 'hand', 'handb')])]; cell = (520, 560)
@@ -59,7 +61,9 @@ try:
         pg.add_init_script("try{localStorage.setItem('legend-road.settings.v1', JSON.stringify({quality:'high',installHintClosed:true}))}catch(e){}")
         pg.goto('http://127.0.0.1:8784/'); pg.wait_for_selector('.title h1', timeout=90000)
         pg.evaluate("document.fonts.load('700 64px Oswald').then(() => window.__LR.lab())"); pg.wait_for_timeout(300)
-        pg.evaluate("window.__lab.look({ env: true, closeup: true })")
+        # 光：close＝アップ用の光と映りこみ（既定）、game＝試合・選手作成と同じスタジアムの光、create＝選手作成の画面の光（顔を照らす光とふちの光、映りこみ）
+        light = opt('light', 'close')
+        pg.evaluate("window.__lab.look(%s)" % {'close': '{ env: true, closeup: true }', 'game': '{}', 'create': '{ create: true }'}[light])
         def shot(o, view):
             pg.evaluate("""async ([o, detail]) => { const L = window.__lab; await L.spawnModel({ res: 2048, ...o }, detail); L.speed(0); L.player.userData.anim.t = 0; for (let i = 0; i < 20; i++) L.update(1 / 60); }""", [o, detail])
             url = pg.evaluate(f"(() => {{ const L = window.__lab; L.view({HEAD[view]}); return window.__LR.stage.frame(0).toDataURL('image/jpeg', 0.92); }})()")

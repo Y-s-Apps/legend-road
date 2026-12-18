@@ -1,7 +1,7 @@
 // 3Dの場面：タイトルの背景と、ビハインドカメラの試作
 import * as THREE from 'three';
 import { appSize } from '../viewport.js';
-import { buildStadium } from './stadium.js';
+import { buildStadium, portraitLight } from './stadium.js';
 import { KITS } from './player.js';
 import { spawnPlayer } from './models.js';
 import { randomLook } from './looks.js';
@@ -46,12 +46,13 @@ export function titleScene(quality) {
   face(me, 0, -1);
   const ball = makeBall(scene); ball.position.set(0.3, 0.11, 5.45);
   st.aimLight(0, 0);
+  const keyLight = portraitLight(scene);       // 選手作成（顔・全身・足もと）のときだけ、顔を前から照らす
   const cam = new THREE.PerspectiveCamera(66, aspect(), 0.3, 600);
   // view：'title'（選手の右後ろからスタジアムを見上げる）| 'face'・'body'・'feet'（選手作成：前から顔／全身／足もと。ゆっくり回る）
   let view = 'title', yaw = 0, spin = 0, look = null, box = { top: 0, bottom: 0.4 };
   const update = (dt, t) => {
     me.userData.anim.update(dt, 0);
-    cam.aspect = aspect();
+    cam.aspect = aspect(); keyLight(view !== 'title', 0, 6);
     if (view === 'title') {
       cam.clearViewOffset(); cam.fov = 66;
       cam.position.set(0.75 + Math.sin(t * 0.11) * 0.25, 1.35 + Math.sin(t * 0.07) * 0.08, 9.6 + Math.sin(t * 0.09) * 0.25);

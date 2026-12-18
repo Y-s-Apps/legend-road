@@ -52,6 +52,11 @@ TARGETS = [
     # 人中（2026-12-18、ゆうてぃー「鼻中（人中）が長すぎる」）：鼻の下〜くちびるの合わせ目 Sn-Sto は 21.7mm で平均の内だったが、上くちびるを薄くしたぶん肌の部分が長く見えた。
     #   口を少し上へ（Sn-Sto 21.7 → 19.3mm、口の下〜あご先はそのぶん長く）。口角を上げる・口を広げる案は「これも違う」で戻した
     ('mouth/mouth-trans-up', 0.60),
+    # 立体感（2026-12-18、ゆうてぃー「マネキンのようにのっぺり」）：口角は水平のまま、ほお骨と眉間（まゆの下の骨）を少しだけ前へ。
+    #   鼻の付け根がそのぶん奥に見え、目のくぼみとほおの面に陰影がつく
+    ('cheek/l-cheek-bones-incr', 0.30),
+    ('cheek/r-cheek-bones-incr', 0.30),
+    ('eyebrows/eyebrows-trans-forward', 0.25),
 ]
 import os, json
 if os.environ.get('LR_EXTRA'): TARGETS = TARGETS + [tuple(t) for t in json.loads(os.environ['LR_EXTRA'])]      # 試すとき用：LR_EXTRA='[["mouth/mouth-scale-vert-decr", 0.5]]'
