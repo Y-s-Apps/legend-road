@@ -103,7 +103,7 @@ def textures(M0, einfo, outdir, zh):
     # --- head_detail：くぼみの明暗（128＝変えない） ---
     d = 128 + 150 * (blur(AOc, 1.2) - 0.93) + 60 * (blur(AOw, 2.5) - 0.82)
     d = np.clip(d, 58, 150); d[:, :] = np.where(d > 128, 128 + (d - 128) * 0.6, d)
-    lp = np.clip(blur(LIP, 2.0) * 1.3, 0, 1) * 0.65; d = d * (1 - lp) + 128 * lp          # くちびるの合わせ目は暗くしすぎない（口が開いて見える）
+    lp = np.clip(blur(LIP, 2.0) * 1.3, 0, 1) * 0.20; d = d * (1 - lp) + 128 * lp          # くちびるの合わせ目は暗くしすぎない（口が開いて見える）。0.65 だと正面でくちびるの立体が消えてのっぺりした（2026-12-18）
     ns = np.clip(blur(NOST, 1.5) * 1.2, 0, 1); d = d * (1 - 0.7 * ns) + np.maximum(blur(d, 2.4), 84) * 0.7 * ns          # 鼻の穴：やわらかい影に
     cv2.imwrite(os.path.join(outdir, 'head_detail.png'), np.clip(blur(d, 0.8), 0, 255).astype(np.uint8))
     # --- face_01：くちびる・まつげの線・赤み（肌とまゆは描かない。まゆは brows.png に分ける） ---
@@ -112,8 +112,13 @@ def textures(M0, einfo, outdir, zh):
         nonlocal rgb, al
         a = np.clip(a, 0, 1); na = a + al * (1 - a); rgb = np.where(na[..., None] > 1e-6, (np.array(col, np.float32) * a[..., None] + rgb * (al * (1 - a))[..., None]) / np.maximum(na, 1e-6)[..., None], rgb); al = na
     over((205, 96, 88), 0.10 * blur(BL, 4))
-    lipm = blur(LIP, 1.6); over((150, 90, 82), 0.28 * lipm ** 1.6)                        # くちびる：肌より少し濃く、くすんだ赤（ふちはやわらかく。2026-12-18 ゆうてぃー「口分厚くない？」→ 色を薄く、ふちを細く）
-    over((118, 70, 64), 0.12 * lipm * blur(UP, 1.0))                                          # 上くちびるは少し濃い
+    # くちびる（2026-12-18）：「口分厚くない？」で色を薄くしたら、正面で「のっぺり」 → 色は広げずに（ふちのぼかしを小さく）芯を少し濃く、
+    #   上くちびるは下向きで光が当たりにくいので濃く、下くちびるの下に影（下くちびるの形を 4mm 下へずらした所）を足して、正面でも立体に見えるように
+    lipm = blur(LIP, 1.1); over((156, 86, 80), 0.36 * lipm ** 1.6)                        # くちびる：肌より少し濃く、くすんだ赤
+    over((108, 58, 54), 0.30 * lipm * blur(UP, 1.0))                                          # 上くちびるは濃い
+    low = LIP * (1 - np.clip(UP * 1.5, 0, 1)); sh = np.clip(np.roll(low, 8, axis=0) - LIP, 0, 1)
+    over((88, 56, 48), 0.50 * blur(sh, 2.4))                                                  # 下くちびるの下の影
+    over((214, 158, 146), 0.12 * np.clip(blur(low, 1.6) * 2 - 1, 0, 1) * (1 - blur(UP, 1.0)))   # 下くちびるのふくらみの明るいところ
     over((72, 38, 36), 0.50 * lipm * blur(np.clip(1 - AOc * 1.02, 0, 1) * 6, 0.7).clip(0, 1))          # くちびるの合わせ目（細い線）
     over((58, 38, 34), 0.32 * blur(LL, 1.1))
     over((20, 14, 12), 0.95 * np.clip(blur(LU, 1.0) * 1.6, 0, 1))
