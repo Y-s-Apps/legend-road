@@ -35,7 +35,7 @@ export function duelGame(ctx) {
   };
 
   const meObj = addPracticePlayer(scene, ctx.kit.field, ctx.me.num || 11, st.me.x, st.me.z, {
-    look: ctx.me.look, name: ctx.me.back, height: 1.78, build: 1.0,
+    look: ctx.me.look, height: 1.78, build: 1.0,
   }, 'game', rng);
   const oppObj = addPracticePlayer(scene, oppKit, 5, st.opp.x, st.opp.z, { height: 1.82 }, 'far', rng);
   const gkObj = addPracticePlayer(scene, ctx.kit.gk, 1, st.gk.x, st.gk.z, { height: 1.87 }, 'far', rng);
