@@ -20,6 +20,7 @@ def eyes(M):
     return dict(P=P, T=T, UV=np.vstack(out['UV']), W=W, N=mo.vnormals(P, T), morph=morph), info
 
 HEAD_Y = (1.572, 1.803)
+BROW_Y = 0.0185                     # 眉頭のまゆの中心の高さ（目玉の中心から。前は 0.0122）
 # 生え際：正面からの角度（ラジアン）→ 高さ（m）。ひたい → こめかみ → もみあげ → 耳の上 → 耳の後ろ → えりあし
 HAIRLINE = np.array([[0, 1.769], [0.45, 1.767], [0.8, 1.757], [1.0, 1.732], [1.13, 1.705], [1.23, 1.684], [1.33, 1.682], [1.43, 1.708], [1.62, 1.718], [1.85, 1.698], [2.15, 1.652], [2.6, 1.618], [np.pi, 1.612]])
 
@@ -126,9 +127,11 @@ def textures(M0, einfo, outdir, zh):
         if bad.any(): _, i = tree.query(np.stack([x, y], 1)[bad], k=3); q[bad] = uvh[fr][i].mean(1)
         return q[:, 0] / 0.5 * Wd, (q[:, 1] - 0.5) / 0.25 * Hd
     SS = 4; base = np.zeros((Hd * SS, Wd * SS), np.uint8); hairs = np.zeros((Hd * SS, Wd * SS), np.uint8); rng = np.random.default_rng(7); ey = einfo['r']['c'][1]
-    bx = lambda t: 0.0118 + 0.0435 * t                                                    # 眉頭（0）〜 眉尻（1）
-    by = lambda t: ey + 0.0122 + 0.0040 * np.sin(np.pi * np.minimum(1, t / 0.68) * 0.5) - 0.0060 * np.maximum(0, t - 0.68) / 0.32
-    bh = lambda t: 0.0036 * (1 - 0.74 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分
+    # まゆ（2026-12-18、日本人に寄せる）：男性のまゆは山を作らず平らで太め、東アジア人はまゆの位置が高く上まぶたが広い（PMC5587258）。
+    #   瞳の中心から まゆの上のふちまで 25mm 前後（男性はこれより低いと眼瞼下垂の目安）、韓国人の瞳〜まゆ 23mm（Yoon & Ahn 2019）。前は上のふちが 19mm と低く、山と下がった眉尻で欧米ふうに見えた → 24mm、山なし
+    bx = lambda t: 0.0125 + 0.0465 * t                                                    # 眉頭（0）〜 眉尻（1）
+    by = lambda t: ey + BROW_Y + 0.0022 * np.sin(np.pi * np.minimum(1, t / 0.7) * 0.5) - 0.0040 * np.maximum(0, t - 0.7) / 0.3
+    bh = lambda t: 0.0039 * (1 - 0.62 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分
     tt = np.linspace(0, 1, 49); fade = lambda t: 0.5 + 0.5 * mo.sm(0.0, 0.28, t)          # 眉頭はうすく（毛がまばら）
     for side in (-1, 1):
         ux, uy = to_px(side * bx(tt), by(tt) + bh(tt)); lx, ly = to_px(side * bx(tt), by(tt) - bh(tt))

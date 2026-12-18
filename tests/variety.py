@@ -1,5 +1,5 @@
 # 髪型・髪色・顔のパターンを、ゲームと同じ読みこみ（models.js）で並べて撮る。
-#   python3 tests/variety.py styles|colors|faces|races|face|mouth|parts|mix|camcmp [--models DIR] [--detail hi|game|far] [--cam tele|wide] [--style S] [--hair #hex] [--face b] [--skin #hex] [--out 名前.jpg]
+#   python3 tests/variety.py styles|colors|faces|races|face|mouth|parts|mix|camcmp [--models DIR] [--detail hi|game|far] [--cam tele|wide] [--style S] [--hair #hex] [--face b] [--race eu] [--skin #hex] [--out 名前.jpg]
 #   styles：髪型 10 × 正面・斜め前・横・斜め後ろ・後ろ / colors：髪色 7 × 髪型 6 / faces：顔 12 × 正面・斜め前・横・全身 / camcmp：カメラ2通り × 顔 12 / races：顔立ち 6 × 顔 8（--view front|qf|side）
 # --models を渡すと、モデルと画像をそのフォルダから読む（public/models に置く前の確かめ用）。出力：tests/out/variety_*.jpg
 import os, sys, subprocess, time, base64, io, json, mimetypes
@@ -15,6 +15,7 @@ FACES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l']
 base = {k: opt(k) for k in ('hair', 'skin') if opt(k)}
 if opt('style'): base['hairStyle'] = opt('style')
 if opt('face'): base['faceShape'] = opt('face')
+if opt('race'): base['race'] = opt('race')
 # アップのカメラ：0.62m・28° だと鼻先まで 45cm しかなく中央が膨らんでほおが広く見えるため、既定は 1.6m・11.5°（望遠ポートレート）で撮る
 if cam_mode == 'wide':
     HEAD = {'front': "'front', 0.62, 1.69, 28", 'qf': "'qf', 0.62, 1.69, 28", 'side': "'side', 0.62, 1.69, 28", 'qb': "'qb', 0.7, 1.685, 28", 'back': "'back', 0.7, 1.685, 28", 'top': "'front', 0.75, 1.72, 28"}
@@ -60,7 +61,7 @@ try:
         pg.evaluate("document.fonts.load('700 64px Oswald').then(() => window.__LR.lab())"); pg.wait_for_timeout(300)
         pg.evaluate("window.__lab.look({ env: true, closeup: true })")
         def shot(o, view):
-            pg.evaluate("""async ([o, detail]) => { const L = window.__lab; await L.spawnModel({ res: 2048, ...o }, detail); L.speed(0); for (let i = 0; i < 20; i++) L.update(1 / 60); }""", [o, detail])
+            pg.evaluate("""async ([o, detail]) => { const L = window.__lab; await L.spawnModel({ res: 2048, ...o }, detail); L.speed(0); L.player.userData.anim.t = 0; for (let i = 0; i < 20; i++) L.update(1 / 60); }""", [o, detail])
             url = pg.evaluate(f"(() => {{ const L = window.__lab; L.view({HEAD[view]}); return window.__LR.stage.frame(0).toDataURL('image/jpeg', 0.92); }})()")
             return Image.open(io.BytesIO(base64.b64decode(url.split(',')[1]))).convert('RGB')
         if mode == 'mix':

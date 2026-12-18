@@ -251,7 +251,27 @@ def face_light(body, M, flat=0.0):
     # 鼻の下・鼻の穴のあたり（顔の正面の真ん中）も浅く：軽い体（body_lod1）では鼻の穴の奥の頂点が残ると、遠目に黒いひげ・開いた口に見える
     Pf = body['P'][ok]; zh = M['zh']
     mid = M['W'][i, bi['head']] * mo.sm(1.56, 1.585, Pf[:, 1]) * mo.sm(1.70, 1.675, Pf[:, 1]) * mo.sm(zh - 0.05, zh - 0.085, Pf[:, 2]) * mo.sm(0.045, 0.03, np.abs(Pf[:, 0]))
-    lo = np.maximum(np.maximum(0.70 * np.clip(face * 2, 0, 1), 0.72 * (lips > 0.3)), 0.72 * mid * (flat > 0)); C = body['C']; C[ok] = np.maximum(C[ok], lo)
+    lo = np.maximum(np.maximum(0.70 * np.clip(face * 2, 0, 1), 0.72 * (lips > 0.3)), 0.72 * mid * (flat > 0)); C = body['C']; C0 = C[ok].copy(); C[ok] = np.maximum(C[ok], lo)
+    # くちびるの合わせ目（2026-12-18）：素体の口は、上下のくちびるが前の面から 6mm ほど奥で合わさっている（すき間 1mm 未満）。
+    #   軽くすると合わせ目の頂点が減ってすき間が開き、その奥の「下くちびるの上の面（上向き）」「上くちびるの裏（下向き）」がのぞく。
+    #   ここもくちびるとして明るく持ち上げていたので、白っぽい筋になり、口が少し開いて歯が見えるように見えた。
+    #   → 左右の位置ごとに、くちびるでいちばん奥の頂点（合わせ目）を取り、その上下 4mm で、合わせ目から 3mm 手前より奥の頂点は持ち上げず、暗くする
+    lv = lips > 0.5
+    if lv.any():
+        xb = np.round(Pf[:, 0] / 0.003).astype(int); sz, sy = {}, {}
+        for k, y, z in zip(xb[lv], Pf[lv, 1], Pf[lv, 2]):
+            if z > sz.get(k, -9.0): sz[k], sy[k] = z, y
+        near = lambda k, D: [D[k + d] for d in (0, -1, 1) if k + d in D]
+        zs = np.array([(near(k, sz) or [9.0])[0] for k in xb]); ys = np.array([(near(k, sy) or [0.0])[0] for k in xb])
+        inx = np.abs(Pf[:, 0]) < np.abs(Pf[lv, 0]).max() + 0.004
+        deep = mo.sm(zs - 0.003, zs - 0.001, Pf[:, 2]) * mo.sm(0.004, 0.003, np.abs(Pf[:, 1] - ys)) * inx
+        # 口の中：合わせ目より奥で、外から光が届かない頂点（光線の陰が最低の 0.42 に近い）。軽くした合わせ目のすき間から、口の奥の正面を向いた面が
+        #   のぞいて、肌の色で明るく見えていた（頭の画像の横顔のあたりを使うため）。ここは暗く、法線を正面へ（映り込みを小さく）
+        cav = mo.sm(zs + 0.001, zs + 0.003, Pf[:, 2]) * mo.sm(0.03, 0.02, np.abs(Pf[:, 1] - ys)) * (np.abs(Pf[:, 0]) < 0.06) * mo.sm(0.55, 0.46, C0)
+        C[ok] = (C[ok] * (1 - deep) + C0 * deep) * (1 - 0.5 * deep) * (1 - 0.8 * cav)
+        # 頂点カラーは映り込みを暗くしないので、法線も正面へ向ける（上向き・下向きの面をななめから見ると、空の映り込みで白く光る）
+        N = body['N']; dk = np.maximum(deep, cav)[:, None]; n = N[ok] * (1 - dk) + np.array([0, 0, -1.0]) * dk; N[ok] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        for nm, (dP, dN) in body['morph'].items(): dN[ok] *= 1 - dk
     if flat > 0:                    # 法線も正面（−Z）へ寄せる：粗い三角形では鼻の下の下向きの面が上唇まで広がって暗くなる
         N = body['N']; k = (flat * mid)[:, None]; N0 = N[ok].copy()
         def fl(n, k=k):             # 後ろ向きに近い法線（鼻の穴の奥）は混ぜると長さが 0 近くになるので、そこは正面にする

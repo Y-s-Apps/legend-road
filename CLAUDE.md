@@ -32,7 +32,7 @@
 |---|---|---|---|
 | Gemini | アウェイ席の観客の声 | audio-spec/BRIEF3.md・PROMPT3.md、ブランチ audio-away | 届いた（PR #37）。ソーイがつないだ（ブランチ away-trap-pk → PR #42）。ゆうてぃーが耳で聞き比べて案B（ミラントア、CC0）に決めた。案A の4ファイルは消した |
 | Gemini | 練習のミニゲームに、トラップ・ダイブを使うメニュー | practice-spec/BRIEF2.md・PROMPT2.md、ブランチ practice-motions | 届いた（PR #39）。ソーイがつないだ（ブランチ away-trap-pk）。練習メニューに trap・pk、練習のスティックも左下に固定 |
-| Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 届いた（PR #44）。ソーイが確かめ、遠くの選手の顔の影を直し、欧米・アフリカの顔立ちを足して PR #45（ブランチ claude/project-thread-0m5gcn。中身は §7「Carbon の顔と髪を確かめた」「欧米・アフリカの顔立ち」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：日本人の顔に寄せた（ゆうてぃー「日本人はもっと寄せられる」「参考資料の調査も」→ PR #46、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔に寄せる」）。ゆうてぃーの確認待ち |
+| Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 届いた（PR #44）。ソーイが確かめ、遠くの選手の顔の影を直し、欧米・アフリカの顔立ちを足して PR #45（ブランチ claude/project-thread-0m5gcn。中身は §7「Carbon の顔と髪を確かめた」「欧米・アフリカの顔立ち」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：日本人の顔に寄せた（ゆうてぃー「日本人はもっと寄せられる」「参考資料の調査も」→ PR #46、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔に寄せる」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：顔をパーツごとに（ゆうてぃー「顔は各パーツかな」→ PR #47、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔：パーツごとに」）。ゆうてぃーの確認待ち |
 
 ---
 
@@ -190,7 +190,7 @@ src/three/models.js       モデルと画像を読みこむ。spawnPlayer(o, 'hi
 src/three/looks.js        見た目の選択肢（three.js なし。画面の選択肢にもそのまま使える）：HAIR_STYLES 10・HAIR_COLORS 7・FACES 12（a〜l）・SKINS 6・RACES 6（顔立ち。選手作成に出るのは4）・EYE_COLORS 6、
                           faceMix(o)＝顔のパターン＋顔立ちのモーフの重み、randomLook(rnd, o, origin)＝選手ごとの決まった見た目、
                           originOf(p)＝出生地と名前から出身（jp・kr・mix・br・eu・af・la・me・sea）。肌・顔・髪の色・顔立ち・目の色の出やすさを出身で変える
-tests/variety.py          髪型・髪色・顔を、ゲームと同じ読みこみで並べて撮る（styles|colors|faces|races|face|parts|mouth|mix|camcmp。races＝顔立ち 6 × 顔 8、--view far6 で 6m から。--models DIR で public に置く前のモデルを見る。アップは 1.6m・視野 11.5°、--cam wide で前の 0.62m・28°）→ tests/out/variety_*.jpg
+tests/variety.py          髪型・髪色・顔を、ゲームと同じ読みこみで並べて撮る（styles|colors|faces|races|face|parts|mouth|mix|camcmp。races＝顔立ち 6 × 顔 8、--view far6 で 6m から。--models DIR で public に置く前のモデルを見る。--race eu で顔立ち。立ち姿の揺れは毎回同じ位置で撮る。アップは 1.6m・視野 11.5°、--cam wide で前の 0.62m・28°）→ tests/out/variety_*.jpg
 tests/face_check.py       選手モデルの検査：大きさと三角形の上限、骨の位置（main とのずれ 3mm 未満）、メッシュ・モーフの名前と looks.js の id、出やすさの配列の長さ、日本人の同じ顔の割合（25% 以下）
 tests/face_ui.py          選手作成の「見た目」を3機種でスクロールして撮り、髪型 10・顔 12 のボタンがはみ出さない・2行にならないかを見る → tests/out/face_ui_*
 tests/closeup.py          GLB の選手の顔・上半身・全身を、アップ用の光で大きく撮る
@@ -703,6 +703,21 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
   - 確かめたこと：face_check（ALL OK）、face_ui（3機種）、smoke、watch 15、camshots、variety（faces・races・6m の遠く用・mouth。前と後を同じカメラで並べた）。
   - 残り：まぶた（一重・奥二重）とまゆの形（まっすぐ）はまだ（次に寄せるならここ。MPFB に eyefold・epicanthus の係数がある）。鼻の穴とくちびるの合わせ目のぎざぎざは形（粗い三角形）から。
     遠く用の体は、光の当たらない側のほおに斜めの影が出やすい（6m を望遠で見たとき。main でも同じくらい粗い）。
+- 日本人の顔：パーツごとに（2026-12-18、ブランチ claude/project-thread-0m5gcn → PR #47、Opus 5.5。ゆうてぃー「顔は各パーツかな」）：
+  - 資料：PMC5587258（男性のまゆは山を作らず平らで太め。東アジア人はまゆの位置が高く上まぶたが広い。瞳の中心〜まゆの上のふちが 25mm より下は男性の眼瞼下垂の目安）、Yoon & Ahn 2019（韓国人の瞳〜まゆ 23mm）、
+    PMC10371930（オーストラリアの研究の東アジア人：目の幅 25.5・高さ 8.7・目頭の間 35.2mm）、PMC3725905（日本人男性 23人のうち 10人は二重の線が見えない）、PMC5665901（中国系の男性は一重が多い）。人の虹彩（黒目）は約 11.7mm。
+  - まゆ（head.py の BROW_Y・bx・by・bh）：上のふちが瞳から 19mm と低く、山と下がった眉尻で欧米ふうだった → 24mm に上げ、山なしの平らで太め（太さの半分 3.9mm から眉尻へ細く）。
+  - 黒目（kit.js）：MPFB の目玉は直径 30mm と大きく、虹彩の半径（区画の幅の 0.2）が 14mm になっていた → 0.165（約 11.6mm）。白目が少し見える。
+  - 目（pose.py）：正面から見える目が幅 21.3・高さ 6.9mm（資料 25.5・8.7mm）。eye-scale-incr 0.3・eye-height2-decr 0.3 で切れ長に（幅と高さはほぼそのまま、見える面積 113 → 119mm²。幅だけを広げる係数は MPFB にない）。
+  - 口（assemble.py の face_light）：上下のくちびるの間に白い筋が出て、口が少し開いて歯が見えるようだった。素体の口は閉じている（合わせ目は前の面から 6mm 奥、すき間 1mm 未満）が、軽くした体ではすき間が開き、
+    口の奥の面（光が届かない。頭の画像の横顔のあたりを使う）が肌の色で明るく、映り込みでも白く光っていた（画面の点から当たる三角形を調べて分かった）。
+    → 合わせ目のまわり（くちびるでいちばん奥の頂点の上下 4mm）は明るく持ち上げず半分に、合わせ目より奥で光が届かない頂点は 0.2 倍に。どちらも法線を正面へ向ける（映り込みを小さく）。
+    軽くするときに合わせ目の頂点を残す案・顔の画像に暗い帯を描く案も試したが、筋は消えなかった（筋の正体が奥の面だったため）。
+  - 撮る道具：tests/variety.py は立ち姿の揺れの位置（anim.t）が毎回でたらめで、撮るたびに顔の位置と向きが少しずれていた → 0 にそろえた（前と後を同じ姿勢で並べられる）。--race で顔立ちも選べる。
+  - 大きさ：player.glb 1,030,764 B、player_hi.glb 2,018,840 B。三角形：試合用 1人 8,416・アップ用 19,495。骨のずれ 最大 0.29mm。作り直しは毎回同じバイト。
+  - 確かめたこと：face_check（ALL OK）、face_ui（3機種）、smoke、watch 15、camshots、variety（faces・mouth・races の 6m の遠く用。アフリカ・欧米の顔立ちの口も）。
+  - 残り：まぶた（一重・奥二重）はまだ（MPFB の eyefold・epicanthus）。まゆの位置は顔立ちで共通（欧米の顔立ちも高めのまゆ）。
+    試合用（player.glb）の口は粗い三角形のため、合わせ目の暗さが上くちびるに斜めにかかるところがある（アップには使わない）。鼻の穴のぎざぎざは形から。
 
 - アウェイ席の声と、練習のトラップ・PK ストップ（2026-12-17、ブランチ away-trap-pk、Opus 5.5。Gemini の PR #37・#39 をソーイが確かめて1本にした）：
   - 確かめたこと：どちらも発注書の「さわってよい範囲」の外は変えていない（#37 は public/audio/away_*・scripts/audio_fetch・tests/audio_*・audio-spec、#39 は src/practice・tests/practice_*・practice-spec/REPORT2.md）。

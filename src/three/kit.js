@@ -143,7 +143,8 @@ export function paintKit(c, o) {
     if (o.eyes) g.drawImage(o.eyes, ex, y0, w, h);
     else {
       // 白目（真っ白にしない。ふちほど少し暗く、赤みを帯びる）、虹彩（こげ茶。ふちが暗い）、瞳。目玉の半径は区画の幅の 0.42
-      const cx = ex + w / 2, cy = y0 + h / 2, R = w * 0.42, r = w * 0.2;
+      // 虹彩の半径は区画の幅の 0.165：MPFB の目玉は直径 30mm と大きく、0.2 だと虹彩が 14mm（人は約 11.7mm）になって、目に対して黒目が大きすぎた
+      const cx = ex + w / 2, cy = y0 + h / 2, R = w * 0.42, r = w * 0.165;
       const sc = g.createRadialGradient(cx, cy, r, cx, cy, R * 1.05); sc.addColorStop(0, '#efebe6'); sc.addColorStop(0.6, '#ddd5ce'); sc.addColorStop(1, '#b89d94');
       g.fillStyle = sc; g.fillRect(ex, y0, w, h);
       const ec = o.eyeColor || '#6a4428', ir = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r); ir.addColorStop(0, ec); ir.addColorStop(0.72, mix(ec, '#1a0f08', 0.4)); ir.addColorStop(1, '#140c08');

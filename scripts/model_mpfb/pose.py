@@ -31,6 +31,12 @@ TARGETS = [
     ('mouth/mouth-scale-horiz-incr', 0.22),            # 口の幅 45 → 48mm
     ('nose/nose-point-down', 0.15),                    # 鼻唇角 97 → 92°（正面から鼻の穴が見えすぎない）
     ('mouth/mouth-trans-backward', 0.10),              # 口もとを少し引く（E ライン：上 0.3・下 0.9mm）
+    # 目（2026-12-18、パーツごとに）：東アジア人の目の幅（目頭〜目じり）は約 25.5mm・高さ 8.7mm（PMC10371930）。素体は正面から見える目が幅 21.3・高さ 6.9mm と小さく丸い。
+    #   目のまわりを少し大きくし（scale）、まんなかの高さは下げて（height2）、高さはそのまま、目頭と目じりのほうへ開く切れ長に（見える面積 113 → 119mm²）
+    ('eyes/l-eye-scale-incr', 0.30),
+    ('eyes/r-eye-scale-incr', 0.30),
+    ('eyes/l-eye-height2-decr', 0.30),
+    ('eyes/r-eye-height2-decr', 0.30),
 ]
 import os, json
 if os.environ.get('LR_EXTRA'): TARGETS = TARGETS + [tuple(t) for t in json.loads(os.environ['LR_EXTRA'])]      # 試すとき用：LR_EXTRA='[["mouth/mouth-scale-vert-decr", 0.5]]'
