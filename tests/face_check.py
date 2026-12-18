@@ -85,9 +85,9 @@ for tag, md in (('player.glb', m_game), ('player_hi.glb', m_hi)):
     for k, v in md.items():
         print(f'  {k:16s}: {v["tris"]:6d} tris ({v["verts"]:5d} verts)')
 
-# ファイルサイズ上限：player.glb 1,100KB = 1,126,400B（2026-12-18 に 1,000KB から。顔立ちのモーフで残り 0.8KB になり、頭の形を少し変えるだけで髪の頂点の数がゆれて越えたため）/ player_hi.glb 2,000KB = 2,048,000B
-check('player.glb <= 1,100 KB', sz_game <= 1100 * 1024, f'{sz_game / 1024:.1f} KB / {sz_game} B')
-check('player_hi.glb <= 2,000 KB', sz_hi <= 2000 * 1024, f'{sz_hi / 1024:.1f} KB / {sz_hi} B')
+# ファイルサイズ上限：player.glb 1,200KB・player_hi.glb 2,200KB（2026-12-18 にパーツのモーフ 14 で +95KB・+110KB。前は 1,100KB・2,000KB）。それより前：player.glb 1,100KB = 1,126,400B（2026-12-18 に 1,000KB から。顔立ちのモーフで残り 0.8KB になり、頭の形を少し変えるだけで髪の頂点の数がゆれて越えたため）/ player_hi.glb 2,000KB = 2,048,000B
+check('player.glb <= 1,200 KB', sz_game <= 1200 * 1024, f'{sz_game / 1024:.1f} KB / {sz_game} B')
+check('player_hi.glb <= 2,200 KB', sz_hi <= 2200 * 1024, f'{sz_hi / 1024:.1f} KB / {sz_hi} B')
 
 added_imgs = [f for f in sorted(os.listdir(MDIR)) if f.endswith('.png') and f not in main_files]
 added_sz = sum(os.path.getsize(os.path.join(MDIR, f)) for f in added_imgs)
@@ -118,7 +118,7 @@ for tag, gltf in (('player.glb', g_game), ('player_hi.glb', g_hi)):
 # 3 & 4 & 5. looks.js との整合性と配列長・日本人選手の顔分布を node で検査
 node_script = """
 import fs from 'fs';
-import { HAIR_STYLES, HAIR_COLORS, FACES, SKINS, RACES, EYE_COLORS, originOf, randomLook, faceMix } from './src/three/looks.js';
+import { HAIR_STYLES, HAIR_COLORS, FACES, SKINS, RACES, EYE_COLORS, PARTS, originOf, randomLook, faceMix } from './src/three/looks.js';
 const src = fs.readFileSync('./src/three/looks.js', 'utf8');
 const players = JSON.parse(fs.readFileSync('./src/data/players.json', 'utf8'));
 
@@ -160,7 +160,7 @@ for (const p of players) {
   const lk = lookOf(p.id, p);
   allCounts[lk.faceShape] = (allCounts[lk.faceShape] || 0) + 1;
   raceCounts[lk.race || 'as'] = (raceCounts[lk.race || 'as'] || 0) + 1;
-  for (const k of Object.keys(faceMix(lk))) if (!FACES.some(f => f.id === k) && !RACES.some(r => k in r.mix)) morphOk = false;
+  for (const k of Object.keys(faceMix(lk))) if (!FACES.some(f => f.id === k) && !RACES.some(r => k in r.mix) && !PARTS.some(p => p.id === k)) morphOk = false;
   styleCounts[lk.hairStyle] = (styleCounts[lk.hairStyle] || 0) + 1;
   if (org === 'jp') {
     jpTotal++;
@@ -172,6 +172,7 @@ console.log(JSON.stringify({
   hairIds: HAIR_STYLES.map(x => x.id),
   hairNames: HAIR_STYLES.map(x => x.name),
   faceIds: FACES.map(x => x.id),
+  partIds: PARTS.map(x => x.id),
   faceNames: FACES.map(x => x.name),
   counts: { styles: HAIR_STYLES.length, colors: HAIR_COLORS.length, faces: FACES.length, skins: SKINS.length },
   origLens, stylePicks, facePicks,
@@ -195,7 +196,7 @@ want_hair_meshes = sorted(['hair_' + h for h in info['hairIds'] if h != 'buzz'])
 check('player.glb の髪メッシュ名が looks.js と一致', sorted(hairs_game.keys()) == want_hair_meshes, ','.join(sorted(hairs_game.keys())))
 check('player_hi.glb の髪メッシュ名が looks.js と一致', sorted(hairs_hi.keys()) == want_hair_meshes, ','.join(sorted(hairs_hi.keys())))
 
-want_morphs = ['face_' + f for f in info['faceIds'] if f != 'a'] + ['face_' + r for r in info['raceMorphs']]      # 顔のパターン b〜l ＋ 顔立ち（RACES の mix の鍵：eu・af）
+want_morphs = ['face_' + f for f in info['faceIds'] if f != 'a'] + ['face_' + r for r in info['raceMorphs']] + ['face_' + p for p in info['partIds']]      # ＋パーツ（2026-12-18。faces.py の PARTS）      # 顔のパターン b〜l ＋ 顔立ち（RACES の mix の鍵：eu・af）
 for tag, md, targets in (('player.glb', m_game, ('body', 'body_lod1', 'eyes')), ('player_hi.glb', m_hi, ('body', 'eyes'))):
     for t in targets:
         check(f'{tag} {t} のモーフ名が looks.js と一致', md[t]['morphs'] == want_morphs, f'{len(md[t]["morphs"])} morphs')

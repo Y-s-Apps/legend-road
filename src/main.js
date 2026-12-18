@@ -5,7 +5,7 @@ import { fitViewport } from './viewport.js';
 import { Stage } from './three/stage.js';
 import { settings } from './settings.js';
 import { titleScene, cameraTestScene } from './three/scenes.js';
-import { randomLook } from './three/looks.js';
+import { randomLook, FACE_TYPES } from './three/looks.js';
 import { labScene } from './three/lab.js';
 import { loadModels } from './three/models.js';
 import * as BODY from './three/body.js';
@@ -229,6 +229,7 @@ window.__LR = {
   career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）
+  types() { return FACE_TYPES.map((t) => ({ id: t.id, name: t.name, look: t.look })); },       // 顔のタイプ 4（tests/variety.py の types）
   looks(n, seed = 7) { let x = seed >>> 0; const rnd = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); return Array.from({ length: n }, () => randomLook(rnd)); },
   lab() { const s = labScene(); document.getElementById('ui').innerHTML = ''; stage.paused = true; stage.show(s.scene, s.camera, s.update); return (window.__lab = s); },
 };

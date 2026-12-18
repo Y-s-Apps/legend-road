@@ -15,9 +15,11 @@ TARGETS = [
     ('macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions', 0.22),
     ('macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions', 0.18),
     ('head/head-scale-horiz-decr', 0.16),
-    ('head/head-fat-decr', 0.18),
-    ('cheek/l-cheek-volume-decr', 0.10),
-    ('cheek/r-cheek-volume-decr', 0.10),
+    ('head/head-fat-decr', 0.08),                       # 2026-12-18：ほおのこけをやめ、20代前半の若い顔に（head-age-decr、鼻を少し短く＝中顔面をコンパクトに）
+    ('cheek/l-cheek-volume-incr', 0.06),
+    ('cheek/r-cheek-volume-incr', 0.06),
+    ('head/head-age-decr', 0.20),
+    ('nose/nose-scale-vert-decr', 0.12),
     ('nose/nose-scale-depth-incr', 0.12),
     # 日本人（本土）の男性に寄せる（2026-12-18）。資料：Miyazato ほか（本土の日本人男性 30人の 3D 計測。顔の幅 Zy-Zy 149.4・目じりの間 Ex-Ex 99.7・鼻の高さ Se-Sn 53.7・顔の高さ G-Sgn 140.0mm）、
     #   Miyajima ほか 1996（日本人と欧米人の横顔：日本人の鼻唇角 約 91°）、頭示数は 84〜85（日本人は前後に短く幅の広い頭）。
@@ -28,9 +30,45 @@ TARGETS = [
     ('eyes/l-eye-trans-out', 0.22),                    # 目と目の間を広く（目じりの間 91 → 97.5、瞳の間 58 → 63mm）
     ('eyes/r-eye-trans-out', 0.22),
     ('nose/nose-scale-horiz-incr', 0.32),              # 小鼻の幅 34 → 38mm
-    ('mouth/mouth-scale-horiz-incr', 0.22),            # 口の幅 45 → 48mm
+    ('mouth/mouth-scale-horiz-incr', 0.32),            # 口の幅 45 → 48mm（0.22）。2026-12-18（ゆうてぃー「口幅が少し狭く、くちびるがすぼまって見える」）0.32 で約 49.5mm
     ('nose/nose-point-down', 0.15),                    # 鼻唇角 97 → 92°（正面から鼻の穴が見えすぎない）
     ('mouth/mouth-trans-backward', 0.10),              # 口もとを少し引く（E ライン：上 0.3・下 0.9mm）
+    # 目（2026-12-18、パーツごとに）：東アジア人の目の幅（目頭〜目じり）は約 25.5mm・高さ 8.7mm（PMC10371930）。素体は正面から見える目が幅 21.3・高さ 6.9mm と小さく丸い。
+    #   目のまわりを少し大きくし（scale）、まんなかの高さは下げて（height2）、高さはそのまま、目頭と目じりのほうへ開く切れ長に（見える面積 113 → 119mm²）
+    ('eyes/l-eye-scale-incr', 0.30),
+    ('eyes/r-eye-scale-incr', 0.30),
+    # 2026-12-18 の見直し（ゆうてぃー「日本人だけ古い海外ゲームのアジア人モブ。目を細くつり上げない」「サカつくのような、さわやかでクリーンなセミリアルに」）：
+    #   切れ長（height2-decr 0.3）をやめ、上まぶたを少し上げて縦幅と丸みを持たせる。二重の線もうっすら
+    ('eyes/l-eye-height1-incr', 0.14),
+    ('eyes/r-eye-height1-incr', 0.14),
+    ('eyes/l-eye-height2-incr', 0.16),
+    ('eyes/r-eye-height2-incr', 0.16),
+    ('eyes/l-eye-eyefold-up', 0.30),
+    ('eyes/r-eye-eyefold-up', 0.30),
+    # 鼻と口（2026-12-18、ゆうてぃー「鼻が低すぎる気がする」「口分厚くない？」）。
+    #   鼻：鼻先の出っぱり Sn-Prn 20mm・付け根から鼻先 N-Prn 45mm は香港の中国人男性の資料（18.7・44.7mm）なみだったが、鼻すじの付け根が目玉のいちばん前から 4.8mm しか出ていなかった（横・斜めから平らに見える）。
+    #   付け根と鼻すじを前へ（greek・trans-forward）、鼻先を少し高く（scale-depth）、上を向かないよう鼻先を下へ（point-down。鼻唇角 96°）。付け根 4.8 → 7.9mm、鼻先 +4mm
+    #   くちびる：上下の赤いところの高さは 8.3・7.6mm（中国人の若い男性の資料は 10.2・11.0mm）で厚すぎはしないが、下くちびるが前へ 9mm 出て、ふくらみが目立っていた → ふくらみと高さを少し減らす（下くちびるの高さ 7.6 → 6.4mm、前への出っぱり 8.9 → 8.2mm）。色は head.py で薄く
+    ('nose/nose-greek-incr', 0.40),
+    ('nose/nose-trans-forward', 0.40),
+    ('nose/nose-scale-depth-incr', 0.15),
+    ('nose/nose-point-down', 0.20),
+    ('mouth/mouth-lowerlip-volume-decr', 0.35),
+    ('mouth/mouth-upperlip-volume-decr', 0.25),
+    ('mouth/mouth-lowerlip-height-decr', 0.25),
+    ('mouth/mouth-upperlip-height-decr', 0.20),
+    # 人中（2026-12-18、ゆうてぃー「鼻中（人中）が長すぎる」）：鼻の下〜くちびるの合わせ目 Sn-Sto は 21.7mm で平均の内だったが、上くちびるを薄くしたぶん肌の部分が長く見えた。
+    #   口を少し上へ（Sn-Sto 21.7 → 19.3mm、口の下〜あご先はそのぶん長く）。口角を上げる・口を広げる案は「これも違う」で戻した
+    ('mouth/mouth-trans-up', 0.60),
+    # 立体感（2026-12-18、ゆうてぃー「マネキンのようにのっぺり」）：口角は水平のまま、ほお骨と眉間（まゆの下の骨）を少しだけ前へ。
+    #   鼻の付け根がそのぶん奥に見え、目のくぼみとほおの面に陰影がつく
+    ('cheek/l-cheek-bones-incr', 0.30),
+    ('cheek/r-cheek-bones-incr', 0.30),
+    ('eyebrows/eyebrows-trans-forward', 0.25),
+    # 仕上げ（2026-12-18、ゆうてぃー「眉頭がわずかに上がって困り眉。水平〜わずかにキリッと」「くちびるが少しすぼまって見える」）：
+    #   眉頭を少し下げ（angle-down。まゆの画像の眉尻の下がりも小さくした＝head.py）、口の前への出っぱりを少し減らす（すぼめた口に見えない）
+    ('eyebrows/eyebrows-angle-down', 0.14),
+    ('mouth/mouth-scale-depth-decr', 0.15),
 ]
 import os, json
 if os.environ.get('LR_EXTRA'): TARGETS = TARGETS + [tuple(t) for t in json.loads(os.environ['LR_EXTRA'])]      # 試すとき用：LR_EXTRA='[["mouth/mouth-scale-vert-decr", 0.5]]'
