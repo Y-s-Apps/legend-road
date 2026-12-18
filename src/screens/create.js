@@ -2,7 +2,7 @@
 import { h, ui, $, toast } from '../ui.js';
 import { POSITIONS, makeAttrs, overall, shownAttrs, JA, weightOf } from '../career/attrs.js';
 import { ORIGIN, FREE_POINTS, FREE_MAX } from '../career/career.js';
-import { HAIR_STYLES, HAIR_COLORS, FACES, SKINS } from '../three/looks.js';
+import { HAIR_STYLES, HAIR_COLORS, FACES, SKINS, RACES, EYE_COLORS } from '../three/looks.js';
 import './career.css';
 
 const STEPS = ['名前', 'ポジション', '見た目', '能力', 'かくにん'];
@@ -12,7 +12,7 @@ const ICON_BACK = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 2
 
 export function showCreate({ scene, onDone, onBack, draft }) {
   const p = draft || { last: '', first: '', back: '', pos: 'OMF', foot: 'R', height: 176, origin: 'hs',
-    look: { hairStyle: 'short', hair: HAIR_COLORS[0].hex, faceShape: 'a', skin: SKINS[2].hex, boots: BOOTS[0][0] }, bonus: {} };
+    look: { hairStyle: 'short', hair: HAIR_COLORS[0].hex, faceShape: 'a', race: 'as', skin: SKINS[2].hex, eyeColor: EYE_COLORS[0].hex, boots: BOOTS[0][0] }, bonus: {} };
   let step = 0, faceView = false, feet = false;   // feet：スパイクを選んでいるときは足もとのアップ
   const root = ui(); root.innerHTML = '';
   const el = h(`<section class="mk" aria-label="選手作成">
@@ -85,7 +85,9 @@ export function showCreate({ scene, onDone, onBack, draft }) {
       body.append(field('髪型', chips('c3', HAIR_STYLES.map((x) => ({ id: x.id, label: x.name })), L.hairStyle, set('hairStyle'))));
       body.append(field('髪の色', swatches(HAIR_COLORS.map((x) => [x.hex, x.name]), L.hair, set('hair'), '髪の色')));
       body.append(field('顔', chips('c3', FACES.map((x) => ({ id: x.id, label: x.name })), L.faceShape, set('faceShape'))));
+      body.append(field('顔立ち', chips('c4', RACES.filter((x) => x.ui !== false).map((x) => ({ id: x.id, label: x.name })), L.race || 'as', set('race'))));
       body.append(field('肌の色', swatches(SKINS.map((x) => [x.hex, x.name]), L.skin, set('skin'), '肌の色')));
+      body.append(field('目の色', swatches(EYE_COLORS.map((x) => [x.hex, x.name]), L.eyeColor || EYE_COLORS[0].hex, set('eyeColor'), '目の色')));
       body.append(field('スパイク', swatches(BOOTS, L.boots, set('boots'), 'スパイク')));
     },
     // 4. 能力：ポジションの型に、自由な10ポイントを足す
@@ -113,14 +115,14 @@ export function showCreate({ scene, onDone, onBack, draft }) {
     // 5. かくにん
     () => {
       const a = attrsNow(), pos = POSITIONS.find((x) => x.id === p.pos), o = ORIGIN[p.origin];
-      const hs = HAIR_STYLES.find((x) => x.id === p.look.hairStyle)?.name, fc = FACES.find((x) => x.id === p.look.faceShape)?.name;
+      const hs = HAIR_STYLES.find((x) => x.id === p.look.hairStyle)?.name, fc = FACES.find((x) => x.id === p.look.faceShape)?.name, rc = RACES.find((x) => x.id === (p.look.race || 'as'))?.name;
       body.append(h(`<dl class="confirm card pad">
         <dt>名前</dt><dd>${esc(p.last)} ${esc(p.first)}（${esc(p.back)}）</dd>
         <dt>ポジション</dt><dd>${pos.id}・${pos.name}</dd>
         <dt>利き足</dt><dd>${p.foot === 'L' ? '左足' : '右足'}</dd>
         <dt>身長</dt><dd>${p.height}cm</dd>
         <dt>出身</dt><dd>${o.name}・${o.age}歳</dd>
-        <dt>見た目</dt><dd>${hs}・${fc}</dd>
+        <dt>見た目</dt><dd>${hs}・${fc}・${rc}</dd>
         <dt>総合力</dt><dd class="num" style="font-size:20px">${overall(a, p.pos)}</dd></dl>`));
       if (used() < FREE_POINTS) body.append(h(`<p class="note" style="font-size:12px;color:var(--gold)">能力のポイントが ${FREE_POINTS - used()} 残っています。</p>`));
       body.append(h('<p class="note muted" style="font-size:12px;line-height:1.6">このあと、J1の3クラブからオファーが届きます。</p>'));

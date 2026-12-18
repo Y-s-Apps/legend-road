@@ -93,7 +93,7 @@ def boots(kind, J, target=None):
         T = np.vstack(Ts); lab = np.array(ls)
     return P, T, lab, W
 
-def build_body(M, L, boots_glb, boots_target=None):
+def build_body(M, L, boots_glb, boots_target=None, morph_eps=2.2e-4, norm_eps=0.025):
     P, T, lab, W = M['P'], M['T'], M['lab'], M['W']
     S = shells(M, L); shell_of = np.array([SHELL.get(int(l), 'skin') for l in lab])
     cen = P[T].mean(1)
@@ -151,10 +151,29 @@ def build_body(M, L, boots_glb, boots_target=None):
     out['morph'] = {}; out['sv'] = sv
     for k, nm in enumerate(M['faces']):
         dP = np.zeros_like(out['P']); dN = np.zeros_like(out['P']); dP[ok] = M['dF'][sv[ok], 3 * k:3 * k + 3]; dN[ok] = M['NF'][sv[ok], 3 * k:3 * k + 3] - M['N0'][sv[ok]]
-        dN[(np.linalg.norm(dP, axis=1) < 2e-5) & (np.linalg.norm(dN, axis=1) < 0.03)] = 0
+        dP[np.linalg.norm(dP, axis=1) < morph_eps] = 0
+        dN[(np.linalg.norm(dP, axis=1) < morph_eps) & (np.linalg.norm(dN, axis=1) < max(0.03, norm_eps))] = 0
+        dN[np.linalg.norm(dN, axis=1) < norm_eps] = 0
         out['morph']['face_' + nm] = (dP, dN)
+    unfold(out)
     print(f'body：三角形 {len(tris)}（うち ふちの段 {nled}、スパイク {len(bT)}）、頂点 {len(out["P"])}')
     return out
+
+def unfold(out, tries=10):
+    """モーフで裏返る三角形（軽くした粗い三角形が鼻の穴をまたぐ所など）は、その頂点の動きを弱める。裏返ると遠目に黒い線に見える"""
+    P, T = out['P'], out['T']
+    fn = lambda Q: np.cross(Q[T[:, 1]] - Q[T[:, 0]], Q[T[:, 2]] - Q[T[:, 0]])
+    F0 = fn(P); a0 = np.linalg.norm(F0, axis=1); live = a0 > 1e-7
+    mo_ = out['morph']
+    # 1つずつと、顔のパターン＋顔立ち（looks.js の RACES：欧米・アフリカ・南米）の組み合わせで調べる。組み合わせで裏返るときは顔立ちのほうだけ弱める（アジアの顔は変えない）
+    races = [{'face_eu': 1.0}, {'face_af': 1.0}, {'face_eu': 0.6, 'face_af': 0.35}] if 'face_eu' in mo_ else []
+    combos = [{k: 1.0} for k in mo_] + [{f: 1.0, **r} for f in mo_ if f not in ('face_eu', 'face_af') for r in races] + races[2:]
+    for cb in combos:
+        for _ in range(tries):
+            F = fn(P + sum(mo_[k][0] * w for k, w in cb.items())); bad = live & ((F * F0).sum(1) < 0.1 * np.linalg.norm(F, axis=1) * a0)
+            if not bad.any(): break
+            v = np.unique(T[bad])
+            for k in [k for k in cb if k in ('face_eu', 'face_af')] or list(cb): mo_[k][0][v] *= 0.6; mo_[k][1][v] *= 0.6
 
 def group_normals(P, T, nk):
     """同じ nk（＝同じ場所・同じ殻）の頂点は法線をそろえる（UV の切れ目で光の線が出ないように）"""
@@ -225,25 +244,47 @@ def bake_ao(meshes, rays=96):
         a = mo.ao(d['P'], d['T'], d['N'], allP, allT, rays=rays)
         d['C'] = np.clip(0.42 + 0.62 * a ** 0.8, 0, 1)
 
-def face_light(body, M):
+def face_light(body, M, flat=0.0):
     """顔の頂点の陰は浅くする：細かいくぼみ（鼻の穴・くちびるの合わせ目）は顔の画像が受けもつ。頂点の陰は三角形が粗く、黒い穴に見える"""
     sv = body['sv']; ok = sv >= 0; i = sv[ok]
     lips = np.maximum(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV'][i]), 0); face = sample_mask(mask_image('mpfb_face.jpg'), M['mpfbUV'][i]) * M['W'][i, bi['head']]
-    lo = np.maximum(0.70 * np.clip(face * 2, 0, 1), 0.72 * (lips > 0.3)); C = body['C']; C[ok] = np.maximum(C[ok], lo)
+    # 鼻の下・鼻の穴のあたり（顔の正面の真ん中）も浅く：軽い体（body_lod1）では鼻の穴の奥の頂点が残ると、遠目に黒いひげ・開いた口に見える
+    Pf = body['P'][ok]; zh = M['zh']
+    mid = M['W'][i, bi['head']] * mo.sm(1.56, 1.585, Pf[:, 1]) * mo.sm(1.70, 1.675, Pf[:, 1]) * mo.sm(zh - 0.05, zh - 0.085, Pf[:, 2]) * mo.sm(0.045, 0.03, np.abs(Pf[:, 0]))
+    lo = np.maximum(np.maximum(0.70 * np.clip(face * 2, 0, 1), 0.72 * (lips > 0.3)), 0.72 * mid * (flat > 0)); C = body['C']; C[ok] = np.maximum(C[ok], lo)
+    if flat > 0:                    # 法線も正面（−Z）へ寄せる：粗い三角形では鼻の下の下向きの面が上唇まで広がって暗くなる
+        N = body['N']; k = (flat * mid)[:, None]; N0 = N[ok].copy()
+        def fl(n, k=k):             # 後ろ向きに近い法線（鼻の穴の奥）は混ぜると長さが 0 近くになるので、そこは正面にする
+            n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); n = n * (1 - k) + np.array([0, 0, -1.0]) * k; l = np.linalg.norm(n, axis=1, keepdims=True)
+            return np.where(l < 0.2, np.array([0, 0, -1.0]), n / np.maximum(l, 1e-9))
+        Nf = fl(N0); N[ok] = Nf
+        # 顔のパターン・顔立ちのモーフの法線も寄せる（アフリカの顔立ちは鼻が広く、鼻の下の面がもとより下を向くので強めに）
+        km = np.minimum(1.4 * k, 0.8)
+        for nm, (dP, dN) in body['morph'].items():
+            d = fl(N0 + dN[ok], km) - Nf; d[np.linalg.norm(d, axis=1) < 0.03] = 0; dN[ok] = np.where(mid[:, None] > 0, d, dN[ok])
 
-def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, **kw):
+def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, morph_eps=2.2e-4, norm_eps=0.025, **kw):
     import head
     M0 = cut_feet(prepare()); L = landmarks(M0); face_variants(M0, L); zh = float(M0['J']['head'][2])
     M = regions(reduce(dict(M0), target, **kw), L)
-    body = build_body(M, L, boots_glb); ey, einfo = head.eyes(M)
+    body = build_body(M, L, boots_glb, morph_eps=morph_eps, norm_eps=norm_eps); ey, einfo = head.eyes(M)
     if tex:
         head.textures(M0, einfo, outdir, zh); head.strands_texture(os.path.join(outdir, 'hair_strands.png')); head.strands_texture(os.path.join(outdir, 'hair_strands_curly.png'), 'curly', 11); print('顔と髪の画像を書いた')
     meshes = [('body', body), ('eyes', ey)]
-    bake_ao(meshes); ey['C'][:] = np.maximum(ey['C'], 0.85); face_light(body, M)
+    bake_ao(meshes); ey['C'][:] = np.maximum(ey['C'], 0.85); face_light(body, M, flat=0.35 if lod else 0.0)
+    is_game = len(hair_layers) <= 4
     for st in head.STYLES:
-        h = head.hair(M, st, hair_layers, hair_target); meshes.append(('hair_' + st, h)); print(f'hair_{st}：三角形 {len(h["T"])}')
-    if lod:                         # 遠くの選手用の軽い体（同じ骨・同じ UV）
-        M2 = regions(reduce(dict(M0), lod, face_w=2.0, hand_w=0.1), L); b2 = build_body(M2, L, boots_glb, 220); m2 = [('body_lod1', b2)]; bake_ao(m2, 64); face_light(b2, M2); meshes += m2
+        bangs = st in ('fringe', 'center', 'mash')
+        lay = ([(0.48, 0), (0.68, 1), (0.85, 2), (1.0, 3)] if is_game else [(0.42, 0), (0.58, 1), (0.73, 1), (0.87, 2), (1.0, 3)]) if bangs else hair_layers
+        ht = ((175 if st == 'center' else 195) if is_game else (500 if st == 'center' else 540)) if bangs else hair_target
+        h = head.hair(M, st, lay, ht, M0=M0); meshes.append(('hair_' + st, h)); print(f'hair_{st}：三角形 {len(h["T"])}')
+    if lod:                         # 遠くの選手用の軽い体（同じ骨・同じ UV。三角形は 2,984 以下に保つ）
+        cur_lod = lod
+        while True:
+            M2 = regions(reduce(dict(M0), cur_lod, face_w=2.0, hand_w=0.1), L); b2 = build_body(M2, L, boots_glb, 220, morph_eps=4.0e-4, norm_eps=0.04)
+            if len(b2['T']) <= 2984 or cur_lod <= 1150: break
+            cur_lod -= 12
+        m2 = [('body_lod1', b2)]; bake_ao(m2, 64); face_light(b2, M2, flat=0.6); meshes += m2
     out = os.path.join(outdir, name); write_glb(out, meshes, M['J'])
     tot = len(body['T']) + len(ey['T']) + max(len(d['T']) for n, d in meshes if n.startswith('hair_'))
     print(f'{name}：{os.path.getsize(out) // 1024} KB、1人ぶん {tot} 三角形（body {len(body["T"])}・目 {len(ey["T"])}）')
@@ -251,5 +292,5 @@ def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=Fal
 
 if __name__ == '__main__':
     outdir = next((a for a in sys.argv[1:] if not a.startswith('--')), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'models')); os.makedirs(outdir, exist_ok=True)
-    build_all(4400, outdir, 'player.glb', [(0.5, 0), (0.78, 1), (1.0, 2)], 250, 'game', tex='--tex' in sys.argv, lod=1250, face_w=10.0, hand_w=1.2, ear_w=3.5)
-    if '--hi' in sys.argv: build_all(12000, outdir, 'player_hi.glb', [(0.42, 0), (0.6, 1), (0.74, 1), (0.88, 2), (1.0, 3)], 640, 'hi', face_w=10.0, hand_w=0.6, ear_w=5.0)
+    build_all(4480, outdir, 'player.glb', [(0.52, 0), (0.78, 1), (1.0, 2)], 240, 'game', tex='--tex' in sys.argv, lod=1250, morph_eps=2.2e-4, norm_eps=0.025, face_w=10.0, hand_w=1.2, ear_w=15.0)
+    if '--hi' in sys.argv: build_all(12000, outdir, 'player_hi.glb', [(0.44, 0), (0.62, 1), (0.76, 1), (0.89, 2), (1.0, 3)], 570, 'hi', morph_eps=3.2e-4, norm_eps=0.036, face_w=10.0, hand_w=0.6, ear_w=12.0)

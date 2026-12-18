@@ -1,4 +1,4 @@
-# 頭まわり：目玉、髪（殻を重ねて毛先を透かす）、顔の描き込み（くちびる・まゆ・まつげの線・明暗）、生え際
+# 頭まわり：目玉、髪（殻を重ねて毛先を透かす）、顔の描き込み（くちびる・まつげの線・明暗）、まゆ（髪色に合わせるマスク）、生え際
 import os
 import numpy as np
 import meshops as mo
@@ -58,7 +58,7 @@ def raster(P, T, zh, vals, size=(1024, 512)):
     import cv2
     hole = (dep < 0).astype(np.uint8)
     if hole.any():
-        for c in range(n): img[:, :, c] = cv2.inpaint((np.clip(img[:, :, c], 0, 1) * 255).astype(np.uint8), hole, 3, cv2.INPAINT_NS).astype(np.float32) / 255 if True else img[:, :, c]
+        for c in range(n): img[:, :, c] = cv2.inpaint((np.clip(img[:, :, c], 0, 1) * 255).astype(np.uint8), hole, 3, cv2.INPAINT_NS).astype(np.float32) / 255
     return img
 
 def textures(M0, einfo, outdir, zh):
@@ -84,20 +84,22 @@ def textures(M0, einfo, outdir, zh):
         lash_u = np.maximum(lash_u, near * (P[:, 1] > c[1] + 0.0005)); lash_l = np.maximum(lash_l, near * (P[:, 1] <= c[1] + 0.0005))
     s_h = hair_field(P, zh)
     # ほお・鼻先のうっすらした赤み：顔の正面で、ほお骨のあたりと鼻先
-    cheek = np.exp(-(((np.abs(P[:, 0]) - 0.047) / 0.02) ** 2 + ((P[:, 1] - 1.652) / 0.02) ** 2)) * (P[:, 2] < zh - 0.05)
+    cheek = np.exp(-(((np.abs(P[:, 0]) - 0.044) / 0.019) ** 2 + ((P[:, 1] - 1.652) / 0.02) ** 2)) * (P[:, 2] < zh - 0.05)
     nose = np.exp(-((P[:, 0] / 0.012) ** 2 + ((P[:, 1] - 1.645) / 0.012) ** 2)) * (P[:, 2] < -0.14)
-    fy = fade_y(P, zh); hy_ = hairline_y(P, zh); ff = np.where(fy - hy_ < 0.004, 1.0, np.clip((P[:, 1] - hy_) / np.maximum(fy - hy_, 1e-4), 0, 1))      # 刈り上げ：生え際 0 → 刈り上げの線 1
-    vals = np.stack([ao_w, ao_c, lips, lash_u, lash_l, np.clip(s_h / 0.02 + 0.5, 0, 1), np.clip(cheek + 0.8 * nose, 0, 1), ff], 1).astype(np.float32)
+    fy = fade_y(P, zh); hy_ = hairline_y(P, zh); ff = np.where(fy - hy_ < 0.004, 1.0, np.clip((P[:, 1] - hy_) / np.maximum(fy - hy_, 1e-4) * 1.05, 0, 1))
+    # センターパートの分け目の地肌：正面〜頭頂の中心線（x=0）に沿って細く（約 2.5mm 幅）地肌を見せる
+    part_3d = np.exp(-(P[:, 0] / 0.0014) ** 2) * mo.sm(zh + 0.005, zh - 0.045, P[:, 2]) * mo.sm(-0.003, 0.005, s_h)
+    vals = np.stack([ao_w, ao_c, lips, lash_u, lash_l, np.clip(s_h / 0.02 + 0.5, 0, 1), np.clip(cheek + 0.8 * nose, 0, 1), ff, part_3d], 1).astype(np.float32)
     img = raster(P, Th, zh, vals)
     blur = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
-    AOw, AOc, LIP, LU, LL, HS, BL, FF = [img[:, :, i] for i in range(8)]
+    AOw, AOc, LIP, LU, LL, HS, BL, FF, PART = [img[:, :, i] for i in range(9)]
     Wd, Hd = 1024, 512
     # --- head_detail：くぼみの明暗（128＝変えない） ---
     d = 128 + 150 * (blur(AOc, 1.2) - 0.93) + 60 * (blur(AOw, 2.5) - 0.82)
     d = np.clip(d, 58, 150); d[:, :] = np.where(d > 128, 128 + (d - 128) * 0.6, d)
     lp = np.clip(blur(LIP, 2.0) * 1.3, 0, 1) * 0.65; d = d * (1 - lp) + 128 * lp          # くちびるの合わせ目は暗くしすぎない（口が開いて見える）
     cv2.imwrite(os.path.join(outdir, 'head_detail.png'), np.clip(blur(d, 0.8), 0, 255).astype(np.uint8))
-    # --- face_01：くちびる・まつげの線・まゆ・赤み（肌は描かない） ---
+    # --- face_01：くちびる・まつげの線・赤み（肌とまゆは描かない。まゆは brows.png に分ける） ---
     rgb = np.zeros((Hd, Wd, 3), np.float32); al = np.zeros((Hd, Wd), np.float32)
     def over(col, a):
         nonlocal rgb, al
@@ -107,18 +109,19 @@ def textures(M0, einfo, outdir, zh):
     over((100, 50, 48), 0.36 * lipm * blur(np.clip(1 - AOc * 1.02, 0, 1) * 6, 0.8).clip(0, 1))          # くちびるの合わせ目
     over((58, 38, 34), 0.32 * blur(LL, 1.1))
     over((20, 14, 12), 0.95 * np.clip(blur(LU, 1.0) * 1.6, 0, 1))
-    # まゆ：やわらかい地の形（眉頭は太く淡く、眉山のあと細く下がる）に、毛の流れの細い線を重ねる
+    out = np.dstack([rgb[:, :, ::-1], al[..., None] * 255]); cv2.imwrite(os.path.join(outdir, 'face_01.png'), np.clip(out, 0, 255).astype(np.uint8))
+    # --- brows：まゆのマスク（白＝まゆ。kit.js で髪の色より少し暗い色でぬる） ---
     fr = np.nonzero(sel & (P[:, 2] < -0.10))[0]; tree = cKDTree(P[fr][:, :2]); uvh = head_uv(P, zh)
     from scipy.interpolate import LinearNDInterpolator
-    bz = fr[(np.abs(P[fr, 1] - einfo['r']['c'][1] - 0.02) < 0.03) & (np.abs(P[fr, 0]) < 0.085)]; lin = LinearNDInterpolator(P[bz][:, :2], uvh[bz])       # まゆのあたり：正面から見た位置 → 画像の位置（なめらかに）
+    bz = fr[(np.abs(P[fr, 1] - einfo['r']['c'][1] - 0.02) < 0.03) & (np.abs(P[fr, 0]) < 0.085)]; lin = LinearNDInterpolator(P[bz][:, :2], uvh[bz])
     def to_px(x, y):
         q = lin(np.stack([x, y], 1)); bad = np.isnan(q[:, 0])
         if bad.any(): _, i = tree.query(np.stack([x, y], 1)[bad], k=3); q[bad] = uvh[fr][i].mean(1)
         return q[:, 0] / 0.5 * Wd, (q[:, 1] - 0.5) / 0.25 * Hd
     SS = 4; base = np.zeros((Hd * SS, Wd * SS), np.uint8); hairs = np.zeros((Hd * SS, Wd * SS), np.uint8); rng = np.random.default_rng(7); ey = einfo['r']['c'][1]
-    bx = lambda t: 0.0125 + 0.0455 * t                                                    # 眉頭（0）〜 眉尻（1）
-    by = lambda t: ey + 0.0122 + 0.0040 * np.sin(np.pi * np.minimum(1, t / 0.68) * 0.5) - 0.0062 * np.maximum(0, t - 0.68) / 0.32
-    bh = lambda t: 0.0037 * (1 - 0.74 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分
+    bx = lambda t: 0.0118 + 0.0435 * t                                                    # 眉頭（0）〜 眉尻（1）
+    by = lambda t: ey + 0.0122 + 0.0040 * np.sin(np.pi * np.minimum(1, t / 0.68) * 0.5) - 0.0060 * np.maximum(0, t - 0.68) / 0.32
+    bh = lambda t: 0.0036 * (1 - 0.74 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分
     tt = np.linspace(0, 1, 49); fade = lambda t: 0.5 + 0.5 * mo.sm(0.0, 0.28, t)          # 眉頭はうすく（毛がまばら）
     for side in (-1, 1):
         ux, uy = to_px(side * bx(tt), by(tt) + bh(tt)); lx, ly = to_px(side * bx(tt), by(tt) - bh(tt))
@@ -127,88 +130,163 @@ def textures(M0, einfo, outdir, zh):
             cv2.fillPoly(base, [np.round(quad).astype(np.int32)], int(255 * fade(tt[i])), cv2.LINE_AA)
         for _ in range(420):
             t = rng.random() ** 0.85; x0 = bx(t); y0 = by(t) + (rng.random() - 0.5) * 1.7 * bh(t)
-            ang = np.radians(58 - 46 * min(1, t / 0.2)) if t < 0.2 else np.radians(12 - 34 * (t - 0.2))      # 眉頭は上向き、あとは外へ寝ていく
+            ang = np.radians(58 - 46 * min(1, t / 0.2)) if t < 0.2 else np.radians(12 - 34 * (t - 0.2))
             ang += np.radians(rng.normal(0, 6)); ln = 0.0026 + 0.0016 * rng.random()
             px, py = to_px(np.array([x0, x0 + np.cos(ang) * ln]) * side, np.array([y0, y0 + np.sin(ang) * ln]))
             cv2.line(hairs, (int(px[0] * SS), int(py[0] * SS)), (int(px[1] * SS), int(py[1] * SS)), int(255 * fade(t)), 1, cv2.LINE_AA)
     dn = lambda a: cv2.resize(a, (Wd, Hd), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-    over((30, 22, 18), np.clip(0.82 * blur(dn(base), 1.2) + 0.30 * blur(dn(hairs), 0.7), 0, 0.88))
-    out = np.dstack([rgb[:, :, ::-1], al[..., None] * 255]); cv2.imwrite(os.path.join(outdir, 'face_01.png'), np.clip(out, 0, 255).astype(np.uint8))
+    brows = np.clip(0.84 * blur(dn(base), 1.15) + 0.34 * blur(dn(hairs), 0.65), 0, 0.94)
+    cv2.imwrite(os.path.join(outdir, 'brows.png'), (brows * 255).astype(np.uint8))
     # --- 生え際（地肌に見える髪）：白＝髪の色。ふちは細かい毛でぼかす ---
     rs = np.random.default_rng(3); noise = cv2.resize(rs.random((Hd // 2, Wd)).astype(np.float32), (Wd, Hd), interpolation=cv2.INTER_LINEAR); noise = cv2.GaussianBlur(noise, (0, 0), 0.6)
     hs = blur(HS, 1.5)
     scalp = np.clip((hs - 0.5) * 3.2 + 0.5 + (noise - 0.5) * 0.9, 0, 1) ** 0.8
     cv2.imwrite(os.path.join(outdir, 'scalp_full.png'), (scalp * 255).astype(np.uint8))
-    # 刈り上げ：生え際は地肌が見え、上へいくほど濃く（細かい点のむらでぼかす）
-    fd = np.clip(blur(FF, 2.0) ** 1.35 * 1.1 - 0.04 + (noise - 0.5) * 0.32, 0, 1)
+    # 刈り上げ：生え際は地肌が見え、刈り上げの線（fade_y）の上では完全に濃く（穴が透けて見えないように）
+    fd = np.clip(blur(FF, 1.8) ** 1.3 * 1.16 - 0.03 + (noise - 0.5) * 0.28 * (1 - FF ** 3), 0, 1)
     cv2.imwrite(os.path.join(outdir, 'scalp_fade.png'), (scalp * fd * 255).astype(np.uint8))
     cv2.imwrite(os.path.join(outdir, 'scalp_buzz.png'), (np.clip(scalp * (0.62 + 0.3 * noise), 0, 1) * 255).astype(np.uint8))
+    # センターパート：正面〜頭頂の中心線に細く自然な分け目の地肌を描く（白く目立ちすぎないよう毛根の陰を残す）
+    pm = np.clip(blur(PART, 0.55) * (0.68 + 0.20 * (noise - 0.5)), 0, 0.68)
+    cv2.imwrite(os.path.join(outdir, 'scalp_part.png'), (np.clip(scalp * (1 - pm), 0, 1) * 255).astype(np.uint8))
     return dict(ao=ao_w)
 
 # ---- 髪型 ----
-# 長さ L（m）は頭の上の場所で決める。q：top（てっぺんほど 1）、front（前髪のあたり）、s（生え際からの高さ）、taper（生え際で短く）、strip（真ん中の帯）、x・y・az
-# lift＝地肌から浮かせる厚み、slide＝毛が頭に沿って流れ落ちる長さ（前髪・耳にかかる髪は、生え際より下へたれる）、edge＝髪の束が生える範囲の下の線（刈り上げ）
+# 長さ（m）は頭の上の場所で決める。q：top（てっぺんほど 1）、front・fband（前髪のあたり）、side・back、s（生え際からの高さ）、taper、strip、x・y・z・az
+# lift＝地肌から浮かせる厚み、up＝上へ立ち上げる量（アップバング）、slide＝頭に沿って流れ落ちる長さ、sw＝左右へ流す向き、part＝真ん中で分ける、edge＝刈り上げ
 FADE = np.array([[0, 1.700], [0.7, 1.744], [1.2, 1.753], [1.7, 1.752], [2.4, 1.737], [np.pi, 1.724]])        # 刈り上げの線：正面からの角度 → 高さ
 def fade_y(P, zh):
     az = np.abs(np.arctan2(-P[:, 0], -(P[:, 2] - zh)))
     return np.maximum(np.interp(az, FADE[:, 0], FADE[:, 1]), hairline_y(P, zh))
 STYLES = {
-    'short':    dict(strands='straight', lift=lambda q: (0.0045 + 0.0115 * q.top) * q.taper, bump=0.10),
-    'volume':   dict(strands='straight', lift=lambda q: (0.006 + 0.024 * q.top + 0.030 * q.front) * q.taper, bump=0.14),
-    'fade':     dict(strands='straight', lift=lambda q: 0.004 + (0.015 * q.top + 0.008 * q.front) * q.rise, edge=True, bump=0.10),
-    'twoblock': dict(strands='straight', lift=lambda q: 0.009 + 0.008 * q.top, slide=lambda q: 0.024 + 0.014 * q.front + 0.010 * (1 - q.top), edge=True, bump=0.10),
-    'mash':     dict(strands='straight', lift=lambda q: 0.011 + 0.007 * q.top, slide=lambda q: 0.030 + 0.018 * q.front, bump=0.08),
-    'curly':    dict(strands='curly', lift=lambda q: (0.019 + 0.015 * q.top + 0.006 * q.front) * (0.6 + 0.4 * q.taper), bump=0.45),
-    'mohawk':   dict(strands='straight', lift=lambda q: (0.004 + 0.002 * q.top + 0.032 * q.strip) * q.taper, bump=0.10),
+    'short':    dict(strands='straight', lift=lambda q: (0.0050 + 0.0115 * q.top) * q.taper, bump=0.09),
+    'volume':   dict(strands='straight',
+                     lift=lambda q: (0.0050 + 0.013 * q.top * (1 - 0.35 * q.side) + 0.008 * mo.sm(1.10, 0.35, q.az) * mo.sm(0.09, 0.01, q.s)) * (0.4 + 0.6 * q.taper),
+                     up=lambda q: 0.022 * mo.sm(1.12, 0.36, q.az) * mo.sm(0.0, 0.020, q.s) * mo.sm(0.11, 0.025, q.s) + 0.008 * mo.sm(1.05, 0.35, q.az) * mo.sm(0.02, 0.0, q.s),
+                     sw=lambda q: 0.005 * q.fband, bump=0.18),
+    'fade':     dict(strands='straight', lift=lambda q: 0.0048 + (0.015 * q.top + 0.008 * q.front) * q.rise, edge=True, bump=0.09),
+    'twoblock': dict(strands='straight', lift=lambda q: 0.0095 + 0.0085 * q.top, slide=lambda q: 0.024 + 0.015 * q.front + 0.009 * (1 - q.top), edge=True, bump=0.09),
+    'mash':     dict(strands='straight', lift=lambda q: 0.0115 + 0.0075 * q.top, slide=lambda q: 0.030 + 0.020 * q.fband * (0.55 + 0.45 * q.top), bump=0.08),
+    'curly':    dict(strands='curly', lift=lambda q: (0.017 + 0.015 * q.top + 0.006 * q.front) * (0.65 + 0.35 * q.taper),
+                     slide=lambda q: 0.021 * q.fband + 0.012 * (1 - q.fband), bump=0.42),
+    'mohawk':   dict(strands='straight', lift=lambda q: (0.0045 + 0.002 * q.top + 0.033 * q.strip) * q.taper, bump=0.10),
+    'fringe':   dict(strands='straight',
+                     lift=lambda q: 0.0115 + 0.0085 * q.top + 0.0045 * q.fband,
+                     slide=lambda q: (0.092 + 0.008 * np.sin(q.x * 135 + 0.5) + 0.0045 * np.cos(q.x * 245 - 0.7)) * mo.sm(1.05, 0.46, q.az) + 0.032 * q.side + 0.027 * q.back + 0.024 * (1 - mo.sm(1.05, 0.46, q.az) - q.side - q.back).clip(0, 1),
+                     sw=lambda q: (0.012 + 0.008 * np.tanh(q.x / 0.035)) * q.fband, wispy=True, bump=0.09),
+    'center':   dict(strands='straight', part=True,
+                     lift=lambda q: (0.0095 + 0.0115 * q.top + 0.007 * q.fband) * (1 - 0.58 * np.exp(-(q.x / 0.013) ** 2) * mo.sm(q.zh + 0.008, q.zh - 0.04, q.z)),
+                     slide=lambda q: (0.010 + 0.088 * mo.sm(0.004, 0.026, np.abs(q.x))) * mo.sm(1.22, 0.60, q.az) + 0.028 * q.side + 0.024 * q.back,
+                     wispy=True, bump=0.09),
 }
 class Q: pass
 
-def hair(M, style, layers, target):
-    """髪：地肌に沿った殻を重ねる。内側は不透明、外側ほど毛束がまばら（毛流れの画像の透明で切り抜く）。
+def hair(M, style, layers, target, M0=None):
+    """髪：地肌に沿った殻を重ねる。内側は不透明で少し暗め、外側ほど毛束がまばら（毛流れの画像の透明で切り抜く）。
     layers：[(長さの割合, タイルの番号)]。UV：横＝頭のまわり、縦＝髪の束のふち（下）からてっぺん（上）"""
-    P, T, lab, zh = M['P'], M['T'], M['lab'], M['zh']; st = STYLES[style]
-    Th = T[lab == HEAD]; used = np.unique(Th); rm = -np.ones(len(P), int); rm[used] = np.arange(len(used)); P = P[used]; Th = rm[Th]
+    from scipy.spatial import cKDTree
+    P_body, T_body, lab, zh = M['P'], M['T'], M['lab'], M['zh']; st = STYLES[style]
+    Th = T_body[lab == HEAD]; used = np.unique(Th); rm = -np.ones(len(P_body), int); rm[used] = np.arange(len(used)); P = P_body[used]; Th = rm[Th]
+    # 頭・顔・耳の当たり判定用メッシュ（どの顔のパターンでも前髪や耳まわりの髪が肌にめりこまず、後ろの地肌も飛び出さないように）
+    srcM = M0 if M0 is not None else M
+    hm = srcM['P'][:, 1] > 1.56; Ph_ref = srcM['P'][hm]; Nh_ref = mo.vnormals(srcM['P'], srcM['T'])[hm]
+    if 'dF' in srcM and srcM['dF'].shape[1] > 0:
+        dFs = srcM['dF'][hm].reshape(len(Ph_ref), -1, 3)
+        out_proj = np.maximum(0, (dFs * Nh_ref[:, None, :]).sum(2)).max(1)
+    else:
+        out_proj = np.zeros(len(Ph_ref))
+    htree = cKDTree(Ph_ref)
+    hb_idx = np.unique(T_body[np.isin(lab, (HEAD, EAR))]); Pb_head = P_body[hb_idx]; Nb_head = mo.vnormals(P_body, T_body)[hb_idx]; btree = cKDTree(Pb_head)
+
     edge = (lambda X: X[:, 1] - fade_y(X, zh)) if st.get('edge') else (lambda X: hair_field(X, zh))
     P, Th, f, _, _ = mo.slice_mesh(P, Th, edge(P), {}, np.zeros(len(Th), int), refine=edge)
     Th = Th[f[Th].mean(1) > 0]; used = np.unique(Th); rm = -np.ones(len(P), int); rm[used] = np.arange(len(used)); P = P[used]; Th = rm[Th]
     if target < len(Th): P, Th, _ = mo.decimate(P, Th, target)
+    # 弦のたるみは x=0 で切る前に測る
+    e2 = np.zeros(len(P))
+    for k in range(3):
+        kn = (k + 1) % 3; d2 = ((P[Th[:, k]] - P[Th[:, kn]]) ** 2).sum(1); np.maximum.at(e2, Th[:, k], d2); np.maximum.at(e2, Th[:, kn], d2)
     cen = P[Th].mean(1)
-    P, Th, _, _, _ = mo.slice_mesh(P, Th, P[:, 0], {}, np.zeros(len(Th), int), cen[:, 2] > zh + 0.02)      # 後頭部の合わせ目
+    cut_mask = np.ones(len(Th), bool) if st.get('part') else (cen[:, 2] > zh + 0.02)
+    P, Th, _, at_s, _ = mo.slice_mesh(P, Th, P[:, 0], dict(e2=e2), np.zeros(len(Th), int), cut_mask)
+    e2 = at_s['e2']
     A = mo.adjacency(len(P), Th); N = mo.smooth(mo.vnormals(P, Th), A, 3); N /= np.linalg.norm(N, axis=1, keepdims=True)
-    q = Q(); q.x, q.y = P[:, 0], P[:, 1]; q.s = np.maximum(edge(P), 0)
+    az = np.abs(np.arctan2(-P[:, 0], -(P[:, 2] - zh)))
+    q = Q(); q.x, q.y, q.z, q.az, q.zh = P[:, 0], P[:, 1], P[:, 2], az, zh; q.s = np.maximum(edge(P), 0)
     q.top = np.clip((P[:, 1] - 1.735) / 0.05, 0, 1) ** 1.2; q.front = np.clip((-(P[:, 2] - zh) - 0.02) / 0.06, 0, 1) * q.top
+    q.fband = mo.sm(0.95, 0.40, az); q.side = mo.sm(0.70, 1.15, az) * mo.sm(2.15, 1.65, az); q.back = mo.sm(1.85, 2.45, az)
     q.taper = 0.25 + 0.75 * np.clip(q.s / 0.035, 0, 1); q.rise = np.clip(q.s / 0.03, 0, 1)
     q.strip = np.exp(-(P[:, 0] / 0.026) ** 2) * mo.sm(1.69, 1.765, P[:, 1])
-    # 毛のむら：場所ごとに少し長さを変える（輪かくが つるんとしない）
-    nz = np.sin(P[:, 0] * 71 + 1.3) * np.sin(P[:, 1] * 83 + 0.7) + np.sin(P[:, 2] * 67 + 2.1) * np.sin(P[:, 0] * 113 + 4.0); nz *= 0.5
+    nz = (np.sin(P[:, 0] * 71 + 1.3) * np.sin(P[:, 1] * 83 + 0.7) + np.sin(P[:, 2] * 67 + 2.1) * np.sin(P[:, 0] * 113 + 4.0)) * 0.5
     lift = mo.smooth(st['lift'](q) * (1 + st.get('bump', 0) * nz), A, 1)
-    # 髪の殻は地肌より粗い三角形なので、辺のまん中が丸い頭の中へ沈む（弦のたるみ＝辺²÷(8×半径)）。いちばん内側の殻でも、そのぶんは浮かせる（地肌がのぞいて、はげて見えないように）
-    e2 = np.zeros(len(P)); cnt = np.zeros(len(P))
-    for k in range(3): d2 = ((P[Th[:, k]] - P[Th[:, (k + 1) % 3]]) ** 2).sum(1); np.maximum.at(e2, Th[:, k], d2); np.maximum.at(e2, Th[:, (k + 1) % 3], d2)
-    sag = mo.smooth(e2 / (8 * 0.085) * 1.5 + 0.0012, A, 1)
-    slide = mo.smooth(st['slide'](q), A, 2) if 'slide' in st else np.zeros(len(P))
-    # 毛の流れ：生えたところから地肌に沿って下へすべり（Ft）、髪の束のふち（生え際・刈り上げの線）をこえたら、ほぼ真下へたれる（Fd。少し外へ：ひたいや耳に刺さらない）。
-    # てっぺんではすべらない（mag）。地肌の中へは入らない（Ft は面に沿う向き）
+    sag = np.maximum(e2, mo.smooth(e2, A, 1)) / (5.2 * 0.085) + 0.0022
+    has_slide = 'slide' in st
+    slide = mo.smooth(st['slide'](q), A, 2) if has_slide else np.zeros(len(P))
+    up_v = mo.smooth(st['up'](q), A, 1) if 'up' in st else np.zeros(len(P))
+    sw_v = mo.smooth(st['sw'](q), A, 2) if 'sw' in st else np.zeros(len(P))
+
     Nh = N * [1, 0, 1]; mag = np.sqrt(np.linalg.norm(Nh, axis=1)); down = np.array([0, -1.0, 0])
     Ft = down - N * (N @ down)[:, None]; Ft /= np.maximum(np.linalg.norm(Ft, axis=1, keepdims=True), 1e-6); Ft = mo.smooth(Ft, A, 2)
-    Fd = mo.smooth(down + 0.45 * Nh, A, 2)
-    reach = q.s / np.maximum(-Ft[:, 1], 0.25)                 # ふちまでの道のり
-    ye = (fade_y(P, zh) if st.get('edge') else hairline_y(P, zh)); vloc = np.clip((P[:, 1] - ye) / (1.815 - ye), 0, 1)
+    Fd = mo.smooth(down + 0.44 * Nh, A, 2)
+    reach = q.s / np.maximum(-Ft[:, 1], 0.25)
+    ye = (fade_y(P, zh) if st.get('edge') else hairline_y(P, zh))
+    v_cap = np.clip((P[:, 1] - ye) / (1.815 - ye), 0, 1)
+
+    is_part = bool(st.get('part'))
+    part_front = mo.sm(zh + 0.008, zh - 0.042, P[:, 2]) if is_part else np.zeros(len(P))
+    tcen = P[Th].mean(1)
     out = dict(P=[], T=[], UV=[], C=[], nk=[]); f = head_f(P, zh)
+    nlay = len(layers)
     for li, (frac, tile) in enumerate(layers):
-        path = slide * frac * mag; on = np.minimum(path, reach)
-        X = P + N * np.maximum(lift * frac, sag * (1 + 0.25 * li))[:, None] + Ft * on[:, None] + Fd * (path - on)[:, None]; tx, ty = tile % 2, tile // 2; idx = {}
-        for t in Th:
-            fc = head_f(P[t].mean(0)[None], zh)[0]; row = []
+        lfrac = (0.62 + 0.38 * (frac - layers[0][0]) / max(1e-4, 1 - layers[0][0])) if style == 'curly' else frac
+        # 前髪おろし・センターパートは、内側の不透明殻（li=0）を生え際より少し下（ひたいの半ば）で止め、まゆにかかる毛先は外側の殻で軽く透かす
+        sfrac = 0.50 if (st.get('wispy') and li == 0) else (0.66 + 0.34 * (li / max(1, nlay - 1)) if st.get('wispy') else frac)
+        path = slide * sfrac * mag; on = np.minimum(path, reach); hang = path - on
+        up_off = np.zeros_like(P); up_off[:, 1] = up_v * (0.22 if li == 0 else (frac ** 1.15))
+        sw_off = np.zeros_like(P); sw_off[:, 0] = sw_v * sfrac * (0.35 + 0.65 * np.clip(hang / 0.035, 0, 1))
+        X0 = P + N * np.maximum(lift * lfrac, sag * (1 + 0.22 * li))[:, None] + Ft * on[:, None] + Fd * hang[:, None] + up_off + sw_off
+
+        # 肌・眉骨・耳へのめりこみ防止
+        _, hi_i = htree.query(X0)
+        clr = 0.0022 + 0.0008 * li + out_proj[hi_i] + np.where(hang > 0.002, 0.0018 + 0.0007 * li, 0.0)
+        pen = clr - ((X0 - Ph_ref[hi_i]) * Nh_ref[hi_i]).sum(1)
+        need = pen > 0
+        if need.any(): X0[need] += Nh_ref[hi_i[need]] * pen[need, None]
+        _, bi_i = btree.query(X0)
+        pen_b = (0.0020 + 0.0007 * li) - ((X0 - Pb_head[bi_i]) * Nb_head[bi_i]).sum(1)
+        need_b = pen_b > 0
+        if need_b.any(): X0[need_b] += Nb_head[bi_i[need_b]] * pen_b[need_b, None]
+
+        # UV 縦位置：生え際より上は 0.32〜1.0（穴があかない領域）、生え際からたれた前髪が 0.32 → 0.0（先細りの毛先）を使う
+        if has_slide and style != 'curly':
+            h_norm = np.clip(hang / np.maximum(0.018, hang.max()), 0, 1)
+            vloc = np.where(hang > 0.001, 0.34 * (1 - h_norm), 0.34 + 0.66 * v_cap)
+        else:
+            vloc = 0.14 + 0.86 * v_cap
+
+        tx, ty = tile % 2, tile // 2; idx = {}
+        for ti, t in enumerate(Th):
+            fc = head_f(tcen[ti][None], zh)[0]; tsgn = -1.0 if tcen[ti, 0] < 0 else 1.0; row = []
             for v in t:
+                Xv = X0[v].copy()
+                if is_part and part_front[v] > 0.01:
+                    # センターパート：頭頂の分け目はごく細く（約1.5mm）開けるだけにして輪郭の切れ目を防ぎ、生え際から下（hang>0）で外へ大きくカーブさせる
+                    root_slit = 0.00075 * part_front[v]
+                    curtain = (0.022 * np.exp(-(abs(P[v, 0]) / 0.038) ** 2) + 0.010) * (np.clip(hang[v] / 0.055, 0, 1.2) ** 1.1) * part_front[v]
+                    Xv[0] += tsgn * (root_slit + curtain)
+                    Xv[2] -= 0.0035 * part_front[v] * np.clip(hang[v] / 0.04, 0, 1)
+                    _, jh = htree.query(Xv)
+                    p2 = (0.0030 + 0.0008 * li + out_proj[jh]) - float((Xv - Ph_ref[jh]) @ Nh_ref[jh])
+                    if p2 > 0: Xv += Nh_ref[jh] * p2
                 fv = f[v]
                 if np.hypot(P[v, 0], P[v, 2] - zh) < 0.004: fv = fc
                 fv += round(fc - fv); fv = min(max(fv, 0), 1)
-                key = (int(v), round(fv * 4096))
+                pside = int(tsgn > 0) if (is_part and abs(P[v, 0]) < 1e-4 and part_front[v] > 0.05) else 0
+                key = (int(v), round(fv * 4096), pside)
                 if key not in idx:
-                    idx[key] = len(out['P']); out['P'].append(X[v]); out['nk'].append((li, int(v)))
+                    idx[key] = len(out['P']); out['P'].append(Xv); out['nk'].append((li, int(v), pside))
                     out['UV'].append([0.5 + (tx + 0.03 + 0.94 * fv) * 0.125, 0.5 + (ty + 0.03 + 0.94 * (1 - vloc[v])) * 0.125])
-                    out['C'].append(0.62 + 0.38 * (li / max(1, len(layers) - 1)) * (0.8 + 0.2 * q.top[v]))
+                    out['C'].append(0.50 + 0.50 * (li / max(1, nlay - 1)) * (0.82 + 0.18 * q.top[v]))
                 row.append(idx[key])
             out['T'].append(row)
     Pn = np.array(out['P']); Tn = np.array(out['T']); W = np.zeros((len(Pn), len(BONES)), np.float32); W[:, bi['head']] = 1
@@ -218,44 +296,62 @@ def hair(M, style, layers, target):
 # ---- 毛流れの画像 ----
 TILE, PERIOD, MARGIN = 512, 482, 15        # タイルの中身は横 482px で一周（UV は 3% のふちを空けて 94% を使うので、後頭部の合わせ目でつながる）
 def strands_texture(path, kind='straight', seed=5):
-    """髪の毛流れ（1024×1024、グレー＋透明）。グレー＝髪の色に掛ける明るさ（白が髪の色そのまま）。
-    2×2 のタイル：0＝不透明（ふちだけ毛先がばらつく）、1〜3＝外へいくほどまばらな毛束。縦は 上＝てっぺん、下＝毛先"""
+    """髪の毛流れ（1024×1024、グレー＋なめらかな透明度）。
+    2×2 のタイル：0＝内側の不透明コア、1〜3＝毛先へ向かって細く先細りになる毛束。
+    透明度を滑らかな階調にして、alphaToCoverage とミップマップでぎざぎざとまだらを防ぐ"""
     import cv2
     rng = np.random.default_rng(seed); S, Wp = TILE, PERIOD; out = np.zeros((2 * S, 2 * S, 2), np.uint8)
     def n1(scale):      # 横に周期のあるノイズ（周期 Wp）
         k = max(2, int(Wp / scale)); a = rng.random(k); x = np.arange(Wp) / Wp * k; i = x.astype(int); fr = x - i; fr = fr * fr * (3 - 2 * fr)
         return a[i % k] * (1 - fr) + a[(i + 1) % k] * fr
-    yy = np.clip((np.arange(S)[:, None] / S - 0.03) / 0.94, 0, 1)          # 0＝てっぺん 〜 1＝毛先
+    yy = np.clip((np.arange(S)[:, None] / S - 0.03) / 0.94, 0, 1).astype(np.float32)   # 0＝てっぺん 〜 1＝毛先
     for tile in range(4):
         if kind == 'straight':
-            wob = (3.0 * np.sin(yy * 2.5 + rng.random() * 6) + 1.5 * np.sin(yy * 6 + rng.random() * 6)).astype(int)        # 毛はほぼまっすぐ（縦は横の4倍ほど細かいので、ゆれを大きくすると木目のように見える）
+            wob = np.round(2.4 * np.sin(yy * 2.5 + rng.random() * 6) + 1.2 * np.sin(yy * 6 + rng.random() * 6)).astype(int)
             cols = (np.arange(Wp)[None, :] + wob) % Wp
-            fine = n1(1.2)[cols]; mid = n1(3.5)[cols]; big = n1(18)[cols]
-            lum = 0.80 + 0.30 * (fine - 0.5) + 0.22 * (mid - 0.5) + 0.12 * (big - 0.5) + 0.06 * (0.5 - yy)
-            if tile == 0: alpha = (1 - yy) > (0.01 + 0.10 * n1(2.5)[cols] * n1(9)[cols])
+            fine = n1(1.3)[cols]; mid = n1(3.8)[cols]; big = n1(16)[cols]
+            lum = 0.79 + 0.28 * (fine - 0.5) + 0.22 * (mid - 0.5) + 0.12 * (big - 0.5) + 0.06 * (0.5 - yy)
+            if tile == 0:
+                tip = 0.93 + 0.06 * (0.55 * n1(3.2)[cols] + 0.45 * n1(9.0)[cols])
+                alpha = mo.sm(tip + 0.02, tip - 0.035, yy)
             else:
-                thr = (0.0, 0.40, 0.50, 0.60)[tile]; clump = 0.45 * n1(1.4)[cols] + 0.35 * n1(3.2)[cols] + 0.2 * n1(9)[cols]
-                r0 = rng.random((6, 200)).astype(np.float32); brk = cv2.resize(np.hstack([r0[:, -4:], r0, r0[:, :4]]), (Wp * 208 // 200, S), interpolation=cv2.INTER_CUBIC)       # 毛束がとちゅうで終わる（細くて長い筋）。横は一周でつながる
-                o0 = (brk.shape[1] - Wp) // 2; brk = brk[:, o0:o0 + Wp]
-                brk = np.take_along_axis(brk, np.broadcast_to(cols, (S, Wp)), 1)
-                alpha = (clump > thr) & (brk > 0.3 + 0.08 * tile) & ((1 - yy) > 0.02 + (0.1 + 0.05 * tile) * n1(4)[cols])
-            alpha = alpha.astype(np.float32)
+                # 毛束のコントラストを広げて、毛先（yy→0.98）まで芯のある細い毛束が残ってまゆにかかるようにする
+                base_thr = (0.0, 0.24, 0.36, 0.48)[tile]
+                taper_thr = base_thr + (0.14 + 0.04 * tile) * mo.sm(0.60, 0.99, yy)
+                raw_c = (0.40 * n1(1.9)[cols] + 0.36 * n1(4.8)[cols] + 0.24 * n1(12.0)[cols]).astype(np.float32)
+                clump = np.clip((raw_c - 0.5) * 1.95 + 0.5, 0, 1)
+                tip = 0.995 - (0.02 + 0.025 * tile) * (0.55 * n1(4.5)[cols] + 0.45 * n1(11.5)[cols])
+                a_clump = mo.sm(taper_thr - 0.11, taper_thr + 0.11, clump)
+                a_tip = mo.sm(tip + 0.012, tip - 0.028, yy)
+                alpha = a_clump * a_tip
+            alpha = cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 0.6)
         else:
-            # パーマ：小さな輪（カール）をたくさん描く。横は周期 Wp でつながるように、はみ出したぶんを反対側にも描く
-            SS = 2; lum_i = np.full((S * SS, Wp * SS), 0.55, np.float32); al = np.zeros((S * SS, Wp * SS), np.float32)
-            n = (900, 380, 270, 190)[tile]
-            for _ in range(n):
-                cx, cy = rng.random() * Wp, rng.random() * S; r = 4.5 + 5.5 * rng.random(); a0 = rng.random() * 360; sw = 170 + 150 * rng.random(); th = 2.2 + 1.6 * rng.random(); b = 0.72 + 0.28 * rng.random()
+            # パーマ：立体感のあるカールの陰影と房を重ね、すき間とぎざぎざをなくしつつ巻き毛の質感をはっきり出す
+            SS = 2; lum_i = np.full((S * SS, Wp * SS), 0.46, np.float32); al = np.zeros((S * SS, Wp * SS), np.float32)
+            n_tuft = (980, 600, 430, 300)[tile]
+            for _ in range(n_tuft):
+                cx, cy = rng.random() * Wp, rng.random() * S; r = 4.2 + 5.2 * rng.random(); a0 = rng.random() * 360
+                b_tuft = 0.46 + 0.24 * rng.random(); b_hi = 0.84 + 0.22 * rng.random()
+                sw = 175 + 145 * rng.random(); th = 2.4 + 1.6 * rng.random()
+                ry = r * (2.2 + 0.9 * rng.random())
                 for dx in (-Wp, 0, Wp):
-                    c = (int((cx + dx) * SS), int(cy * SS)); ax = (int(r * SS), int(r * (2.6 + 1.0 * rng.random()) * SS))        # 縦に長く描く（頭の上では縦が縮むので、丸い輪になる）
-                    cv2.ellipse(al, c, ax, a0, 0, sw, 1.0, int(th * SS), cv2.LINE_AA); cv2.ellipse(lum_i, c, ax, a0, 0, sw, float(b), max(1, int(th * SS * 0.55)), cv2.LINE_AA)
-            lum = cv2.resize(lum_i, (Wp, S), interpolation=cv2.INTER_AREA); alpha = cv2.resize(al, (Wp, S), interpolation=cv2.INTER_AREA)
-            lum = 0.52 + 0.48 * lum
-            if tile == 0: alpha = np.maximum(alpha, ((1 - yy) > 0.05 + 0.03 * np.sin(np.arange(Wp)[None, :] / Wp * 2 * np.pi * 9)).astype(np.float32))
-            alpha = alpha * ((1 - yy) > 0.012)
-        full = lambda a: np.broadcast_to(a, (S, Wp))[:, (np.arange(S) - MARGIN) % Wp]        # ふちを足して 512 に
+                    c = (int((cx + dx) * SS), int(cy * SS)); ax = (int(r * SS), int(ry * SS))
+                    cv2.ellipse(al, c, (max(1, int(ax[0] * 0.80)), max(1, int(ax[1] * 0.80))), a0, 0, 360, 0.58 if tile > 0 else 1.0, -1, cv2.LINE_AA)
+                    cv2.ellipse(lum_i, c, (max(1, int(ax[0] * 0.80)), max(1, int(ax[1] * 0.80))), a0, 0, 360, float(b_tuft), -1, cv2.LINE_AA)
+                    cv2.ellipse(al, c, ax, a0, 0, sw, 1.0, int(th * SS), cv2.LINE_AA)
+                    cv2.ellipse(lum_i, c, ax, a0, 0, sw, float(b_hi), max(1, int(th * SS * 0.55)), cv2.LINE_AA)
+            lum = 0.42 + 0.58 * cv2.resize(lum_i, (Wp, S), interpolation=cv2.INTER_AREA)
+            alpha = cv2.resize(al, (Wp, S), interpolation=cv2.INTER_AREA)
+            if tile == 0:
+                tip = 0.95 + 0.03 * np.sin(np.arange(Wp)[None, :] / Wp * 2 * np.pi * 9)
+                alpha = np.maximum(alpha, mo.sm(tip + 0.02, tip - 0.03, yy))
+            else:
+                alpha = np.clip(alpha * (1.02 - 0.11 * tile), 0, 1) * mo.sm(0.99, 0.91, yy)
+            alpha = cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 0.7)
+        full = lambda a: np.broadcast_to(a, (S, Wp))[:, (np.arange(S) - MARGIN) % Wp]
         tx, ty = tile % 2, tile // 2
-        # 明るさは 32 段、透明は ある／なし の2つに（切り抜きは 0.5 で判定するので見た目は同じ。PNG が小さくなる）
-        out[ty * S:(ty + 1) * S, tx * S:(tx + 1) * S, 0] = (np.clip(full(lum) * 255, 0, 255).astype(np.uint8) // 8) * 8 + 4; out[ty * S:(ty + 1) * S, tx * S:(tx + 1) * S, 1] = (full(alpha) > 0.5) * 255
+        out[ty * S:(ty + 1) * S, tx * S:(tx + 1) * S, 0] = (np.clip(full(lum) * 255, 0, 255).astype(np.uint8) // 8) * 8 + 4
+        al8 = np.clip(np.round(full(alpha) * 15) * 17, 0, 255).astype(np.uint8)
+        out[ty * S:(ty + 1) * S, tx * S:(tx + 1) * S, 1] = al8
     from PIL import Image
-    Image.fromarray(out, 'LA').save(path)
+    Image.fromarray(out, 'LA').save(path, optimize=True)

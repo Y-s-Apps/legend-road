@@ -91,8 +91,21 @@ export function paintKit(c, o) {
   // なければ簡単な目・まゆ・口を描く（遠目でも顔に見える程度）。画像は頭の区画（すき間も含む）にそのまま重なる大きさで作ってある
   const layer = (img, op) => { if (!img) return; g.save(); g.globalCompositeOperation = op; g.drawImage(img, hx0, hy0, hw, hh); g.restore(); };
   layer(o.headDetail, 'soft-light');
-  if (o.face) layer(o.face, 'source-over');
-  else {
+  if (o.face) {
+    layer(o.face, 'source-over');
+    if (o.brows) {
+      const m = alphaMask(o.brows, hw, hh), t = canvas2d(hw, hh), tg = t.getContext('2d');
+      tg.fillStyle = o.browColor || mix(o.hair || '#1c1612', '#17110c', 0.42); tg.fillRect(0, 0, hw, hh);
+      tg.globalCompositeOperation = 'destination-in'; tg.drawImage(m, 0, 0);
+      g.drawImage(t, hx0, hy0);
+    } else {
+      const u = hw / 256;
+      for (const s of [-1, 1]) {
+        g.strokeStyle = o.browColor || mix(o.hair || '#1c1612', '#120c08', 0.35); g.lineWidth = 2.6 * u; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(ax(s * 0.19), hy(1.700)); g.quadraticCurveTo(ax(s * 0.40), hy(1.706), ax(s * 0.62), hy(1.698)); g.stroke();
+      }
+    }
+  } else {
     const u = hw / 256;
     for (const s of [-1, 1]) {
       const ex = ax(s * 0.415), ey = hy(1.703);

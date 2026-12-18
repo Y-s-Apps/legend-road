@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { kitTexture, roughnessTexture } from './kit.js';
+import { kitTexture, roughnessTexture, mix } from './kit.js';
+import { canvas2d } from './util.js';
 import { Anim } from './anim.js';
 import { blobShadow } from './player.js';
+import { faceMix } from './looks.js';
 
 export async function loadPlayerModel(src) {
   const loader = new GLTFLoader();
@@ -22,19 +24,42 @@ function normalTexture(img) {
 }
 
 // 髪の毛流れの画像（グレー＝髪の色に掛ける明るさ、透明＝毛のすき間）を、髪の材質の色の画像として使う。全選手で共有。
-// 髪のメッシュの UV は色の画像の「毛流れの区画」（u・v とも 0.5〜0.75）なので、その区画が画像いっぱいになるように UV を 4 倍して 2 引く
+// 縮小版（ミップマップ）では透明度が薄まって毛先が消えたり点々に見えたりしないよう、段階ごとに濃さを少し補う
 const strandTex = new WeakMap();
 function strandTexture(img) {
   let t = strandTex.get(img);
   if (!t) {
-    t = new THREE.Texture(img); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(4, 4); t.offset.set(-2, -2);
+    const mips = [];
+    let w = img.width || 1024, h = img.height || 1024, prev = img, lv = 0;
+    while (w >= 1 && h >= 1) {
+      const c = canvas2d(w, h), g = c.getContext('2d');
+      g.drawImage(prev, 0, 0, w, h);
+      if (lv > 0) {
+        const d = g.getImageData(0, 0, w, h), a = d.data, boost = 1 + 0.11 * Math.min(lv, 4);
+        for (let i = 3; i < a.length; i += 4) if (a[i] > 6) a[i] = Math.min(255, (a[i] * boost + 0.5) | 0);
+        g.putImageData(d, 0, 0);
+      }
+      mips.push(c); prev = c; lv++;
+      if (w === 1 && h === 1) break;
+      w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
+    }
+    t = new THREE.Texture(mips[0]); t.mipmaps = mips; t.generateMipmaps = false;
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(4, 4); t.offset.set(-2, -2);
     t.anisotropy = 4; t.needsUpdate = true; strandTex.set(img, t);
   }
   return t;
 }
 
+// まゆの色：髪の色より少し暗く、金髪・アッシュでも肌に埋もれて消えない濃さにする
+function browColor(hair = '#1c1612') {
+  const c = hair && hair[0] === '#' ? hair : '#1c1612';
+  const n = parseInt(c.slice(1), 16), L = ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11;
+  return mix(c, '#17110c', Math.min(0.62, 0.28 + Math.max(0, L - 55) * 0.0028));
+}
+
 // 顔のパターン：GLB のモーフ（face_b など）を、形に焼きこんだジオメトリにする（描くときにモーフの計算をしない）。同じ顔の選手は同じジオメトリを使う。
-// face：'a'（素体のまま）| 'b' … | { b: 0.5, d: 0.3 }（まぜる）
+// face：looks.js の faceMix の戻り値（{} ＝素体のまま、{ b: 1 }、{ b: 1, eu: 1 } のように顔のパターンと顔立ちをまぜる）。'b' のような文字なら1つの顔
 const baked = new WeakMap();
 function faceGeometry(mesh, face) {
   const g = mesh.geometry, mp = g.morphAttributes.position;
@@ -55,11 +80,11 @@ function faceGeometry(mesh, face) {
 }
 
 // gltf: loadPlayerModel の結果。o: makePlayer と同じ（ユニフォームの色、num、name、skin、hair、hairStyle、height、build、res）
-// ＋ faceShape（顔のパターン）、画像：face, headDetail, beard, scalp, eyes（kit.js）、hairStrands（毛流れ）、normalMap。player_hi.glb（アップ用）も同じ関数で読む
+// ＋ faceShape（顔のパターン）、画像：face, headDetail, brows, beard, scalp, eyes（kit.js）、hairStrands（毛流れ）、normalMap。player_hi.glb（アップ用）も同じ関数で読む
 export function playerFromGLTF(gltf, o) {
   const scene = cloneSkinned(gltf.scene);
   const root = new THREE.Group();
-  const tex = kitTexture({ ...o, hairStrands: null }, o.res || 512); tex.flipY = false;    // glTF の UV は画像の左上が原点
+  const tex = kitTexture({ browColor: browColor(o.hair), ...o, hairStrands: null }, o.res || 512); tex.flipY = false;    // glTF の UV は画像の左上が原点
   // 光り方：部位ごとの粗さ（肌・髪・布）と、映り込み（o.envMap か scene.environment があるとき）。法線マップ（o.normalMap：画像）は全選手で共有できる
   const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0, roughness: o.flatLook ? 0.82 : 1, envMapIntensity: o.envIntensity ?? 0.45 });
   if (o.envMap) mat.envMap = o.envMap;
@@ -70,10 +95,16 @@ export function playerFromGLTF(gltf, o) {
     mat.normalMap = normalTexture(o.normalMap); mat.normalScale.set(k, o.normalFlipY === false ? k : -k);
   }
   const want = o.hairStyle === 'buzz' ? null : 'hair_' + (o.hairStyle || 'short');
-  // 髪：毛流れの画像（o.hairStrands）があれば、髪だけ別の材質にする。色＝髪の色×毛流れの明るさ、透けるところは切り抜き、裏からも見える（髪の束は板なので）
+  // 髪：毛流れの画像（o.hairStrands）があれば、髪だけ別の材質にする。alphaToCoverage でふちの階段をやわらげ、遠く用（o.lod）は不透明寄りにする
   let hairMat = mat;
   if (o.hairStrands) {
-    hairMat = new THREE.MeshStandardMaterial({ map: strandTexture(o.hairStrands), color: new THREE.Color(o.hair || '#1c1612').multiplyScalar(1.55), metalness: 0, roughness: 0.74, envMapIntensity: (o.envIntensity ?? 0.45) * 0.6, alphaTest: 0.5, side: THREE.DoubleSide });
+    const cut = o.lod ? 0.28 : 0.42;
+    hairMat = new THREE.MeshStandardMaterial({ map: strandTexture(o.hairStrands), color: new THREE.Color(o.hair || '#1c1612').multiplyScalar(1.55), metalness: 0, roughness: 0.74, envMapIntensity: (o.envIntensity ?? 0.45) * 0.6, alphaTest: cut, alphaToCoverage: !o.flatLook, side: THREE.DoubleSide });
+    if (!o.flatLook) {
+      hairMat.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 0.06) + 0.5, 0.0, 1.0);\nif (diffuseColor.a <= 0.01) discard;');
+      };
+    }
     if (o.envMap) hairMat.envMap = o.envMap;
   }
   let bones = null, body = null;
@@ -83,7 +114,7 @@ export function playerFromGLTF(gltf, o) {
     const name = m.name || m.parent?.name || '';
     m.material = name.startsWith('hair_') ? hairMat : mat; m.castShadow = true; m.frustumCulled = false;
     if (m.geometry.attributes.color) mat.vertexColors = hairMat.vertexColors = true;      // 頂点カラーの陰（あれば）
-    if (m.geometry.morphAttributes.position) { m.geometry = faceGeometry(m, o.faceShape); m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; }
+    if (m.geometry.morphAttributes.position) { m.geometry = faceGeometry(m, faceMix(o)); m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; }
     if (name.startsWith('hair_')) m.visible = name === want;
     else if (name === 'gloves') m.visible = !!o.gk;
     else if (name === 'body_lod1') { m.visible = !!o.lod && has.lod; if (m.visible) body = m; }
