@@ -307,11 +307,37 @@ def face_light(body, M, flat=0.0):
         for nm, (dP, dN) in body['morph'].items():
             d = fl(N0 + dN[ok], km) - Nf; d[np.linalg.norm(d, axis=1) < 0.03] = 0; dN[ok] = np.where(mid[:, None] > 0, d, dN[ok])
 
-def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, morph_eps=2.2e-4, norm_eps=0.025, nsm=0, **kw):
+def seal_mouth(body, M, M0):
+    """アップ用：くちびるの合わせ目を閉じ、口角へ細くする（2026-12-18、ゆうてぃー「口が半開きでぼーっとして見える」「口角を細くシャープに」）。
+    素体の口は前の面から 5〜7mm 奥で合わさっていて、上くちびるの裏（下を向いた面）が正面から 4〜5mm の高さの帯に見え、陰で黒い すき間になっていた。
+    → 合わせ目へ落ちこむ面（自分の側のくちびるのいちばん前より 0.8mm 以上奥）を、合わせ目の高さへ縦に寄せる（深いほど強く。上 85%・下 60%）。
+      口角の近く（口の横幅の 55% から先）は、くちびる全体を合わせ目へ縦に寄せて細くする（最大 35%）。モーフの縦の動きも同じだけ寄せる。前後（z）は変えない"""
+    import head
+    ml = head.mouth_line(M0['P'], sample_mask(mask_image('mpfb_lips.jpg'), M0['mpfbUV']), M0['W'][:, bi['head']])
+    sv = body['sv']; ok = np.nonzero(sv >= 0)[0]; i = sv[ok]; P = body['P']; Pf = P[ok].copy()
+    lips = sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV'][i])
+    yd, dep, inner = head.mouth_fields(Pf, ml); ax = np.abs(Pf[:, 0]); xc = ml['xc']
+    reg = (M['W'][i, bi['head']] > 0.5) & (Pf[:, 2] < -0.12) & (ax < xc + 0.004) & (np.abs(yd) < 0.013)
+    t = np.clip((dep - 0.0008) / 0.003, 0, 1) * ~inner * (np.abs(yd) < 0.007) * reg
+    s = 1 - np.where(yd > 0, 0.85, 0.60) * t
+    s = np.where(reg, s * (1 - 0.35 * mo.sm(0.55 * xc, 0.98 * xc, ax) * np.clip(lips * 1.6, 0, 1)), 1.0)
+    Pf[:, 1] = Pf[:, 1] - yd + yd * s; P[ok] = Pf
+    m = s < 1
+    for k, nm in enumerate(M['faces']):        # モーフ：合わせ目の頂点の縦の動きを基準に、そこからのずれを同じだけ寄せる
+        if 'face_' + nm not in body['morph']: continue
+        dP, dN = body['morph']['face_' + nm]; dc = np.interp(Pf[:, 0], ml['x'], M0['dF'][ml['j'], 3 * k + 1])
+        dP[ok[m], 1] = dc[m] + (dP[ok[m], 1] - dc[m]) * s[m]
+    # 落ちこむ面の法線は正面へ寄せる（下を向いた面が暗い帯にならないように）
+    N = body['N']; kf = (0.6 * t)[:, None]; n = N[ok] * (1 - kf) + np.array([0, 0, -1.0]) * kf; N[ok] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    for nm, (dP, dN) in body['morph'].items(): dN[ok] *= 1 - kf
+    print(f'口を閉じた：縦に寄せた頂点 {m.sum()}（合わせ目 {(t > 0).sum()}）')
+
+def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, morph_eps=2.2e-4, norm_eps=0.025, nsm=0, seal=False, **kw):
     import head
     M0 = cut_feet(prepare()); L = landmarks(M0); face_variants(M0, L, nsm); zh = float(M0['J']['head'][2])
     M = regions(reduce(dict(M0), target, **kw), L)
     body = build_body(M, L, boots_glb, morph_eps=morph_eps, norm_eps=norm_eps); ey, einfo = head.eyes(M)
+    if seal: seal_mouth(body, M, M0)
     if tex:
         head.textures(M0, einfo, outdir, zh); head.strands_texture(os.path.join(outdir, 'hair_strands.png')); head.strands_texture(os.path.join(outdir, 'hair_strands_curly.png'), 'curly', 11); print('顔と髪の画像を書いた')
     meshes = [('body', body), ('eyes', ey)]
@@ -337,4 +363,4 @@ def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=Fal
 if __name__ == '__main__':
     outdir = next((a for a in sys.argv[1:] if not a.startswith('--')), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'models')); os.makedirs(outdir, exist_ok=True)
     build_all(4480, outdir, 'player.glb', [(0.52, 0), (0.78, 1), (1.0, 2)], 240, 'game', tex='--tex' in sys.argv, lod=1250, morph_eps=2.2e-4, norm_eps=0.025, face_w=10.0, hand_w=1.2, ear_w=15.0)
-    if '--hi' in sys.argv: build_all(12000, outdir, 'player_hi.glb', [(0.44, 0), (0.62, 1), (0.76, 1), (0.89, 2), (1.0, 3)], 570, 'hi', morph_eps=3.2e-4, norm_eps=0.036, nsm=6, face_w=10.0, hand_w=0.6, ear_w=12.0)
+    if '--hi' in sys.argv: build_all(12000, outdir, 'player_hi.glb', [(0.44, 0), (0.62, 1), (0.76, 1), (0.89, 2), (1.0, 3)], 570, 'hi', morph_eps=3.2e-4, norm_eps=0.036, nsm=6, seal=True, face_w=10.0, hand_w=0.6, ear_w=12.0)

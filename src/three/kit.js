@@ -161,14 +161,21 @@ export function paintKit(c, o) {
       const sc = g.createRadialGradient(cx, cy, r, cx, cy, R * 1.05); sc.addColorStop(0, '#efebe6'); sc.addColorStop(0.6, '#ddd5ce'); sc.addColorStop(1, '#b89d94');
       g.fillStyle = sc; g.fillRect(ex, y0, w, h);
       // 虹彩（2026-12-18、ゆうてぃー「黒目を大きくはっきり、爽やかで意思のある目元に」）：中は少し明るく、ふち（輪部）は細く暗くくっきり
-      const ec = o.eyeColor || '#6a4428', ir = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r); ir.addColorStop(0, mix(ec, '#c08a5a', 0.18)); ir.addColorStop(0.62, ec); ir.addColorStop(0.86, mix(ec, '#1a0f08', 0.55)); ir.addColorStop(1, '#0e0806');
+      // 2026-12-18（ゆうてぃー「明るい茶色の単調な丸で、ビー玉のよう。日本人の自然な深いダークブラウンに、外周をやや暗く締めて」）：色を 3 割ほど深く、外周の暗い輪を太く、瞳は少し小さく
+      const ec = mix(o.eyeColor || '#6a4428', '#140a05', 0.30), ir = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r);
+      ir.addColorStop(0, mix(ec, '#9a6a44', 0.14)); ir.addColorStop(0.55, ec); ir.addColorStop(0.80, mix(ec, '#120a06', 0.50)); ir.addColorStop(0.93, '#0c0705'); ir.addColorStop(1, '#0a0604');
       g.fillStyle = ir; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
-      g.fillStyle = '#080504'; g.beginPath(); g.arc(cx, cy, r * 0.4, 0, 7); g.fill();
-      // 上まぶたの影（2026-12-18）：目玉の上のほうは、まぶたとまつげの陰で暗い。これがないと目が顔に貼りついて見える。
-      //   見えている目の高さは区画の幅の約 0.23（目玉の直径 30mm に 8mm ほど）なので、黒目の中心の少し上から上へ暗くする
-      const lid = g.createLinearGradient(0, cy - r * 1.0, 0, cy - r * 0.35);
-      lid.addColorStop(0, 'rgba(48,26,18,0.55)'); lid.addColorStop(0.5, 'rgba(60,34,24,0.22)'); lid.addColorStop(1, 'rgba(60,34,24,0)');
-      g.fillStyle = lid; g.fillRect(ex, y0, w, cy - r * 0.35 - y0);
+      g.fillStyle = '#070403'; g.beginPath(); g.arc(cx, cy, r * 0.36, 0, 7); g.fill();
+      // 上まぶたのキワの線と影（2026-12-18、ゆうてぃー「上まぶたのキワに細くシャープなアイライン（アーモンド型）」「黒目の上端を まぶたに隠し、上部にうっすら影」）：
+      //   頭の画像（円筒に写す。1 画素 約 0.5mm）に描いた線は、まぶたのふちで画素が粗く、ぎざぎざになった。→ 目玉の上のほうを暗くぬる。
+      //   見えている所の上のふちは まぶた そのもの（目玉をかくす）なので、線の上のふちは いつも まぶたのふちに沿って、なめらかでくっきりする。
+      //   線の下のふちは、正面から見た目のあき（head.py の eye_margins で測った上のふち：中心の上 3.2mm、目じり・目頭へ下がる）より 0.75mm 下。
+      //   左右の目で画像は同じ（UV は左右反転しない）なので、左右対称の形にした。目じりの側は あきが高いので線が少し太く、目頭の側は細くなる
+      const mm = w * 0.42 / 15.1, edge = (dx) => cy - (3.2 * (1 - Math.pow(Math.min(1, Math.abs(dx) / (10.5 * mm)), 2.2)) - 0.75) * mm;
+      const band = (dy) => { g.beginPath(); g.moveTo(ex, y0); for (let i = 0; i <= 64; i++) { const x = ex + (w * i) / 64; g.lineTo(x, edge(x - cx) + dy); } g.lineTo(ex + w, y0); g.closePath(); g.fill(); };
+      g.fillStyle = 'rgba(40,22,14,0.09)'; for (let k = 6; k >= 1; k--) band(k * 0.32 * mm);          // 黒目と白目の上のほうに、うっすら影（下へ 2mm ほどで消える）
+      g.fillStyle = 'rgba(24,14,10,0.5)'; band(0.12 * mm);                                              // 線（ふちを少しだけぼかす）
+      g.fillStyle = 'rgba(22,13,9,0.96)'; band(0);
       // 目の光（上からの光の映りこみ）：これがないと目が死んで見える。左右とも同じ側に入る。くっきりした点と、ぬれたつやの淡い光。
       //   点は粗さの画像の青にも描き、肌のシェーダーが自分で光らせる（2026-12-18、ゆうてぃー「まだ目に光が見えない」：まぶたの影の中で灰色になっていた）
       g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + CATCH[0] * r, cy + CATCH[1] * r, CATCH[2] * r, 0, 7); g.fill();

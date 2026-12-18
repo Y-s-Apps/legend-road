@@ -62,6 +62,41 @@ def raster(P, T, zh, vals, size=(1024, 512)):
         for c in range(n): img[:, :, c] = cv2.inpaint((np.clip(img[:, :, c], 0, 1) * 255).astype(np.uint8), hole, 3, cv2.INPAINT_NS).astype(np.float32) / 255
     return img
 
+def mouth_line(P, lips, hd):
+    """くちびるの合わせ目の線（左右の位置ごと）：合わせ目の高さ y・奥行き z、上・下くちびるのいちばん前の z、合わせ目の頂点、口角の横の位置 xc。
+    合わせ目＝その位置でくちびるのいちばん奥の頂点（素体の口は、前の面から 5〜7mm 奥で上下のくちびるが合わさる）"""
+    lv = (lips > 0.5) & (hd > 0.5) & (P[:, 2] < -0.13); lv &= P[:, 2] < P[lv, 2].min() + 0.03
+    xb = np.round(P[:, 0] / 0.003).astype(int); idx = np.nonzero(lv)[0]; ks = np.unique(xb[idx]); r = dict(y=[], z=[], zu=[], zl=[], j=[])
+    for k in ks:
+        m = idx[xb[idx] == k]; j = m[np.argmax(P[m, 2])]; u = m[P[m, 1] > P[j, 1]]; l = m[P[m, 1] < P[j, 1]]
+        r['y'].append(P[j, 1]); r['z'].append(P[j, 2]); r['j'].append(j)
+        r['zu'].append(P[u, 2].min() if len(u) else P[j, 2]); r['zl'].append(P[l, 2].min() if len(l) else P[j, 2])
+    r = {k: np.array(v) for k, v in r.items()}; y = r['y'].copy(); r['y'][1:-1] = (y[:-2] + 2 * y[1:-1] + y[2:]) / 4      # 合わせ目の高さは少しならす
+    r['x'] = ks * 0.003; r['xc'] = float(np.abs(P[idx, 0]).max())
+    return r
+
+def mouth_fields(P, ml):
+    """頂点ごとに：合わせ目からの高さ yd（上が＋）、自分の側のくちびるのいちばん前からの奥行き dep、合わせ目より奥（口の中）か"""
+    ys = np.interp(P[:, 0], ml['x'], ml['y']); zc = np.interp(P[:, 0], ml['x'], ml['z'])
+    zf = np.where(P[:, 1] > ys, np.interp(P[:, 0], ml['x'], ml['zu']), np.interp(P[:, 0], ml['x'], ml['zl']))
+    return P[:, 1] - ys, np.maximum(P[:, 2] - zf, 0), P[:, 2] > zc + 0.0005
+
+def eye_margins(P, T, einfo):
+    """正面から見た目のあき（まぶたのふち）：左右の位置ごとに、上まぶた・下まぶたのふちの高さ。肌と目玉のどちらに先に当たるかを光線で調べる"""
+    import trimesh
+    tm = trimesh.Trimesh(P, T, process=False); out = {}
+    for s in 'lr':
+        c, R = einfo[s]['c'], einfo[s]['R']
+        xs = np.linspace(c[0] - 0.016, c[0] + 0.016, 129); ys = np.linspace(c[1] - 0.009, c[1] + 0.009, 361)
+        X, Y = np.meshgrid(xs, ys); O = np.stack([X.ravel(), Y.ravel(), np.full(X.size, -0.5)], 1); D = np.tile([0, 0, 1.0], (len(O), 1))
+        loc, ri, _ = tm.ray.intersects_location(O, D, multiple_hits=False); zs = np.full(len(O), 9.0); zs[ri] = loc[:, 2]
+        oc = O - c; b = oc[:, 2]; disc = b * b - ((oc * oc).sum(1) - R * R)
+        ze = np.where(disc > 0, O[:, 2] - b - np.sqrt(np.maximum(disc, 0)), 9.0); vis = (ze < zs).reshape(Y.shape)
+        cols = np.nonzero(vis.any(0))[0]; ii = np.arange(len(ys))[:, None]
+        top = ys[np.where(vis, ii, -1).max(0)[cols]]; bot = ys[np.where(vis, ii, len(ys)).min(0)[cols]]
+        out[s] = dict(x=xs[cols], top=top, bot=bot, c=c)
+    return out
+
 def textures(M0, einfo, outdir, zh):
     """顔の画像を、もとの細かさの頭（MPFB の形のまま）から作る"""
     import cv2
@@ -105,10 +140,14 @@ def textures(M0, einfo, outdir, zh):
     fore = mo.sm(ey + 0.022, ey + 0.045, P[:, 1]) * np.exp(-(P[:, 0] / 0.05) ** 2) * front
     beard = np.exp(-(P[:, 0] / 0.034) ** 2) * mo.sm(prn[1] - 0.004, prn[1] - 0.016, P[:, 1]) * mo.sm(sto_y - 0.062, sto_y - 0.045, P[:, 1]) * front
     tz = np.clip(np.exp(-(P[:, 0] / 0.016) ** 2) * mo.sm(prn[1] - 0.008, prn[1] + 0.004, P[:, 1]) + fore * np.exp(-(P[:, 0] / 0.03) ** 2), 0, 1) * front
-    vals = np.stack([ao_w, ao_c, lips, lash_u, lash_l, np.clip(s_h / 0.02 + 0.5, 0, 1), blush, ff, part_3d, nost, up, fore, beard, tz], 1).astype(np.float32)
+    # 口と目（2026-12-18）：合わせ目の線・正面から見た目のあきを形から調べ、画素ごとに描く（頂点の位置・合わせ目からの高さ・くちびるの奥行きも画像に写す）
+    ml = mouth_line(P, lips, M0['W'][:, bi['head']]); yd_, dep_, _ = mouth_fields(P, ml); em = eye_margins(P, T, einfo)
+    vals = np.stack([ao_w, ao_c, lips, lash_u, lash_l, np.clip(s_h / 0.02 + 0.5, 0, 1), blush, ff, part_3d, nost, up, fore, beard, tz,
+                     0.5 + P[:, 0] / 0.2, (P[:, 1] - 1.5) / 0.4, 0.5 + yd_ / 0.06, np.clip(dep_ / 0.02, 0, 1)], 1).astype(np.float32)
     img = raster(P, Th, zh, vals)
     blur = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
-    AOw, AOc, LIP, LU, LL, HS, BL, FF, PART, NOST, UP, FORE, BEARD, TZ = [img[:, :, i] for i in range(14)]
+    AOw, AOc, LIP, LU, LL, HS, BL, FF, PART, NOST, UP, FORE, BEARD, TZ, XV, YV, YDe, DPe = [img[:, :, i] for i in range(18)]
+    X, Y, YD, DEP = (XV - 0.5) * 0.2, YV * 0.4 + 1.5, (YDe - 0.5) * 0.06, DPe * 0.02
     Wd, Hd = 1024, 512
     # --- head_detail：くぼみの明暗（128＝変えない） ---
     d = 128 + 150 * (blur(AOc, 1.2) - 0.93) + 60 * (blur(AOw, 2.5) - 0.82)
@@ -137,15 +176,41 @@ def textures(M0, einfo, outdir, zh):
     #   上くちびるは下向きで光が当たりにくいので濃く、下くちびるの下に影（下くちびるの形を 4mm 下へずらした所）を足して、正面でも立体に見えるように
     #   そのあと「全部上が分厚くない？」→ 上くちびるの色は上のふち 約 2mm にのせず（肌の色のまま）、濃くするのは合わせ目に近い下の半分だけ
     #   さらに「人中が長すぎる」→ けずるのは上のふち 約 1mm に（けずるほど肌の部分＝人中が長く見える）
-    ul = LIP * UP; ul2 = ul * np.roll(ul, 2, axis=0); ul4 = ul * np.roll(ul, 7, axis=0)    # 上くちびるの上のふちを 2・7 画素（約 1・3.3mm）けずった形
-    lipm = blur(LIP * (1 - UP) + ul2, 1.1); over((156, 86, 80), 0.36 * lipm ** 1.6)        # くちびる：肌より少し濃く、くすんだ赤
-    over((108, 58, 54), 0.18 * blur(ul4, 1.2))                                                # 上くちびるの合わせ目に近いところは濃い（0.26 → 0.18：合わせ目が太い黒い線に見え、口が少し開いて見えた）
-    low = LIP * (1 - np.clip(UP * 1.5, 0, 1)); sh = np.clip(np.roll(low, 8, axis=0) - LIP, 0, 1)
-    over((88, 56, 48), 0.50 * blur(sh, 2.4))                                                  # 下くちびるの下の影
-    over((214, 158, 146), 0.12 * np.clip(blur(low, 1.6) * 2 - 1, 0, 1) * (1 - blur(UP, 1.0)))   # 下くちびるのふくらみの明るいところ
-    over((86, 46, 42), 0.30 * lipm * blur(np.clip(1 - AOc * 1.02, 0, 1) * 6, 0.6).clip(0, 1))          # くちびるの合わせ目（細い線。2026-12-18 ゆうてぃー「少し半開きに見える」→ 0.50 から薄く、赤茶に）
-    over((58, 38, 34), 0.32 * blur(LL, 1.1))
-    over((20, 14, 12), 0.95 * np.clip(blur(LU, 1.0) * 1.6, 0, 1))
+    # くちびる（2026-12-18、ゆうてぃー「太い楕円の唇＋中央に太く黒い隙間で、全員が口を半開きにしてぼーっとして見える」
+    #   「口角へ細くすぼめる、上下がしっかり閉じた細い口裂ライン（真ん中はわずかに M 字）、上唇を下唇よりやや薄く、肌になじむ色に」）：
+    #   MPFB のくちびるのマスク（口角まで太い楕円）で色をぬるのをやめ、合わせ目の線からの高さで形を決める。口角へ向けて細く（tt）、上くちびるは下より薄く、
+    #   真ん中はわずかに M 字（キューピッドボウ）。合わせ目へ落ちこむ面（上くちびるの裏・下くちびるの上の面。アップ用ではメッシュで閉じて細い線になる）は少し濃く
+    ax = np.abs(X); xc = ml['xc']; tt = np.clip(1 - (ax / xc) ** 2, 0, 1); inm = mo.sm(xc + 0.0015, xc - 0.0005, ax)
+    bow = 0.0007 * np.exp(-((ax - 0.0042) / 0.0024) ** 2) - 0.0006 * np.exp(-(X / 0.0015) ** 2)
+    tu = 0.0046 * tt ** 0.55 + bow * tt; tl = 0.0060 * tt ** 0.55
+    upm = mo.sm(tu + 0.0005, tu - 0.0004, YD) * (YD > -0.0002); lom = mo.sm(-tl - 0.0006, -tl + 0.0005, YD) * (YD <= 0.0002)
+    wall = mo.sm(0.0008, 0.0016, DEP) * mo.sm(0.0055, 0.004, np.abs(YD)) * (DEP < 0.009)
+    lipm = blur(np.clip(np.maximum(np.maximum(upm, lom), wall), 0, 1) * inm, 0.9)
+    over((158, 96, 88), 0.30 * lipm * (0.45 + 0.55 * tt ** 0.5))                                 # くちびる：肌より少し濃い、くすんだローズ（口角へうすく）
+    over((128, 74, 68), 0.16 * blur(upm * inm, 0.9))                                              # 上くちびるは下向きで少し暗い
+    over((166, 100, 92), 0.16 * blur(lom * inm, 0.9) * tt ** 0.4)                                 # 下くちびるにも色を少し（口が細い線だけに見えないように）
+    over((112, 64, 58), 0.30 * blur(wall * inm, 0.8))                                             # 合わせ目へ落ちこむ面
+    over((84, 48, 44), 0.62 * blur(mo.sm(0.0007, 0.0002, np.abs(YD)) * mo.sm(xc + 0.0012, xc - 0.0006, ax), 0.7))   # 合わせ目の線（細いダークブラウン。口角まで）
+    lo_sh = mo.sm(-tl - 0.0045, -tl - 0.0016, YD) * mo.sm(-tl - 0.0002, -tl - 0.0012, YD) * tt
+    over((96, 60, 52), 0.28 * blur(lo_sh * inm, 2.0))                                             # 下くちびるの下の影
+    over((214, 160, 148), 0.10 * blur(mo.sm(-tl * 0.85, -tl * 0.5, YD) * mo.sm(-tl * 0.1, -tl * 0.35, YD) * tt * inm, 1.6))   # 下くちびるのふくらみの明るいところ
+    # まつげの線（2026-12-18、ゆうてぃー「上まぶたのフチがぼやけて、肌の穴から茶色いビー玉がのぞいているよう」「上まぶたのキワに細くシャープな線を」）：
+    #   前は目玉に近いまぶたの頂点（LU・LL）に描いていたが、頭の画像は円筒に写すので、まぶたのふちの内側の面は外の面と同じ画素を使い、外の面の値で
+    #   上書きされて、線がほとんど残らなかった（目じりの数か所だけ）。→ 正面から見た目のあき（光線で調べた上まぶたのふちの高さ）からの高さで、画素ごとに描く。
+    #   ふちから上へ 0.3〜0.8mm を うすく（目頭は細く、目じりへ太く、目じりの先で少し上へはねる。画素が粗くぎざぎざになるので、くっきりした線は kit.js の目玉に描く）。下まぶたはうすい茶の細い線
+    lash = np.zeros_like(X); lowl = np.zeros_like(X)
+    for s in 'lr':
+        e = em[s]; sg = np.sign(e['c'][0]); q = (X - e['c'][0]) * sg                  # 目じりの側が＋
+        qx = (e['x'] - e['c'][0]) * sg; o = np.argsort(qx); qx, top, bot = qx[o], e['top'][o], e['bot'][o]
+        q0, q1 = qx[0], qx[-1]; f = np.clip((q - q0) / (q1 - q0), 0, 1); near = np.abs(Y - e['c'][1]) < 0.012
+        mu = np.interp(q, qx, top) + np.clip(q - q1, 0, None) * 0.35                  # 目じりの先は少し上へ
+        th = 0.0003 + 0.0005 * f ** 1.3; d = Y - mu
+        inx = mo.sm(q0 - 0.0006, q0 + 0.0012, q) * mo.sm(q1 + 0.0028, q1 + 0.0004, q)
+        lash = np.maximum(lash, mo.sm(-0.0016, -0.0008, d) * mo.sm(th + 0.00025, th - 0.00015, d) * inx * near)
+        dl = np.interp(q, qx, bot) - Y
+        lowl = np.maximum(lowl, mo.sm(-0.0012, -0.0006, dl) * mo.sm(0.0006, 0.0002, dl) * mo.sm(q0, q0 + 0.003, q) * mo.sm(q1 + 0.0006, q1 - 0.0004, q) * (0.5 + 0.5 * f) * near)
+    over((110, 72, 62), 0.38 * blur(lowl, 0.7))
+    over((22, 14, 12), 0.62 * blur(lash, 0.85))                                                    # まぶたの上はうすく（キワのくっきりした線は目玉の画像に。kit.js）
     out = np.dstack([rgb[:, :, ::-1], al[..., None] * 255]); cv2.imwrite(os.path.join(outdir, 'face_01.png'), np.clip(out, 0, 255).astype(np.uint8))
     # --- brows：まゆのマスク（白＝まゆ。kit.js で髪の色より少し暗い色でぬる） ---
     fr = np.nonzero(sel & (P[:, 2] < -0.10))[0]; tree = cKDTree(P[fr][:, :2]); uvh = head_uv(P, zh)
