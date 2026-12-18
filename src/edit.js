@@ -1,7 +1,8 @@
-// エディット：クラブ名・選手名・利き足を直す。一括で架空の名前にもできる。
+// エディット：クラブ名・選手名・利き足・背中の名前を直す。一括で架空の名前にもできる。背中の名前を出すかどうかも（noBack）
 // 端末に保存し、すべてのセーブに効く（セーブにはクラブと選手の id だけが入っているため）。three.js も JSON も読まない
+import { backFromName, cleanBack, clubBacks, iniOf } from './backname.js';
 const KEY = 'legend-road.edit.v1';
-const EMPTY = () => ({ fictPlayers: false, fictClubs: false, clubs: {}, players: {} });
+const EMPTY = () => ({ fictPlayers: false, fictClubs: false, noBack: false, clubs: {}, players: {} });
 
 let cache = null;
 export function loadEdit() {
@@ -17,7 +18,9 @@ export function saveEdit(e) {
   listeners.forEach((fn) => fn(e));
 }
 export const resetEdit = () => saveEdit(EMPTY());
-export const isEdited = (e = loadEdit()) => e.fictPlayers || e.fictClubs || Object.keys(e.clubs).length > 0 || Object.keys(e.players).length > 0;
+export const isEdited = (e = loadEdit()) => e.fictPlayers || e.fictClubs || e.noBack || Object.keys(e.clubs).length > 0 || Object.keys(e.players).length > 0;
+// ユニフォームの背中に名前を出すか（試合・練習。背番号はいつも出す）
+export const backsOn = (e = loadEdit()) => !e.noBack;
 
 // 架空のクラブ名：ホームタウンの地名＋ありふれた呼び名（実在のクラブの愛称は使わない）
 export const FICT_CLUBS = {
@@ -37,6 +40,7 @@ const GIV = ['晃', '旭', '篤', '彩斗', '一真', '岳', '和真', '奏', '�
   '俊', '翔吾', '新', '仁', '翼', '惺', '蒼真', '大悟', '大地', '拓真', '健', '尚吾', '剛', '哲平', '透', '直也', '永遠', '昇', '一颯', '颯',
   '春樹', '光希', '秀人', '大河', '博', '風太', '誠', '雅', '学', '湊', '稔', '保', '康平', '勇気', '悠人', '雄大', '佑', '洋平', '頼', '凌太'];
 const KF = ['アドリアン', 'アンドレ', 'イゴール', 'ヴィトール', 'エドゥ', 'エリック', 'カイオ', 'ギリェルメ', 'クレベル', 'ジョアン', 'セルジオ', 'ダニーロ', 'ティアゴ', 'ネルソン', 'ファビオ', 'フェリペ', 'ブルーノ', 'ヘナン', 'マルコス', 'ラウル'];
+export const FICT_NAMES = () => ({ FAM, GIV, KF, KL });   // テスト用（backname.js の読みの表がそろっているか）
 const KL = ['アウベス', 'アラウージョ', 'カルドーゾ', 'コスタ', 'ゴメス', 'サントス', 'シウバ', 'ソウザ', 'ダ ロシャ', 'ディアス', 'ナシメント', 'ネヴェス', 'バローゾ', 'フェレイラ', 'ペレイラ', 'メロ', 'モラエス', 'ヒベイロ', 'ロペス', 'ヴィエイラ'];
 const hash = (t) => { let x = 2166136261; for (const c of t) x = Math.imul(x ^ c.codePointAt(0), 16777619); return x >>> 0; };
 export function fictName(id, real = '') {
@@ -52,9 +56,13 @@ export function editClubs(clubs, e = loadEdit()) {
     return { ...c, name: o.name || (f ? f[0] : c.name), short: o.short || (f ? f[1] : c.short), realName: c.name };
   });
 }
+// 背中（back）：エディットで入れた表記 → 直した名前・架空の名前の読み → 公式の英語表記。同じクラブで重なったら名の頭文字をつける（backname.js の clubBacks）
+// back0＝頭文字をつける前、ini＝名の頭文字、backFixed＝エディットで入れた表記（そのまま使う）
 export function editPlayers(players, e = loadEdit()) {
-  return players.map((p) => {
-    const o = e.players[p.id] || {};
-    return { ...p, name: o.name || (e.fictPlayers ? fictName(p.id, p.name) : p.name), foot: o.foot || p.foot, realName: p.name };
-  });
+  return clubBacks(players.map((p) => {
+    const o = e.players[p.id] || {}, fict = !o.name && e.fictPlayers ? fictName(p.id, p.name) : null;
+    const typed = cleanBack(o.back).trim(), r = typed ? null : o.name || fict ? backFromName(o.name || fict) : null;
+    const back0 = typed || (r ? r.back : o.name || fict ? '' : p.back || ''), ini = typed ? '' : r ? r.ini : iniOf(p.en, p.back);
+    return { ...p, name: o.name || fict || p.name, foot: o.foot || p.foot, realName: p.name, back0, ini, backFixed: !!typed };
+  }));
 }

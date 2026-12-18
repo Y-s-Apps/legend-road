@@ -7,6 +7,8 @@ import { randomLook } from '../../three/looks.js';
 import { makeBall as makeBallMesh } from '../../three/ball3d.js';
 import { lineToGround } from '../../play/ground.js';
 import { makeRng } from './rng.js';
+import { backsOn, fictName } from '../../edit.js';
+import { backFromName } from '../../backname.js';
 
 export const LIME = 0xc8ff2e;
 export const GOLD = 0xf5c451;
@@ -37,6 +39,8 @@ export function createPracticeScene(quality, seed = 12345, fov = 70) {
   return { scene, stadium, camera, ball, rng };
 }
 
+// 背中の名前：自分は opts.name（ctx.me.back）、ほかの選手は架空の名字（ユニフォームの色と背番号から決まる。rng は使わない＝見た目は前と同じ）
+const npcBack = (kit, num) => backFromName(fictName(`pr-${kit.shirt}-${num}`))?.back || '';
 export function addPracticePlayer(scene, kit, num, x, z, opts = {}, detail = 'far', rng = Math.random) {
   const look = opts.look || randomLook(rng);
   const boots = opts.boots || ['#e9e9e9', '#f5c451', '#30d5c8', '#111111'][(rng() * 4) | 0];
@@ -44,7 +48,7 @@ export function addPracticePlayer(scene, kit, num, x, z, opts = {}, detail = 'fa
     ...kit, num, x, z, ...look, boots,
     height: opts.height ?? (1.74 + rng() * 0.12),
     build: opts.build ?? (0.97 + rng() * 0.06),
-    name: opts.name,
+    name: backsOn() ? opts.name ?? npcBack(kit, num) : '',
   }, detail);
   p.position.set(x, 0, z);
   scene.add(p);

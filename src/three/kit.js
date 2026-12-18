@@ -84,7 +84,7 @@ export function paintKit(c, o) {
     text(String(o.num), 0.75 * W, 1.25, 0.19, { maxW: 0.2 });                   // 背番号（1.155〜1.345m）
     text(String(o.num), 0.25 * W, 1.275, 0.085, { maxW: 0.08 });                 // 胸番号
   }
-  if (o.name) text(o.name, 0.75 * W, 1.40, 0.046, { spacing: 0.1, maxW: 0.19 }); // 名前（1.377〜1.423m。背番号の上 3cm あける）
+  if (o.name) text(o.name, 0.75 * W, 1.40, 0.046, { spacing: 0.1, maxW: 0.22 }); // 名前（1.377〜1.423m。背番号の上 3cm あける。15文字まで横につめる）
   // 胸のマーク（オリジナルの盾。実在のエンブレムは使わない）
   { const x = 0.312 * W, y = sy(1.385), r = W * 0.011; g.fillStyle = ink; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y - r); g.lineTo(x + r, y + r * 0.3); g.lineTo(x, y + r * 1.3); g.lineTo(x - r, y + r * 0.3); g.closePath(); g.fill(); }
 

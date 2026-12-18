@@ -26,7 +26,7 @@ export function passGame(ctx) {
 
   const mateObjs = st.mates.map((m, i) => addPracticePlayer(
     scene, ctx.kit.field, i === 0 ? (ctx.me.num || 8) : [7, 10, 14][i - 1], m.x, m.z,
-    i === 0 ? { look: ctx.me.look, height: 1.77, build: 1.0 } : {},
+    i === 0 ? { look: ctx.me.look, name: ctx.me.back, height: 1.77, build: 1.0 } : {},
     i === 0 ? 'game' : 'far', rng,
   ));
   const oppObjs = st.opps.map((o, i) => addPracticePlayer(scene, oppKit, [4, 6][i], o.x, o.z, {}, 'far', rng));

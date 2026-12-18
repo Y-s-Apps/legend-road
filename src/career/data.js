@@ -1,4 +1,5 @@
 import { FIELD, GKA, lineOf } from './attrs.js';
+import { backFromName, clubBacks } from '../backname.js';
 // クラブと選手のデータ。ブラウザでは career/index.js が JSON を読みこんで渡し、テスト（node）では fs で読んで渡す
 // D.clubs：J1 20クラブ、D.cup：カップ戦用の仮名クラブ60、D.players：いまの選手（2シーズン目からは world で変わる）
 // world（キャリアの状態に入る。シーズンをまたぐと変わる）：{ p: { 選手id: { c: クラブ, n: 背番号, a: 年齢, o: 総合, t: 潜在, s: 出場の割合, x: 1＝引退 } }, add: [新人], season }
@@ -28,6 +29,7 @@ export function applyWorld(world) {
     for (const k in n.attrs) attrs[k] = Math.max(1, Math.min(99, Math.round(n.attrs[k] + d)));
     (o.x ? gone : out).push({ ...n, club: o.c ?? n.club, num: o.n ?? n.num, age: o.a ?? n.age, ovr: o.o ?? n.ovr, pot: o.t ?? n.pot, attrs, _s: o.s, retired: !!o.x });
   }
+  clubBacks(out);   // 背中の名前：移籍・新人で同じクラブに同じ背中がそろったら、名の頭文字をつける（いまのクラブで）
   D.players = out;
   D.byClub = new Map(D.clubs.map((c) => [c.id, []])); D.byId = new Map();
   for (const p of out) { D.byClub.get(p.club)?.push(p); D.byId.set(p.id, p); }
@@ -42,9 +44,10 @@ export function applyWorld(world) {
 export const RKEYS = [...FIELD, ...GKA];
 export const packRookie = (x) => ({ id: x.id, c: x.club, n: x.num, nm: x.name, p: x.pos_detail, f: x.foot === '左' ? 'L' : 'R', a: x.age, h: x.height, o: x.ovr, t: x.pot, at: RKEYS.map((k) => x.attrs[k] ?? 0), y: x.rookie });
 export function rookie(c) {
-  if (c.attrs) return c;   // 古い形
+  if (c.attrs) { const b = backFromName(c.name) || { back: '', ini: '' }; return { ...c, back0: b.back, ini: b.ini }; }   // 古い形
   const attrs = {}; RKEYS.forEach((k, i) => { if (c.at[i]) attrs[k] = c.at[i]; });
-  return { id: c.id, club: c.c, num: c.n, name: c.nm, pos: lineOf(c.p), pos_detail: c.p, foot: c.f === 'L' ? '左' : '右', age: c.a, born: '', birthplace: '', height: c.h, weight: c.h - 106, hg: false,
+  const b = backFromName(c.nm) || { back: '', ini: '' };   // 新人の名前は career/season.js の表から（backname.js に読みがある）
+  return { back0: b.back, ini: b.ini, id: c.id, club: c.c, num: c.n, name: c.nm, pos: lineOf(c.p), pos_detail: c.p, foot: c.f === 'L' ? '左' : '右', age: c.a, born: '', birthplace: '', height: c.h, weight: c.h - 106, hg: false,
     apps: 0, goals: 0, min_cur: 0, min_old: 0, ovr: c.o, pot: c.t, attrs, rookie: c.y };
 }
 export const club = (id) => D.clubById.get(id);

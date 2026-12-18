@@ -41,7 +41,7 @@ try:
             # タイトル → 枠を選ぶ
             click('#new'); pg.wait_for_selector('.slot'); snap('slots')
             click('.slot'); pg.wait_for_selector('.mk', timeout=60000); pg.wait_for_timeout(1500); snap('mk1_empty')
-            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎'); snap('mk1')
+            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎'); pg.fill('input[aria-label="背中の表記"]', 'yamada'); snap('mk1')
             primary(); snap('mk2')
             pg.click('.chips.c3 button:nth-child(3)'); pg.wait_for_timeout(200); snap('mk2_both'); pg.click('.chips.c3 button:nth-child(1)'); pg.wait_for_timeout(100)   # 利き足：両足（能力のポイント −3）を見て、右足に戻す
             primary(); pg.wait_for_timeout(1500); snap('mk3')

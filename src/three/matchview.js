@@ -10,6 +10,7 @@ import { makeBall } from './ball3d.js';
 import { createMatch, step, HUMAN_SET, crossLanding } from '../match/engine.js';
 import { DT, HX, HZ } from '../match/const.js';
 import { preloadMotions } from './anim.js';
+import { backsOn } from '../edit.js';
 import { playClip, tickClips, stopClips, isClipPlaying } from './clip.js';
 
 export { kitFor, teamKits, clubKit };
@@ -34,12 +35,12 @@ export function matchScene(quality, cfg, hooks = {}) {
   const st = buildStadium(scene, { quality, night: cfg.night !== false, weather: cfg.weather });   // 昼・ナイターと天気（cfg に無ければ、いつものナイターの晴れ）
   const M = createMatch(cfg);
   const kits = cfg.teams[0].kit ? cfg.teams.map((t) => t.kit) : teamKits(cfg.teams[0].colors ? cfg.teams[0] : ['#f4f6fa', '#8f0f24'], cfg.teams[1].colors ? cfg.teams[1] : ['#d0111f', '#1a1a1e']);
-  const objs = new Map(), data = new Map();
+  const objs = new Map(), data = new Map(), backs = backsOn();   // backs：背中の名前を出すか（エディット）
   for (const t of cfg.teams) for (const d of [...(t.xi || []).map((x) => x.p), ...(t.bench || [])]) if (d) data.set(d.id, d);
   for (const T of M.teams) for (const p of [...T.on, ...T.bench]) {
     const gk = p.pos === 'GK', k = gk ? kits[T.i].gk : kits[T.i].field;
     const isMe = p === M.me;
-    const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id, data.get(p.id)), ...(isMe && cfg.meLook ? cfg.meLook : {}), height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, isMe ? 'game' : 'far');
+    const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id, data.get(p.id)), ...(isMe && cfg.meLook ? cfg.meLook : {}), name: backs ? (isMe && cfg.meBack != null ? cfg.meBack : data.get(p.id)?.back) || '' : '', height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, isMe ? 'game' : 'far');
     o.visible = p.on; o.position.set(p.x, 0, p.z); o.rotation.order = 'YXZ'; o.rotation.y = yawTo(p.fx, p.fz);   // YXZ：向き（y）のあとに、体の傾き（x＝前後、z＝左右）を体の向きで
     if (gk) o.userData.anim.mode = 'gk';
     scene.add(o); objs.set(p, o);
