@@ -176,17 +176,19 @@ def textures(M0, einfo, outdir, zh):
     # まゆ（2026-12-18、日本人に寄せる）：男性のまゆは山を作らず平らで太め、東アジア人はまゆの位置が高く上まぶたが広い（PMC5587258）。
     #   瞳の中心から まゆの上のふちまで 25mm 前後（男性はこれより低いと眼瞼下垂の目安）、韓国人の瞳〜まゆ 23mm（Yoon & Ahn 2019）。前は上のふちが 19mm と低く、山と下がった眉尻で欧米ふうに見えた → 24mm、山なし
     bx = lambda t: 0.0130 + 0.0400 * t                                                    # 眉頭（0）〜 眉尻（1）。2026-12-18（ゆうてぃー「眉を一本の棒にしない。眉尻を少し短く」）46.5 → 40mm
-    by = lambda t: ey + BROW_Y + 0.0022 * np.sin(np.pi * np.minimum(1, t / 0.7) * 0.5) - 0.0040 * np.maximum(0, t - 0.7) / 0.3
+    # 仕上げ（2026-12-18、ゆうてぃー「眉頭がわずかに上がってハの字（困り眉）に見える。水平〜わずかにキリッと」）：眉尻の下がり 4.0 → 1.6mm（眉尻が眉頭より少し上）。眉頭も pose.py で少し下げた
+    by = lambda t: ey + BROW_Y + 0.0020 * np.sin(np.pi * np.minimum(1, t / 0.7) * 0.5) - 0.0016 * np.maximum(0, t - 0.7) / 0.3
     bh = lambda t: 0.0034 * (1 - 0.62 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分（2026-12-18 ゆうてぃー「眉毛も濃い」→ 3.9mm から細く）
     tt = np.linspace(0, 1, 49); fade = lambda t: 0.5 + 0.5 * mo.sm(0.0, 0.28, t)          # 眉頭はうすく（毛がまばら）
     brows = draw_brow(by, bh)                                                             # 地肌がすけて見える濃さ（前は 0.84・0.94 で、ぬりつぶしに見えた）
     cv2.imwrite(os.path.join(outdir, 'brows.png'), (brows * 255).astype(np.uint8))
     # まゆの作り分け（2026-12-18、ゆうてぃー「眉の太さ（細い〜かなり太く濃い）、形（ストレート・アーチ・下がり眉）」）：
     #   brows_thin.png・brows_thick.png の 赤＝ストレート、緑＝アーチ（眉山がはっきり）、青＝下がり眉。kit.js が o.brow で選ぶ（濃さ・上下の位置も）
-    SHAPES = [lambda t: ey + BROW_Y + 0.0010 * np.sin(np.pi * np.minimum(1, t / 0.8) * 0.5) - 0.0012 * np.maximum(0, t - 0.8) / 0.2,
-              lambda t: ey + BROW_Y + 0.0032 * np.sin(np.pi * np.minimum(1, t / 0.6) * 0.5) - 0.0050 * np.maximum(0, t - 0.6) / 0.4,
-              lambda t: ey + BROW_Y + 0.0008 * np.sin(np.pi * np.minimum(1, t / 0.3) * 0.5) - 0.0038 * np.clip(t - 0.25, 0, 1) ** 1.2 / 0.75 ** 1.2]
+    SHAPES = [lambda t: ey + BROW_Y + 0.0014 * np.sin(np.pi * np.minimum(1, t / 0.8) * 0.5) - 0.0005 * np.maximum(0, t - 0.8) / 0.2,
+              lambda t: ey + BROW_Y + 0.0030 * np.sin(np.pi * np.minimum(1, t / 0.6) * 0.5) - 0.0034 * np.maximum(0, t - 0.6) / 0.4,
+              lambda t: ey + BROW_Y + 0.0008 * np.sin(np.pi * np.minimum(1, t / 0.3) * 0.5) - 0.0030 * np.clip(t - 0.25, 0, 1) ** 1.2 / 0.75 ** 1.2]
     # 同じ日の見直し（ゆうてぃー「怒り顔・困り顔になる」）：眉山 4.6 → 3.2mm、下がり眉の眉尻 6.2 → 3.8mm
+    # 仕上げ（ゆうてぃー「困り眉に見える」）：ストレートは眉尻が眉頭より 0.9mm 上（少しキリッと）、アーチの眉尻の下がり 5.0 → 3.4mm、下がり眉 3.8 → 3.0mm
     for nm, k, nh, top in (('thin', 0.80, 320, 0.72), ('thick', 1.15, 540, 0.76)):
         bhk = lambda t, k=k: 0.0034 * k * (1 - 0.64 * np.clip(t, 0, 1) ** 1.4) * np.clip(t / 0.07, 0.4, 1) + 0.0003
         cv2.imwrite(os.path.join(outdir, f'brows_{nm}.png'), (np.dstack([draw_brow(f, bhk, nh, top, 0.8) for f in SHAPES[::-1]]) * 255).astype(np.uint8))   # cv2 は BGR
@@ -248,7 +250,8 @@ STYLES = {
                      sw=lambda q: 0.005 * q.fband, bump=0.18),
     'fade':     dict(strands='straight', lift=lambda q: 0.0048 + (0.015 * q.top + 0.008 * q.front) * q.rise, edge=True, bump=0.09),
     'twoblock': dict(strands='straight', lift=lambda q: 0.0080 + 0.0085 * q.top * (0.7 + 1.1 * tuft(q)),
-                     slide=lambda q: (0.014 + 0.016 * q.front + 0.004 * (1 - q.top)) * (0.6 + 0.7 * clump(q, 0.030, 2.0)), sw=lambda q: 0.008 * q.fband, edge=True, fd=0.22, bump=0.09),
+                     slide=lambda q: (0.014 + 0.016 * q.front + 0.004 * (1 - q.top)) * (0.6 + 0.7 * clump(q, 0.030, 2.0)) * (1 - 0.4 * np.clip(q.side + q.back, 0, 1)),
+                     sw=lambda q: 0.008 * q.fband, edge=True, fd=0.12, bump=0.09, root=0.25),   # 仕上げ（ゆうてぃー「twoblock のサイドの段差も自然に」）：横と後ろのかぶさりを 4 割短く、頭に沿わせ（fd 0.22 → 0.12）、根元を地肌に
     'mash':     dict(strands='straight', lift=lambda q: 0.0095 + 0.0065 * q.top, slide=lambda q: (0.017 + 0.030 * q.fband * (0.55 + 0.45 * q.top)) * (1 - 0.35 * q.back), fd=0.22, bump=0.08),
     'curly':    dict(strands='curly', lift=lambda q: (0.017 + 0.015 * q.top + 0.006 * q.front) * (0.65 + 0.35 * q.taper),
                      slide=lambda q: 0.021 * q.fband + 0.012 * (1 - q.fband), bump=0.42),
@@ -257,11 +260,11 @@ STYLES = {
     'fringe':   dict(strands='straight',
                      lift=lambda q: 0.0085 + 0.0075 * q.top + 0.0012 * q.fband,
                      slide=lambda q: (0.084 + 0.010 * np.sin(q.x * 135 + 0.5) + 0.007 * np.cos(q.x * 311 - 0.7) + 0.005 * np.sin(q.x * 523 + 1.9)) * mo.sm(1.05, 0.46, q.az) + 0.026 * q.side + 0.022 * q.back + 0.020 * (1 - mo.sm(1.05, 0.46, q.az) - q.side - q.back).clip(0, 1),
-                     sw=lambda q: (0.010 + 0.007 * np.tanh(q.x / 0.035)) * q.fband, wispy=True, fd=0.10, bump=0.09),
+                     sw=lambda q: (0.010 + 0.007 * np.tanh(q.x / 0.035)) * q.fband, wispy=True, fd=0.10, bump=0.09, root=1.0),
     'center':   dict(strands='straight', part=True,
                      lift=lambda q: (0.0080 + 0.0090 * q.top + 0.003 * q.fband) * (1 - 0.58 * np.exp(-(q.x / 0.013) ** 2) * mo.sm(q.zh + 0.008, q.zh - 0.04, q.z)),
                      slide=lambda q: ((0.010 + 0.080 * mo.sm(0.004, 0.026, np.abs(q.x))) * mo.sm(1.22, 0.60, q.az) + 0.020 * q.side + 0.020 * q.back) * (0.72 + 0.45 * clump(q, 0.026, 0.0)),
-                     curtain=0.3, wispy=True, fd=0.12, bump=0.09),
+                     curtain=0.3, wispy=True, fd=0.12, bump=0.09, root=1.0),
 }
 class Q: pass
 
@@ -303,6 +306,11 @@ def hair(M, style, layers, target, M0=None):
     q.strip = np.exp(-(P[:, 0] / 0.026) ** 2) * mo.sm(1.69, 1.765, P[:, 1])
     nz = (np.sin(P[:, 0] * 71 + 1.3) * np.sin(P[:, 1] * 83 + 0.7) + np.sin(P[:, 2] * 67 + 2.1) * np.sin(P[:, 0] * 113 + 4.0)) * 0.5
     lift = mo.smooth(st['lift'](q) * (1 + st.get('bump', 0) * nz), A, 1)
+    # 生え際の根元（2026-12-18、ゆうてぃー「おでこと髪の境目に黒いライン（メッシュの浮き・段差の影）」「twoblock のサイドの段差も」）：
+    #   ふち（刈り上げの線も）から 14mm までは浮きを 35% → 100% に（地肌に沿わせる。弦のたるみ sag ぶんは残すので地肌はのぞかない）。
+    #   前髪をひたいへたらす髪型（fringe・center：root 1.0）はふちが髪に隠れるので変えない（浮きを減らすと、たれた毛束が折れ返って裏が見えた）
+    r0 = st.get('root', 0.35); root = mo.sm(0.0, 0.014, q.s); glue = (1 - root) * (1 - r0) / 0.65
+    lift = lift * (1 - (1 - r0) * (1 - root))
     sag = np.maximum(e2, mo.smooth(e2, A, 1)) / (5.2 * 0.085) + 0.0022
     has_slide = 'slide' in st
     slide = mo.smooth(st['slide'](q), A, 2) if has_slide else np.zeros(len(P))
@@ -370,7 +378,8 @@ def hair(M, style, layers, target, M0=None):
                 if key not in idx:
                     idx[key] = len(out['P']); out['P'].append(Xv); out['nk'].append((li, int(v), pside))
                     out['UV'].append([0.5 + (tx + 0.03 + 0.94 * fv) * 0.125, 0.5 + (ty + 0.03 + 0.94 * (1 - vloc[v])) * 0.125])
-                    out['C'].append(0.50 + 0.50 * (li / max(1, nlay - 1)) * (0.82 + 0.18 * q.top[v]))
+                    cv = 0.50 + 0.50 * (li / max(1, nlay - 1)) * (0.82 + 0.18 * q.top[v])
+                    out['C'].append(cv + max(0.0, 0.80 - cv) * glue[v])     # ふちの内側の殻は暗くしない（地肌に塗った髪の色と同じ明るさに。黒い線に見えた）
                 row.append(idx[key])
             out['T'].append(row)
     Pn = np.array(out['P']); Tn = np.array(out['T']); W = np.zeros((len(Pn), len(BONES)), np.float32); W[:, bi['head']] = 1

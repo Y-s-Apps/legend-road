@@ -30,7 +30,7 @@ TARGETS = [
     ('eyes/l-eye-trans-out', 0.22),                    # 目と目の間を広く（目じりの間 91 → 97.5、瞳の間 58 → 63mm）
     ('eyes/r-eye-trans-out', 0.22),
     ('nose/nose-scale-horiz-incr', 0.32),              # 小鼻の幅 34 → 38mm
-    ('mouth/mouth-scale-horiz-incr', 0.22),            # 口の幅 45 → 48mm
+    ('mouth/mouth-scale-horiz-incr', 0.32),            # 口の幅 45 → 48mm（0.22）。2026-12-18（ゆうてぃー「口幅が少し狭く、くちびるがすぼまって見える」）0.32 で約 49.5mm
     ('nose/nose-point-down', 0.15),                    # 鼻唇角 97 → 92°（正面から鼻の穴が見えすぎない）
     ('mouth/mouth-trans-backward', 0.10),              # 口もとを少し引く（E ライン：上 0.3・下 0.9mm）
     # 目（2026-12-18、パーツごとに）：東アジア人の目の幅（目頭〜目じり）は約 25.5mm・高さ 8.7mm（PMC10371930）。素体は正面から見える目が幅 21.3・高さ 6.9mm と小さく丸い。
@@ -65,6 +65,10 @@ TARGETS = [
     ('cheek/l-cheek-bones-incr', 0.30),
     ('cheek/r-cheek-bones-incr', 0.30),
     ('eyebrows/eyebrows-trans-forward', 0.25),
+    # 仕上げ（2026-12-18、ゆうてぃー「眉頭がわずかに上がって困り眉。水平〜わずかにキリッと」「くちびるが少しすぼまって見える」）：
+    #   眉頭を少し下げ（angle-down。まゆの画像の眉尻の下がりも小さくした＝head.py）、口の前への出っぱりを少し減らす（すぼめた口に見えない）
+    ('eyebrows/eyebrows-angle-down', 0.14),
+    ('mouth/mouth-scale-depth-decr', 0.15),
 ]
 import os, json
 if os.environ.get('LR_EXTRA'): TARGETS = TARGETS + [tuple(t) for t in json.loads(os.environ['LR_EXTRA'])]      # 試すとき用：LR_EXTRA='[["mouth/mouth-scale-vert-decr", 0.5]]'

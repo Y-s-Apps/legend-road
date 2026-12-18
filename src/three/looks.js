@@ -33,7 +33,7 @@ export const FACES = [
   { id: 'g', name: '切れ長', parts: { eye_narrow: 0.35, eye_tilt: 0.12 } },
   { id: 'h', name: '童顔', parts: { eye_round: 0.5, nose_long: -0.4, mouth_low: -0.2, brow_low: -0.4 } },
   { id: 'i', name: '面長', parts: { nose_long: 0.3, mouth_low: 0.15, eye_narrow: 0.15 } },
-  { id: 'j', name: 'たれ目', parts: { eye_tilt: -0.4, brow_angle: -0.6, eye_round: 0.3 } },
+  { id: 'j', name: 'たれ目', parts: { eye_tilt: -0.4, brow_angle: -0.4, eye_round: 0.3 } },
   { id: 'k', name: '大人顔', parts: { brow_low: 0.6, nose_high: 0.4, lip_thick: -0.3 } },
   { id: 'l', name: 'くっきり', parts: { eye_round: 0.5, nose_bulb: 0.5, lip_thick: 0.5, brow_low: 0.4 } },
 ];
@@ -118,13 +118,14 @@ export function faceMix(o) {
 // 選手ごとのパーツ・まゆ・生え際（2026-12-18、ゆうてぃー「一瞬で別人とわかるレベルまで差を広げて」）：1つずつ別に選ぶので、同じ顔はほとんど出ない。
 //   切れ長とぱっちり、細く高い鼻すじと太い鼻すじは、どちらか1つ（逆向きの形なので打ち消しあう）。重みは 0.1 きざみ
 //   2026-12-18（ゆうてぃー「目を細くつり上げない」）：切れ長は 1 割で弱く、つり目・たれ目は ±0.25 まで（ほぼ水平）、下がり眉はまれに
+//   仕上げ（ゆうてぃー「少し困り顔」「口幅が少し狭い」）：まゆの角度は −0.25〜0.65（八の字は弱く、キリッと寄り）、口の横幅は −0.15〜0.75
 function randomParts(rnd, race = 'as') {
   const r1 = (v) => Math.round(v * 10) / 10, two = (s) => r1((rnd() * 2 - 1) * s), pick = (list, w) => { let r = rnd() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < list.length; i++) { r -= w[i]; if (r < 0) return list[i]; } return list[0]; };
   const p = {}, e = rnd(), n = rnd();
   if (e < 0.1) p.eye_narrow = r1(0.2 + 0.3 * rnd()); else if (e < 0.78) p.eye_round = r1(0.2 + 0.5 * rnd());
   if (n < 0.35) p.nose_high = r1(0.3 + 0.7 * rnd()); else if (n < 0.65) p.nose_broad = r1(0.2 + 0.6 * rnd());
   p.nose_bulb = rnd() < 0.5 ? r1(0.15 + 0.55 * rnd()) : r1(-0.4 * rnd());
-  Object.assign(p, { eye_tilt: two(0.25), eye_wide: two(0.8), eye_apart: two(0.7), nose_long: two(0.45), lip_thick: r1(-0.4 + 0.9 * rnd()), mouth_wide: r1(-0.3 + 1.0 * rnd()), mouth_low: two(0.3), brow_low: two(0.9), brow_angle: two(0.7) });
+  Object.assign(p, { eye_tilt: two(0.25), eye_wide: two(0.8), eye_apart: two(0.7), nose_long: two(0.45), lip_thick: r1(-0.4 + 0.9 * rnd()), mouth_wide: r1(-0.15 + 0.9 * rnd()), mouth_low: two(0.3), brow_low: two(0.9), brow_angle: r1(-0.25 + 0.9 * rnd()) });
   for (const k of Object.keys(p)) if (!p[k]) delete p[k];
   const brow = { shape: pick(BROW_SHAPES, [5, 4, 1]), thick: rnd() < 0.5 ? 1 : 0, dens: r1(0.7 + 0.3 * rnd()), dy: two(2) };
   return { parts: p, brow, hairline: pick([null, ...HAIRLINES], [2, 3, 3, 3]) };

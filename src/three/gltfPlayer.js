@@ -96,13 +96,23 @@ const SKIN_PARS = THREE.ShaderChunk.lights_physical_pars_fragment
   .replace('reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
     `vec3 lrI = mix( irradiance, vec3( dot( irradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * vec3( 1.07, 0.98, 0.91 ), 0.55 * lrSkin ) * ( 1.0 + 0.22 * lrSkin );
 	reflectedLight.indirectDiffuse += lrI * BRDF_Lambert( material.diffuseColor );`);
-function skinShader(mat) {
+// hair：地肌に塗った髪の色（kit.js の o.scalp）。そこは肌の光り方にしない（2026-12-18、ゆうてぃー「おでこと髪の境目に黒いライン」：
+//   生え際の上の地肌の髪がリムライト・陰の持ち上げで灰色の帯に光り、その上の髪の殻のふちが黒い線に見えた）
+function skinShader(mat, hair) {
+  const hc = new THREE.Color(hair || '#000000'), lrHair = { value: new THREE.Vector3(hc.r ** (1 / 2.2), hc.g ** (1 / 2.2), hc.b ** (1 / 2.2)) };
   mat.customProgramCacheKey = () => 'lr-skin';
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.lrHair = lrHair;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nfloat lrSkin = 0.0;')
+      .replace('#include <common>', '#include <common>\nfloat lrSkin = 0.0;\nuniform vec3 lrHair;')
       .replace('#include <lights_physical_pars_fragment>', SKIN_PARS)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_ROUGHNESSMAP\n\tlrSkin = texture2D( roughnessMap, vRoughnessMapUv ).r;\n#endif')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_ROUGHNESSMAP
+	lrSkin = texture2D( roughnessMap, vRoughnessMapUv ).r;
+#endif
+#ifdef USE_MAP
+	lrSkin *= smoothstep( 0.025, 0.06, distance( pow( max( sampledDiffuseColor.rgb, vec3( 0.0 ) ), vec3( 1.0 / 2.2 ) ), lrHair ) );
+#endif`)
       // 目の光（2026-12-18）：粗さの画像の青＝目の光の点。光の当たり方によらず白く光らせる（まぶたの影の中でも見える）
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #ifdef USE_ROUGHNESSMAP
@@ -130,7 +140,7 @@ export function playerFromGLTF(gltf, o) {
   // 光り方：部位ごとの粗さ（肌・髪・布）と、映り込み（o.envMap か scene.environment があるとき）。法線マップ（o.normalMap：画像）は全選手で共有できる
   const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0, roughness: o.flatLook ? 0.82 : 1, envMapIntensity: o.envIntensity ?? 0.45 });
   if (o.envMap) mat.envMap = o.envMap;
-  if (!o.flatLook) { mat.roughnessMap = roughnessTexture({ flipY: false, gk: !!o.gk, longSleeve: !!o.longSleeve, face: o.faceRough || null }); skinShader(mat); }
+  if (!o.flatLook) { mat.roughnessMap = roughnessTexture({ flipY: false, gk: !!o.gk, longSleeve: !!o.longSleeve, face: o.faceRough || null }); skinShader(mat, o.hair); }
   if (o.normalMap) {
     const k = o.normalScale ?? 1;
     // glTF の UV は v が画像の下向き、法線マップは OpenGL 形式（緑＝画像の上）なので、縦の向きを反転して読む（--flipy の撮り比べで確認）

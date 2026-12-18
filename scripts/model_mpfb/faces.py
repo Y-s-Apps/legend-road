@@ -6,6 +6,7 @@ ETH = lambda race, w: [(f'macrodetails/{race}-male-young', w), ('macrodetails/as
 
 # 2026-12-18 の見直し（ゆうてぃー「キャラクリのネタ顔（怒ったゴリラ・驚いた子供・極端な面長）になった」）：まゆの角度は約 40%・眉骨の前への出は約 40%、
 #   面長（i）・シャープ（b）・大人顔（k）の縦の伸びと ほおのこけは半分、目の縦の開き（h・j・l・c）は約 55%、口角を上げる係数は半分に
+#   仕上げ（ゆうてぃー「少し困り顔」「くちびるがすぼまって見える」）：童顔（h）の口をせまくする係数をやめ、上くちびるのふくらみ 0.10 → 0.05、やわらか（c）の下くちびる 0.20 → 0.12・八の字 0.06 → 0.03
 FACES = {
     # b：シャープ（細面であごがすっきり、鼻すじが通る。ほおがこけすぎない精悍な細さ）
     'b': [('head/head-scale-horiz-decr', 0.16), ('head/head-invertedtriangular', 0.22), ('chin/chin-width-decr', 0.28), ('chin/chin-triangle', 0.26), ('chin/chin-bones-decr', 0.22), ('chin/chin-prominent-incr', 0.18),
@@ -14,7 +15,7 @@ FACES = {
     # c：やわらか（丸顔でほおがふっくら、鼻は小さめ、目と口元がやさしい）
     'c': [('head/head-round', 0.30), ('head/head-age-decr', 0.22), ('chin/chin-height-decr', 0.26), ('chin/chin-bones-decr', 0.38), ('chin/chin-width-incr', 0.14),
           ('nose/nose-scale-vert-decr', 0.24), ('nose/nose-point-up', 0.26), ('nose/nose-point-width-incr', 0.15),
-          ('mouth/mouth-angles-up', 0.16), ('mouth/mouth-lowerlip-volume-incr', 0.20), ('eyebrows/eyebrows-angle-up', 0.06), ('eyebrows/eyebrows-trans-up', 0.14)] + LR('cheek-volume-incr', 0.32) + LR('eye-scale-incr', 0.26) + LR('eye-height2-incr', 0.14),
+          ('mouth/mouth-angles-up', 0.16), ('mouth/mouth-lowerlip-volume-incr', 0.12), ('eyebrows/eyebrows-angle-up', 0.03), ('eyebrows/eyebrows-trans-up', 0.14)] + LR('cheek-volume-incr', 0.32) + LR('eye-scale-incr', 0.26) + LR('eye-height2-incr', 0.14),
     # d：がっしり（角ばってえらが張り、あごが太く、まゆが低い力強い顔）
     'd': [('head/head-square', 0.50), ('head/head-rectangular', 0.24), ('head/head-scale-horiz-incr', 0.04), ('chin/chin-width-incr', 0.48), ('chin/chin-bones-incr', 0.36), ('chin/chin-prominent-incr', 0.30), ('chin/chin-cleft-incr', 0.16),
           ('nose/nose-scale-horiz-incr', 0.32), ('nose/nose-width2-incr', 0.22), ('nose/nose-hump-incr', 0.22),
@@ -34,7 +35,7 @@ FACES = {
     'h': [('head/head-age-decr', 0.45), ('head/head-scale-vert-decr', 0.08), ('head/head-round', 0.16),
           ('chin/chin-height-decr', 0.28), ('chin/chin-prominent-decr', 0.08), ('chin/chin-width-decr', 0.12), ('chin/chin-bones-decr', 0.24),
           ('nose/nose-scale-vert-decr', 0.32), ('nose/nose-scale-depth-decr', 0.20), ('nose/nose-point-up', 0.28), ('nose/nose-width2-decr', 0.16),
-          ('mouth/mouth-scale-horiz-decr', 0.04), ('mouth/mouth-angles-up', 0.14), ('mouth/mouth-upperlip-volume-incr', 0.10), ('eyebrows/eyebrows-trans-up', 0.22)] + LR('eye-scale-incr', 0.34) + LR('eye-height2-incr', 0.20) + LR('eye-height1-incr', 0.10) + LR('eye-trans-down', 0.14) + LR('cheek-volume-incr', 0.22),
+          ('mouth/mouth-angles-up', 0.14), ('mouth/mouth-upperlip-volume-incr', 0.05), ('eyebrows/eyebrows-trans-up', 0.22)] + LR('eye-scale-incr', 0.34) + LR('eye-height2-incr', 0.20) + LR('eye-height1-incr', 0.10) + LR('eye-trans-down', 0.14) + LR('cheek-volume-incr', 0.22),
     # i：面長（縦にすらっと長く落ち着いた骨格。目幅を自然に保つ）
     'i': [('head/head-scale-vert-incr', 0.17), ('head/head-scale-horiz-decr', 0.10), ('head/head-rectangular', 0.15),
           ('chin/chin-height-incr', 0.13), ('chin/chin-width-decr', 0.10), ('chin/chin-prominent-incr', 0.12),
