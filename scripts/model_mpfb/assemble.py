@@ -278,11 +278,18 @@ def face_light(body, M, flat=0.0):
     if flat > 0:
         # 目頭（2026-12-18、鼻すじを高くしたとき）：軽くした体では、目頭の奥（目玉と鼻すじのあいだ。光線の陰が最低の 0.42）の頂点が残り、
         #   まゆから目頭へのびる粗い三角形が黒いくさびに見えた。目玉のまわりの、まぶたと目頭の頂点は暗くしすぎない
+        lids = np.zeros(len(Pf))
         for s in ('l', 'r'):
             te, _ = M['B'].tris(f'helper-{s}-eye'); Pe = M['Pall'][np.unique(te)]; c = (Pe.max(0) + Pe.min(0)) / 2; R = (Pe[:, :2].max(0) - Pe[:, :2].min(0)).max() / 2
             lid = mo.sm(R + 0.008, R + 0.004, np.linalg.norm(Pf[:, :2] - c[:2], axis=1)) * M['W'][i, bi['head']]
             if flat < 0.5: lid = lid * mo.sm(c[2] + 0.004, c[2], Pf[:, 2])          # 遠く用（とくに粗い）は、目玉より奥の頂点も（まぶたが粗く、すき間から見える）
-            C[ok] = np.maximum(C[ok], 0.64 * lid)
+            C[ok] = np.maximum(C[ok], 0.64 * lid); lids = np.maximum(lids, lid)
+        if flat >= 0.5:
+            # 目じり（2026-12-18、口を上へ動かしたとき）：遠く用では、目じりの奥（まぶたの裏。法線が内・下向き）の頂点が残り、
+            #   こめかみの頂点まで粗い三角形でつながって、目じりからほおへ黒いくさびに見えた → 目のまわりの法線も正面へ寄せる
+            N = body['N']; kl = (0.8 * lids)[:, None]; n = N[ok] * (1 - kl) + np.array([0, 0, -1.0]) * kl
+            N[ok] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+            for nm, (dP, dN) in body['morph'].items(): dN[ok] *= 1 - kl
         # 法線も正面（−Z）へ寄せる：粗い三角形では鼻の下の下向きの面が上唇まで広がって暗くなる
         N = body['N']; k = (flat * mid)[:, None]; N0 = N[ok].copy()
         def fl(n, k=k):             # 後ろ向きに近い法線（鼻の穴の奥）は混ぜると長さが 0 近くになるので、そこは正面にする
