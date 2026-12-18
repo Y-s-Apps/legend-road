@@ -36,7 +36,7 @@ export function matchScene(quality, cfg, hooks = {}) {
   for (const T of M.teams) for (const p of [...T.on, ...T.bench]) {
     const gk = p.pos === 'GK', k = gk ? kits[T.i].gk : kits[T.i].field;
     const isMe = p === M.me;
-    const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id, data.get(p.id)), ...(isMe && cfg.meLook ? cfg.meLook : {}), name: isMe ? cfg.meBack || '' : '', height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, isMe ? 'game' : 'far');
+    const o = spawnPlayer({ ...k, num: p.num, ...lookOf(p.id, data.get(p.id)), ...(isMe && cfg.meLook ? cfg.meLook : {}), height: (p.height || 178) / 100, build: 0.97 + ((p.num * 37) % 10) / 100 }, isMe ? 'game' : 'far');
     o.visible = p.on; o.position.set(p.x, 0, p.z); o.rotation.order = 'YXZ'; o.rotation.y = yawTo(p.fx, p.fz);   // YXZ：向き（y）のあとに、体の傾き（x＝前後、z＝左右）を体の向きで
     if (gk) o.userData.anim.mode = 'gk';
     scene.add(o); objs.set(p, o);
