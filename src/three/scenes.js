@@ -36,7 +36,7 @@ function footGuide(scene) {
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 // 向きをなめらかに変える（急に向きが飛ぶと、体の傾きの計算が暴れるため）
 function turnTo(p, yaw, dt, rate = 7) { let d = yaw - p.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); p.rotation.y += d * Math.min(1, dt * rate); }
-const ME = { name: 'YUTY', skin: '#d9a77f', hair: '#17130f', hairStyle: 'short', faceShape: 'a', boots: '#f2f2f2', height: 1.8, build: 1, res: 1024 };
+const ME = { name: 'YUTY', skin: '#e2ad82', hair: '#2a2a30', hairStyle: 'short', faceShape: 'a', boots: '#f2f2f2', height: 1.8, build: 1, res: 1024 };
 
 export function titleScene(quality) {
   reseed(12345);

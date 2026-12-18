@@ -15,9 +15,11 @@ TARGETS = [
     ('macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions', 0.22),
     ('macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions', 0.18),
     ('head/head-scale-horiz-decr', 0.16),
-    ('head/head-fat-decr', 0.18),
-    ('cheek/l-cheek-volume-decr', 0.10),
-    ('cheek/r-cheek-volume-decr', 0.10),
+    ('head/head-fat-decr', 0.08),                       # 2026-12-18：ほおのこけをやめ、20代前半の若い顔に（head-age-decr、鼻を少し短く＝中顔面をコンパクトに）
+    ('cheek/l-cheek-volume-incr', 0.06),
+    ('cheek/r-cheek-volume-incr', 0.06),
+    ('head/head-age-decr', 0.20),
+    ('nose/nose-scale-vert-decr', 0.12),
     ('nose/nose-scale-depth-incr', 0.12),
     # 日本人（本土）の男性に寄せる（2026-12-18）。資料：Miyazato ほか（本土の日本人男性 30人の 3D 計測。顔の幅 Zy-Zy 149.4・目じりの間 Ex-Ex 99.7・鼻の高さ Se-Sn 53.7・顔の高さ G-Sgn 140.0mm）、
     #   Miyajima ほか 1996（日本人と欧米人の横顔：日本人の鼻唇角 約 91°）、頭示数は 84〜85（日本人は前後に短く幅の広い頭）。
@@ -35,8 +37,14 @@ TARGETS = [
     #   目のまわりを少し大きくし（scale）、まんなかの高さは下げて（height2）、高さはそのまま、目頭と目じりのほうへ開く切れ長に（見える面積 113 → 119mm²）
     ('eyes/l-eye-scale-incr', 0.30),
     ('eyes/r-eye-scale-incr', 0.30),
-    ('eyes/l-eye-height2-decr', 0.30),
-    ('eyes/r-eye-height2-decr', 0.30),
+    # 2026-12-18 の見直し（ゆうてぃー「日本人だけ古い海外ゲームのアジア人モブ。目を細くつり上げない」「サカつくのような、さわやかでクリーンなセミリアルに」）：
+    #   切れ長（height2-decr 0.3）をやめ、上まぶたを少し上げて縦幅と丸みを持たせる。二重の線もうっすら
+    ('eyes/l-eye-height1-incr', 0.14),
+    ('eyes/r-eye-height1-incr', 0.14),
+    ('eyes/l-eye-height2-incr', 0.16),
+    ('eyes/r-eye-height2-incr', 0.16),
+    ('eyes/l-eye-eyefold-up', 0.30),
+    ('eyes/r-eye-eyefold-up', 0.30),
     # 鼻と口（2026-12-18、ゆうてぃー「鼻が低すぎる気がする」「口分厚くない？」）。
     #   鼻：鼻先の出っぱり Sn-Prn 20mm・付け根から鼻先 N-Prn 45mm は香港の中国人男性の資料（18.7・44.7mm）なみだったが、鼻すじの付け根が目玉のいちばん前から 4.8mm しか出ていなかった（横・斜めから平らに見える）。
     #   付け根と鼻すじを前へ（greek・trans-forward）、鼻先を少し高く（scale-depth）、上を向かないよう鼻先を下へ（point-down。鼻唇角 96°）。付け根 4.8 → 7.9mm、鼻先 +4mm

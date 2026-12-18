@@ -10,7 +10,7 @@ FACES = {
     # b：シャープ（細面であごがすっきり、鼻すじが通る。ほおがこけすぎない精悍な細さ）
     'b': [('head/head-scale-horiz-decr', 0.16), ('head/head-invertedtriangular', 0.22), ('chin/chin-width-decr', 0.28), ('chin/chin-triangle', 0.26), ('chin/chin-bones-decr', 0.22), ('chin/chin-prominent-incr', 0.18),
           ('nose/nose-width1-decr', 0.28), ('nose/nose-width2-decr', 0.38), ('nose/nose-width3-decr', 0.30), ('nose/nose-scale-depth-incr', 0.22), ('nose/nose-greek-incr', 0.28),
-          ('mouth/mouth-scale-horiz-decr', 0.08), ('eyebrows/eyebrows-angle-down', 0.09)] + LR('cheek-volume-decr', 0.13) + LR('eye-corner1-up', 0.25) + LR('eye-height2-decr', 0.12),
+          ('mouth/mouth-scale-horiz-decr', 0.08), ('eyebrows/eyebrows-angle-down', 0.09)] + LR('cheek-volume-decr', 0.13) + LR('eye-corner1-up', 0.08) + LR('eye-height2-decr', 0.06),
     # c：やわらか（丸顔でほおがふっくら、鼻は小さめ、目と口元がやさしい）
     'c': [('head/head-round', 0.30), ('head/head-age-decr', 0.22), ('chin/chin-height-decr', 0.26), ('chin/chin-bones-decr', 0.38), ('chin/chin-width-incr', 0.14),
           ('nose/nose-scale-vert-decr', 0.24), ('nose/nose-point-up', 0.26), ('nose/nose-point-width-incr', 0.15),
@@ -25,11 +25,11 @@ FACES = {
     # f：厚いくちびる（鼻が広くくちびるが厚い。鼻先が垂れすぎないよう整える）
     'f': ETH('african', 0.72) + [('nose/nose-scale-vert-decr', 0.40), ('nose/nose-trans-up', 0.26), ('nose/nose-point-up', 0.24),
           ('mouth/mouth-upperlip-volume-incr', 0.15), ('mouth/mouth-lowerlip-volume-incr', 0.15)] + LR('cheek-volume-incr', 0.16),
-    # g：切れ長（一重〜奥二重のすっきり切れ長・やや上がり目、涼しげな東アジア系）
+    # g：切れ長（奥二重のすっきりした目。2026-12-18 につり上がりと細さを半分以下に＝キツネ目にしない）
     'g': [('head/head-scale-horiz-decr', 0.14), ('head/head-diamond', 0.26), ('chin/chin-width-decr', 0.16),
           ('nose/nose-width2-decr', 0.26), ('nose/nose-width3-decr', 0.22), ('nose/nose-greek-incr', 0.24),
           ('mouth/mouth-upperlip-volume-decr', 0.18), ('mouth/mouth-lowerlip-volume-decr', 0.15),
-          ('eyebrows/eyebrows-angle-down', 0.12), ('eyebrows/eyebrows-trans-down', 0.14)] + LR('eye-height1-decr', 0.38) + LR('eye-height2-decr', 0.48) + LR('eye-height3-decr', 0.32) + LR('eye-scale-incr', 0.20) + LR('eye-corner1-up', 0.42) + LR('eye-corner2-down', 0.24) + LR('eye-epicanthus-in', 0.42) + LR('eye-eyefold-down', 0.36) + LR('cheek-volume-decr', 0.08),
+          ('eyebrows/eyebrows-angle-down', 0.12), ('eyebrows/eyebrows-trans-down', 0.14)] + LR('eye-height1-decr', 0.18) + LR('eye-height2-decr', 0.24) + LR('eye-height3-decr', 0.16) + LR('eye-scale-incr', 0.20) + LR('eye-corner1-up', 0.12) + LR('eye-corner2-down', 0.06) + LR('eye-epicanthus-in', 0.22) + LR('eye-eyefold-down', 0.18) + LR('cheek-volume-decr', 0.08),
     # h：童顔（若々しい高卒ルーキー感。あごがやや短めで目が丸く大きく、鼻は小ぶり）
     'h': [('head/head-age-decr', 0.45), ('head/head-scale-vert-decr', 0.08), ('head/head-round', 0.16),
           ('chin/chin-height-decr', 0.28), ('chin/chin-prominent-decr', 0.08), ('chin/chin-width-decr', 0.12), ('chin/chin-bones-decr', 0.24),
@@ -45,12 +45,12 @@ FACES = {
           ('nose/nose-curve-concave', 0.22), ('nose/nose-point-width-incr', 0.18), ('nose/nose-scale-vert-decr', 0.14),
           ('mouth/mouth-scale-horiz-incr', 0.22), ('mouth/mouth-angles-up', 0.19), ('mouth/mouth-lowerlip-volume-incr', 0.20),
           ('eyebrows/eyebrows-angle-up', 0.18), ('eyebrows/eyebrows-trans-up', 0.12)] + LR('eye-corner1-down', 0.55) + LR('eye-corner2-up', 0.26) + LR('eye-height2-incr', 0.16) + LR('eye-height1-incr', 0.16),
-    # k：大人顔（ベテラン感・精悍。ほお骨が高く引き締まり、鼻すじと眉骨がしっかり。こけすぎないよう調整）
-    'k': [('head/head-age-incr', 0.48), ('head/head-fat-decr', 0.10), ('head/head-diamond', 0.28), ('head/head-scale-horiz-decr', 0.10),
+    # k：大人顔（精悍。ほお骨が高く引き締まり、鼻すじと眉骨がしっかり。2026-12-18 にほうれい線・目の下のふくらみ・口角の下がりをやめた＝老け顔にしない）
+    'k': [('head/head-age-incr', 0.22), ('head/head-fat-decr', 0.10), ('head/head-diamond', 0.28), ('head/head-scale-horiz-decr', 0.10),
           ('chin/chin-prominent-incr', 0.32), ('chin/chin-bones-incr', 0.28), ('chin/chin-cleft-incr', 0.20),
           ('nose/nose-hump-incr', 0.32), ('nose/nose-scale-depth-incr', 0.25), ('nose/nose-width1-incr', 0.18), ('nose/nose-scale-vert-decr', 0.12),
-          ('mouth/mouth-upperlip-volume-decr', 0.28), ('mouth/mouth-lowerlip-volume-decr', 0.20), ('mouth/mouth-angles-down', 0.18), ('mouth/mouth-laugh-lines-out', 0.28),
-          ('eyebrows/eyebrows-trans-down', 0.28), ('eyebrows/eyebrows-trans-forward', 0.14), ('eyebrows/eyebrows-angle-down', 0.07)] + LR('cheek-bones-incr', 0.36) + LR('cheek-volume-decr', 0.11) + LR('cheek-inner-decr', 0.06) + LR('eye-bag-incr', 0.24) + LR('eye-height2-decr', 0.16),
+          ('mouth/mouth-upperlip-volume-decr', 0.28), ('mouth/mouth-lowerlip-volume-decr', 0.20), ('mouth/mouth-angles-down', 0.08),
+          ('eyebrows/eyebrows-trans-down', 0.28), ('eyebrows/eyebrows-trans-forward', 0.14), ('eyebrows/eyebrows-angle-down', 0.07)] + LR('cheek-bones-incr', 0.36) + LR('cheek-volume-decr', 0.11) + LR('cheek-inner-decr', 0.06) + LR('eye-height2-decr', 0.08),
     # l：くっきり（東南アジア・南米・沖縄系にも合う、大きな二重の目と存在感のある鼻・口・眉）
     'l': [('head/head-scale-horiz-decr', 0.08), ('forehead/forehead-nubian-incr', 0.22), ('chin/chin-prominent-incr', 0.25), ('chin/chin-width-incr', 0.16), ('chin/chin-height-decr', 0.12),
           ('nose/nose-flaring-incr', 0.45), ('nose/nose-width3-incr', 0.40), ('nose/nose-nostrils-width-incr', 0.35), ('nose/nose-scale-vert-decr', 0.22), ('nose/nose-scale-depth-incr', 0.15),

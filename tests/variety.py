@@ -11,7 +11,7 @@ args = sys.argv[1:]; mode = args[0] if args and not args[0].startswith('--') els
 opt = lambda k, d=None: args[args.index('--' + k) + 1] if '--' + k in args else d
 models = opt('models'); detail = opt('detail', 'hi'); cam_mode = opt('cam', 'tele'); name = opt('out', f'variety_{mode}.jpg')
 STYLES = ['short', 'volume', 'fade', 'twoblock', 'mash', 'curly', 'mohawk', 'buzz', 'fringe', 'center']
-COLORS = [('black', '#17130f'), ('darkbrown', '#2e1f15'), ('brown', '#553a24'), ('lightbrown', '#86603a'), ('blond', '#cfae6c'), ('ash', '#a39c92'), ('red', '#74301f')]
+COLORS = [('black', '#2a2a30'), ('darkbrown', '#3d2b20'), ('brown', '#553a24'), ('lightbrown', '#86603a'), ('blond', '#cfae6c'), ('ash', '#a39c92'), ('red', '#74301f')]
 FACES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l']
 base = {k: opt(k) for k in ('hair', 'skin') if opt(k)}
 if opt('style'): base['hairStyle'] = opt('style')
@@ -38,7 +38,7 @@ elif mode == 'faces': rows = [(f, [({'hairStyle': 'short', **base, 'faceShape': 
 elif mode == 'camcmp':
     rows = [(f'{f} (0.62m/28 vs 1.6m/11.5)', [({'hairStyle': 'short', **base, 'faceShape': f}, v) for v in ('wide_front', 'tele_front', 'wide_qf', 'tele_qf')]) for f in FACES]; cell = (280, 315)
 elif mode == 'races':     # 顔立ち 6 × 顔のパターン 8（顔立ちごとにありがちな肌・髪・目の色で）
-    RACE_LOOK = {'as': ('#d9a77f', '#17130f', None), 'eu': ('#e8c4a0', '#553a24', '#4a7199'), 'af': ('#7c4f35', '#17130f', '#3d2616'),
+    RACE_LOOK = {'as': ('#e2ad82', '#2a2a30', None), 'eu': ('#e8c4a0', '#553a24', '#4a7199'), 'af': ('#7c4f35', '#17130f', '#3d2616'),
                  'la': ('#c99672', '#2e1f15', '#6a4428'), 'heu': ('#e2b48e', '#2e1f15', '#7b6131'), 'haf': ('#a9744f', '#17130f', '#3d2616')}
     view = opt('view', 'front')
     rows = [(r, [({'hairStyle': 'buzz' if r in ('af', 'haf') else 'short', 'skin': sk, 'hair': hc, **({'eyeColor': ec} if ec else {}), **base, 'race': r, 'faceShape': f}, view) for f in ('a', 'b', 'd', 'e', 'f', 'i', 'k', 'h')]) for r, (sk, hc, ec) in RACE_LOOK.items()]; cell = (260, 290)

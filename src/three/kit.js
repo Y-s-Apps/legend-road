@@ -92,7 +92,8 @@ export function paintKit(c, o) {
   // 顔の描き込み：外で作った画像（o.headDetail＝凹凸の明暗をソフトライトで、o.face＝目・まゆ・唇、o.beard＝ひげ）があればそれを重ねる。
   // なければ簡単な目・まゆ・口を描く（遠目でも顔に見える程度）。画像は頭の区画（すき間も含む）にそのまま重なる大きさで作ってある
   const layer = (img, op) => { if (!img) return; g.save(); g.globalCompositeOperation = op; g.drawImage(img, hx0, hy0, hw, hh); g.restore(); };
-  layer(o.headDetail, 'soft-light');
+  // 2026-12-18（ゆうてぃー「肌の細かい影や暗い AO を弱めて、顔全体が明るくクリーンに」）：くぼみの明暗と色ムラは半分の濃さで重ねる
+  if (o.headDetail) { g.save(); g.globalAlpha = o.detailAlpha ?? 0.5; g.globalCompositeOperation = 'soft-light'; g.drawImage(o.headDetail, hx0, hy0, hw, hh); g.restore(); }
   if (o.face) {
     layer(o.face, 'source-over');
     if (o.brows) {
@@ -159,7 +160,8 @@ export function paintKit(c, o) {
       const cx = ex + w / 2, cy = y0 + h / 2, R = w * 0.42, r = w * IRIS;
       const sc = g.createRadialGradient(cx, cy, r, cx, cy, R * 1.05); sc.addColorStop(0, '#efebe6'); sc.addColorStop(0.6, '#ddd5ce'); sc.addColorStop(1, '#b89d94');
       g.fillStyle = sc; g.fillRect(ex, y0, w, h);
-      const ec = o.eyeColor || '#6a4428', ir = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r); ir.addColorStop(0, ec); ir.addColorStop(0.72, mix(ec, '#1a0f08', 0.4)); ir.addColorStop(1, '#140c08');
+      // 虹彩（2026-12-18、ゆうてぃー「黒目を大きくはっきり、爽やかで意思のある目元に」）：中は少し明るく、ふち（輪部）は細く暗くくっきり
+      const ec = o.eyeColor || '#6a4428', ir = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r); ir.addColorStop(0, mix(ec, '#c08a5a', 0.18)); ir.addColorStop(0.62, ec); ir.addColorStop(0.86, mix(ec, '#1a0f08', 0.55)); ir.addColorStop(1, '#0e0806');
       g.fillStyle = ir; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
       g.fillStyle = '#080504'; g.beginPath(); g.arc(cx, cy, r * 0.4, 0, 7); g.fill();
       // 上まぶたの影（2026-12-18）：目玉の上のほうは、まぶたとまつげの陰で暗い。これがないと目が顔に貼りついて見える。
@@ -198,7 +200,8 @@ let fontLoaded = false; fontReady.then(() => { fontLoaded = true; });
 const CATCH = [-0.30, -0.24, 0.22];
 // 虹彩の半径（区画の幅に対して）：MPFB の目玉は直径 30mm と大きく、0.2 だと 14mm で大きすぎた → 0.165（約 11.6mm）→ 白目が目立って三白眼ぎみに見えた
 //   （2026-12-18、ゆうてぃー「黒目が小さく怖い。10〜15% 大きく」）ので 0.187（約 13mm。見える部分が人の黒目の大きさに近い）
-const IRIS = 0.187;
+//   さらに 0.205（約 14mm。ゆうてぃー「サカつくのような、さわやかでクリーンなセミリアルに」→ 少しアニメ寄りの大きくはっきりした黒目）
+const IRIS = 0.205;
 const ROUGH = { shirt: 0.74, head: 0.56, hairtex: 0.5, eyes: 0.06, skin: 0.58, hair: 0.5, shorts: 0.68, socks: 0.9, boots: 0.32, sleeve: 0.74, cuff: 0.74, upperArm: 0.58, forearm: 0.58, hand: 0.6, shortsTrim: 0.68, sockTrim: 0.9, ear: 0.56, bootSole: 0.7, bootAccent: 0.4, spare: 0.8 };
 const SKIN = new Set(['skin', 'upperArm', 'forearm', 'hand', 'ear']);
 const roughCache = new Map();

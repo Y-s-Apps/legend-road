@@ -12,9 +12,10 @@ export const HAIR_STYLES = [
   { id: 'fringe', name: '前髪おろし', scalp: 'full', strands: 'straight' },
   { id: 'center', name: 'センターパート', scalp: 'part', strands: 'straight' },
 ];
+// 髪の色（2026-12-18、ゆうてぃー「真っ黒をやめる。青みや茶みを含んだダークチャコール〜ダークブラウンに、天使の輪のツヤ」）：黒は青みのダークチャコール、こげ茶は少し明るく
 export const HAIR_COLORS = [
-  { id: 'black', name: '黒', hex: '#17130f' },
-  { id: 'darkbrown', name: 'こげ茶', hex: '#2e1f15' },
+  { id: 'black', name: '黒', hex: '#2a2a30' },
+  { id: 'darkbrown', name: 'こげ茶', hex: '#3d2b20' },
   { id: 'brown', name: '茶', hex: '#553a24' },
   { id: 'lightbrown', name: '明るい茶', hex: '#86603a' },
   { id: 'blond', name: '金', hex: '#cfae6c' },
@@ -24,15 +25,15 @@ export const HAIR_COLORS = [
 // parts：そのパターンで強めるパーツ（下の PARTS。2026-12-18、ゆうてぃー「目・鼻・口がほぼコピペ」→ パターンの性格をパーツでもはっきりさせる）
 export const FACES = [
   { id: 'a', name: '標準' },
-  { id: 'b', name: 'シャープ', parts: { nose_high: 0.6, lip_thick: -0.25, eye_tilt: 0.3, brow_angle: 0.3 } },
+  { id: 'b', name: 'シャープ', parts: { nose_high: 0.6, lip_thick: -0.25, eye_tilt: 0.1, brow_angle: 0.3 } },
   { id: 'c', name: 'やわらか', parts: { eye_round: 0.4, nose_bulb: 0.4, lip_thick: 0.3, brow_low: -0.5 } },
   { id: 'd', name: 'がっしり', parts: { nose_broad: 0.5, nose_bulb: 0.3, mouth_wide: 0.4, brow_low: 0.5 } },
   { id: 'e', name: '彫りが深い', parts: { brow_low: 0.8, nose_high: 0.5 } },
   { id: 'f', name: '厚いくちびる', parts: { lip_thick: 0.8, nose_bulb: 0.5 } },
-  { id: 'g', name: '切れ長', parts: { eye_narrow: 0.7, eye_tilt: 0.5 } },
+  { id: 'g', name: '切れ長', parts: { eye_narrow: 0.35, eye_tilt: 0.12 } },
   { id: 'h', name: '童顔', parts: { eye_round: 0.5, nose_long: -0.4, mouth_low: -0.2, brow_low: -0.4 } },
-  { id: 'i', name: '面長', parts: { nose_long: 0.4, mouth_low: 0.25, eye_narrow: 0.3 } },
-  { id: 'j', name: 'たれ目', parts: { eye_tilt: -0.9, brow_angle: -0.6, eye_round: 0.3 } },
+  { id: 'i', name: '面長', parts: { nose_long: 0.3, mouth_low: 0.15, eye_narrow: 0.15 } },
+  { id: 'j', name: 'たれ目', parts: { eye_tilt: -0.4, brow_angle: -0.6, eye_round: 0.3 } },
   { id: 'k', name: '大人顔', parts: { brow_low: 0.6, nose_high: 0.4, lip_thick: -0.3 } },
   { id: 'l', name: 'くっきり', parts: { eye_round: 0.5, nose_bulb: 0.5, lip_thick: 0.5, brow_low: 0.4 } },
 ];
@@ -61,19 +62,20 @@ export const HAIRLINES = ['m', 'straight', 'round'];
 // 顔のタイプ（2026-12-18、ゆうてぃーの発注「テスト用の4人を、まったく違う特徴の日本人選手4タイプに」）：パーツが正しく効いているかを見比べる見本。
 //   faceShape は輪郭（顔のパターンの重み）、parts はパーツ、brow はまゆ（形・太い・濃さ・上下 mm）、hairline は生え際。tests/variety.py の types で撮る
 //   同じ日の見直し（ゆうてぃー「Jリーグの選手名鑑に並んでいても違和感のない4人に」）：輪郭の重みの合計は 1 前後、パーツは 0.5 前後まで
+//   さらに（ゆうてぃー「サカつくのような、さわやかでクリーンなセミリアルに」）：切れ長・つり目をやめ、髪は ①爽やかショート ②アップバング ③ソフトモヒカン ④センターパート から
 export const FACE_TYPES = [
-  { id: 'seikan', name: '精悍・彫り深', look: { faceShape: { k: 0.6, d: 0.25 }, skin: '#c99672', hair: '#17130f', hairStyle: 'twoblock', hairline: 'straight',
-    parts: { brow_low: 0.3, eye_narrow: 0.55, eye_tilt: 0.15, nose_high: 0.7, nose_long: 0.1, nose_bulb: -0.2, lip_thick: -0.25, mouth_wide: 0.15 },
-    brow: { shape: 'straight', thick: 1, dens: 0.62, dy: 0.5 } } },
-  { id: 'doogan', name: '童顔・丸み', look: { faceShape: { h: 0.7, c: 0.4 }, skin: '#e2b48e', hair: '#2e1f15', hairStyle: 'mash', hairline: 'round',
-    parts: { eye_round: 0.45, eye_wide: 0.2, eye_apart: 0.2, eye_tilt: -0.2, nose_long: -0.2, nose_bulb: 0.15, mouth_low: -0.15, lip_thick: 0.1, mouth_wide: 0.1, brow_low: -0.4, brow_angle: -0.2 },
-    brow: { shape: 'arch', thick: 0, dens: 0.7, dy: 1 } } },
-  { id: 'sharp', name: 'シャープ・面長', look: { faceShape: { i: 0.8, b: 0.4 }, skin: '#e8c4a0', hair: '#17130f', hairStyle: 'center', hairline: 'straight',
-    parts: { eye_narrow: 0.5, eye_wide: 0.3, eye_tilt: 0.25, nose_high: 0.5, nose_long: 0.35, mouth_low: 0.2, lip_thick: -0.15, brow_low: 0.15, brow_angle: 0.1 },
+  { id: 'seikan', name: '精悍・彫り深', look: { faceShape: { k: 0.6, d: 0.25 }, skin: '#d49a6e', hair: '#2a2a30', hairStyle: 'mohawk', hairline: 'straight',
+    parts: { brow_low: 0.3, eye_round: 0.15, nose_high: 0.7, nose_long: -0.1, nose_bulb: -0.2, lip_thick: -0.2, mouth_wide: 0.15, mouth_low: -0.1 },
+    brow: { shape: 'straight', thick: 1, dens: 0.66, dy: 0.5 } } },
+  { id: 'doogan', name: '童顔・丸み', look: { faceShape: { h: 0.7, c: 0.4 }, skin: '#ebbb92', hair: '#3d2b20', hairStyle: 'short', hairline: 'round',
+    parts: { eye_round: 0.4, eye_wide: 0.2, eye_apart: 0.15, nose_long: -0.2, nose_bulb: 0.1, mouth_low: -0.2, lip_thick: 0.1, mouth_wide: 0.1, brow_low: -0.3 },
+    brow: { shape: 'arch', thick: 0, dens: 0.72, dy: 1 } } },
+  { id: 'sharp', name: 'シャープ・面長', look: { faceShape: { i: 0.7, b: 0.4 }, skin: '#f0caa4', hair: '#2a2a30', hairStyle: 'center', hairline: 'straight',
+    parts: { eye_round: 0.25, eye_wide: 0.3, nose_high: 0.5, nose_long: 0.2, mouth_low: 0.05, lip_thick: -0.15, brow_low: 0.15, brow_angle: 0.15 },
     brow: { shape: 'straight', thick: 0, dens: 0.8, dy: 0 } } },
-  { id: 'wild', name: 'ワイルド・ごつい', look: { faceShape: { d: 0.8, k: 0.2 }, skin: '#d9a77f', hair: '#17130f', hairStyle: 'buzz', hairline: 'm',
-    parts: { nose_bulb: 0.5, nose_broad: 0.5, mouth_wide: 0.45, lip_thick: 0.15, eye_tilt: 0.3, eye_narrow: 0.3, brow_low: 0.2, brow_angle: 0 },
-    brow: { shape: 'straight', thick: 1, dens: 0.7, dy: 0 } } },
+  { id: 'wild', name: 'ワイルド・ごつい', look: { faceShape: { d: 0.8, k: 0.2 }, skin: '#e2ad82', hair: '#2a2a30', hairStyle: 'volume', hairline: 'm',
+    parts: { nose_bulb: 0.45, nose_broad: 0.5, mouth_wide: 0.45, lip_thick: 0.15, eye_round: 0.1, brow_low: 0.2, brow_angle: 0.1 },
+    brow: { shape: 'straight', thick: 1, dens: 0.72, dy: 0 } } },
 ];
 // 顔立ち（2026-12-17、ゆうてぃー「顔がアジア系ばかり。日本人を中心に、欧米やアフリカの顔を」）：顔のパターン（FACES）に重ねる人種の係数。
 // mix は GLB のモーフ face_eu・face_af（scripts/model_mpfb/faces.py）の重み。ui: false は選手作成に出さない（ルーツが海外の日本生まれの選手などの中間）
@@ -114,23 +116,25 @@ export function faceMix(o) {
   return m;
 }
 // 選手ごとのパーツ・まゆ・生え際（2026-12-18、ゆうてぃー「一瞬で別人とわかるレベルまで差を広げて」）：1つずつ別に選ぶので、同じ顔はほとんど出ない。
-//   切れ長とぱっちり、細く高い鼻すじと太い鼻すじは、どちらか1つ（逆向きの形なので打ち消しあう）。アジア以外の顔立ちでは切れ長を出にくく。重みは 0.1 きざみ
+//   切れ長とぱっちり、細く高い鼻すじと太い鼻すじは、どちらか1つ（逆向きの形なので打ち消しあう）。重みは 0.1 きざみ
+//   2026-12-18（ゆうてぃー「目を細くつり上げない」）：切れ長は 1 割で弱く、つり目・たれ目は ±0.25 まで（ほぼ水平）、下がり眉はまれに
 function randomParts(rnd, race = 'as') {
   const r1 = (v) => Math.round(v * 10) / 10, two = (s) => r1((rnd() * 2 - 1) * s), pick = (list, w) => { let r = rnd() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < list.length; i++) { r -= w[i]; if (r < 0) return list[i]; } return list[0]; };
   const p = {}, e = rnd(), n = rnd();
-  if (e < (race === 'as' ? 0.4 : 0.15)) p.eye_narrow = r1(0.3 + 0.6 * rnd()); else if (e < 0.78) p.eye_round = r1(0.2 + 0.5 * rnd());
+  if (e < 0.1) p.eye_narrow = r1(0.2 + 0.3 * rnd()); else if (e < 0.78) p.eye_round = r1(0.2 + 0.5 * rnd());
   if (n < 0.35) p.nose_high = r1(0.3 + 0.7 * rnd()); else if (n < 0.65) p.nose_broad = r1(0.2 + 0.6 * rnd());
   p.nose_bulb = rnd() < 0.5 ? r1(0.15 + 0.55 * rnd()) : r1(-0.4 * rnd());
-  Object.assign(p, { eye_tilt: two(0.6), eye_wide: two(0.8), eye_apart: two(0.7), nose_long: two(0.45), lip_thick: r1(-0.4 + 0.9 * rnd()), mouth_wide: r1(-0.3 + 1.0 * rnd()), mouth_low: two(0.3), brow_low: two(0.9), brow_angle: two(0.7) });
+  Object.assign(p, { eye_tilt: two(0.25), eye_wide: two(0.8), eye_apart: two(0.7), nose_long: two(0.45), lip_thick: r1(-0.4 + 0.9 * rnd()), mouth_wide: r1(-0.3 + 1.0 * rnd()), mouth_low: two(0.3), brow_low: two(0.9), brow_angle: two(0.7) });
   for (const k of Object.keys(p)) if (!p[k]) delete p[k];
-  const brow = { shape: pick(BROW_SHAPES, [5, 3, 2]), thick: rnd() < 0.5 ? 1 : 0, dens: r1(0.7 + 0.3 * rnd()), dy: two(2) };
+  const brow = { shape: pick(BROW_SHAPES, [5, 4, 1]), thick: rnd() < 0.5 ? 1 : 0, dens: r1(0.7 + 0.3 * rnd()), dy: two(2) };
   return { parts: p, brow, hairline: pick([null, ...HAIRLINES], [2, 3, 3, 3]) };
 }
+// 肌の色（2026-12-18、ゆうてぃー「くすみを抜き、健康的で透明感のあるトーンに」）：明るい 4 つを少し明るく・あたたかく
 export const SKINS = [
-  { id: 'light', name: '明るい', hex: '#e8c4a0' },
-  { id: 'fair', name: 'やや明るい', hex: '#e2b48e' },
-  { id: 'medium', name: 'ふつう', hex: '#d9a77f' },
-  { id: 'tan', name: '日焼け', hex: '#c99672' },
+  { id: 'light', name: '明るい', hex: '#f0caa4' },
+  { id: 'fair', name: 'やや明るい', hex: '#ebbb92' },
+  { id: 'medium', name: 'ふつう', hex: '#e2ad82' },
+  { id: 'tan', name: '日焼け', hex: '#d49a6e' },
   { id: 'brown', name: '褐色', hex: '#a9744f' },
   { id: 'dark', name: '濃い', hex: '#7c4f35' },
 ];

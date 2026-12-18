@@ -175,7 +175,7 @@ def textures(M0, einfo, outdir, zh):
         return np.clip(0.50 * blur(dn(base), 1.15) + 0.36 * blur(dn(hairs), 0.65), 0, top)
     # まゆ（2026-12-18、日本人に寄せる）：男性のまゆは山を作らず平らで太め、東アジア人はまゆの位置が高く上まぶたが広い（PMC5587258）。
     #   瞳の中心から まゆの上のふちまで 25mm 前後（男性はこれより低いと眼瞼下垂の目安）、韓国人の瞳〜まゆ 23mm（Yoon & Ahn 2019）。前は上のふちが 19mm と低く、山と下がった眉尻で欧米ふうに見えた → 24mm、山なし
-    bx = lambda t: 0.0125 + 0.0465 * t                                                    # 眉頭（0）〜 眉尻（1）
+    bx = lambda t: 0.0130 + 0.0400 * t                                                    # 眉頭（0）〜 眉尻（1）。2026-12-18（ゆうてぃー「眉を一本の棒にしない。眉尻を少し短く」）46.5 → 40mm
     by = lambda t: ey + BROW_Y + 0.0022 * np.sin(np.pi * np.minimum(1, t / 0.7) * 0.5) - 0.0040 * np.maximum(0, t - 0.7) / 0.3
     bh = lambda t: 0.0034 * (1 - 0.62 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分（2026-12-18 ゆうてぃー「眉毛も濃い」→ 3.9mm から細く）
     tt = np.linspace(0, 1, 49); fade = lambda t: 0.5 + 0.5 * mo.sm(0.0, 0.28, t)          # 眉頭はうすく（毛がまばら）
@@ -187,7 +187,7 @@ def textures(M0, einfo, outdir, zh):
               lambda t: ey + BROW_Y + 0.0032 * np.sin(np.pi * np.minimum(1, t / 0.6) * 0.5) - 0.0050 * np.maximum(0, t - 0.6) / 0.4,
               lambda t: ey + BROW_Y + 0.0008 * np.sin(np.pi * np.minimum(1, t / 0.3) * 0.5) - 0.0038 * np.clip(t - 0.25, 0, 1) ** 1.2 / 0.75 ** 1.2]
     # 同じ日の見直し（ゆうてぃー「怒り顔・困り顔になる」）：眉山 4.6 → 3.2mm、下がり眉の眉尻 6.2 → 3.8mm
-    for nm, k, nh, top in (('thin', 0.66, 300, 0.70), ('thick', 1.15, 560, 0.76)):
+    for nm, k, nh, top in (('thin', 0.80, 320, 0.72), ('thick', 1.15, 540, 0.76)):
         bhk = lambda t, k=k: 0.0034 * k * (1 - 0.64 * np.clip(t, 0, 1) ** 1.4) * np.clip(t / 0.07, 0.4, 1) + 0.0003
         cv2.imwrite(os.path.join(outdir, f'brows_{nm}.png'), (np.dstack([draw_brow(f, bhk, nh, top, 0.8) for f in SHAPES[::-1]]) * 255).astype(np.uint8))   # cv2 は BGR
     # --- 生え際（地肌に見える髪）：白＝髪の色。ふちは細かい毛でぼかす ---
@@ -228,25 +228,39 @@ FADE = np.array([[0, 1.700], [0.7, 1.744], [1.2, 1.753], [1.7, 1.752], [2.4, 1.7
 def fade_y(P, zh):
     az = np.abs(np.arctan2(-P[:, 0], -(P[:, 2] - zh)))
     return np.maximum(np.interp(az, FADE[:, 0], FADE[:, 1]), hairline_y(P, zh))
+# 毛束（房）の波（2026-12-18、ゆうてぃー「ヘルメット／パッツンから、動きのある 3D ヘアに」「頭頂部に少し高さ・ボリューム」「数本の大きな毛束（房）のシルエット」）：
+#   tuft＝頭の中心から見た向きで決まる、約 8cm ごとのふくらみ（0〜1）。clump＝前髪の毛先の房（左右に約 3cm ごと。0〜1。毛先をとがった束にする）
+def tuft(q):
+    d = np.stack([q.x, q.y - 1.70, q.z - q.zh], 1); d /= np.linalg.norm(d, axis=1, keepdims=True)
+    return (0.5 + 0.5 * np.sin(7.3 * d[:, 0] + 2.1 * np.sin(5.1 * d[:, 2]))) * (0.5 + 0.5 * np.sin(6.9 * d[:, 2] + 1.7 * np.sin(4.3 * d[:, 0]) + 0.7))
+def clump(q, period=0.028, ph=0.0):
+    return (0.5 + 0.5 * np.cos(2 * np.pi * q.x / period + ph + 1.3 * np.sin(q.x * 41))) ** 1.3
 STYLES = {
-    'short':    dict(strands='straight', lift=lambda q: (0.0050 + 0.0115 * q.top) * q.taper, bump=0.09),
+    # ① 爽やかショート・斜め前髪：てっぺんに房のふくらみ、前髪は +x のほうへ流して斜めにたらし（流れる先ほど長い）、毛先は大きな房に、生え際の前を少し立ち上げる
+    'short':    dict(strands='straight', lift=lambda q: (0.0060 + 0.0120 * q.top * (0.7 + 1.1 * tuft(q)) + 0.003 * q.fband) * q.taper,
+                     slide=lambda q: (0.016 + 0.040 * mo.sm(-0.035, 0.04, q.x)) * (0.5 + 0.8 * clump(q, 0.027, 0.4)) * mo.sm(1.0, 0.45, q.az),
+                     up=lambda q: 0.006 * mo.sm(1.0, 0.4, q.az) * mo.sm(0.0, 0.015, q.s) * mo.sm(0.08, 0.02, q.s),
+                     sw=lambda q: 0.016 * q.fband, fd=0.12, wispy=True, bump=0.12),
+    # ② アップバング・ツンツン：前髪を上へ立ち上げ、立ち上がりを房ごとにとがらせる。てっぺんにも房
     'volume':   dict(strands='straight',
-                     lift=lambda q: (0.0050 + 0.013 * q.top * (1 - 0.35 * q.side) + 0.008 * mo.sm(1.10, 0.35, q.az) * mo.sm(0.09, 0.01, q.s)) * (0.4 + 0.6 * q.taper),
-                     up=lambda q: 0.022 * mo.sm(1.12, 0.36, q.az) * mo.sm(0.0, 0.020, q.s) * mo.sm(0.11, 0.025, q.s) + 0.008 * mo.sm(1.05, 0.35, q.az) * mo.sm(0.02, 0.0, q.s),
+                     lift=lambda q: (0.0050 + 0.014 * q.top * (1 - 0.35 * q.side) * (0.65 + 1.2 * tuft(q)) + 0.008 * mo.sm(1.10, 0.35, q.az) * mo.sm(0.09, 0.01, q.s)) * (0.4 + 0.6 * q.taper),
+                     up=lambda q: (0.024 * mo.sm(1.12, 0.36, q.az) * mo.sm(0.0, 0.020, q.s) * mo.sm(0.11, 0.025, q.s) + 0.008 * mo.sm(1.05, 0.35, q.az) * mo.sm(0.02, 0.0, q.s)) * (0.45 + 1.0 * clump(q, 0.032, 1.1)),
                      sw=lambda q: 0.005 * q.fband, bump=0.18),
     'fade':     dict(strands='straight', lift=lambda q: 0.0048 + (0.015 * q.top + 0.008 * q.front) * q.rise, edge=True, bump=0.09),
-    'twoblock': dict(strands='straight', lift=lambda q: 0.0080 + 0.0075 * q.top, slide=lambda q: 0.014 + 0.016 * q.front + 0.004 * (1 - q.top), edge=True, fd=0.22, bump=0.09),
+    'twoblock': dict(strands='straight', lift=lambda q: 0.0080 + 0.0085 * q.top * (0.7 + 1.1 * tuft(q)),
+                     slide=lambda q: (0.014 + 0.016 * q.front + 0.004 * (1 - q.top)) * (0.6 + 0.7 * clump(q, 0.030, 2.0)), sw=lambda q: 0.008 * q.fband, edge=True, fd=0.22, bump=0.09),
     'mash':     dict(strands='straight', lift=lambda q: 0.0095 + 0.0065 * q.top, slide=lambda q: (0.017 + 0.030 * q.fband * (0.55 + 0.45 * q.top)) * (1 - 0.35 * q.back), fd=0.22, bump=0.08),
     'curly':    dict(strands='curly', lift=lambda q: (0.017 + 0.015 * q.top + 0.006 * q.front) * (0.65 + 0.35 * q.taper),
                      slide=lambda q: 0.021 * q.fband + 0.012 * (1 - q.fband), bump=0.42),
-    'mohawk':   dict(strands='straight', lift=lambda q: (0.0045 + 0.002 * q.top + 0.033 * q.strip) * q.taper, bump=0.10),
+    # ③ ソフトモヒカン：まんなかの帯を高く、房ごとにとがらせる
+    'mohawk':   dict(strands='straight', lift=lambda q: (0.0050 + 0.006 * q.top + 0.024 * q.strip * (0.7 + 0.7 * tuft(q))) * q.taper, bump=0.10),
     'fringe':   dict(strands='straight',
                      lift=lambda q: 0.0085 + 0.0075 * q.top + 0.0012 * q.fband,
                      slide=lambda q: (0.084 + 0.010 * np.sin(q.x * 135 + 0.5) + 0.007 * np.cos(q.x * 311 - 0.7) + 0.005 * np.sin(q.x * 523 + 1.9)) * mo.sm(1.05, 0.46, q.az) + 0.026 * q.side + 0.022 * q.back + 0.020 * (1 - mo.sm(1.05, 0.46, q.az) - q.side - q.back).clip(0, 1),
                      sw=lambda q: (0.010 + 0.007 * np.tanh(q.x / 0.035)) * q.fband, wispy=True, fd=0.10, bump=0.09),
     'center':   dict(strands='straight', part=True,
                      lift=lambda q: (0.0080 + 0.0090 * q.top + 0.003 * q.fband) * (1 - 0.58 * np.exp(-(q.x / 0.013) ** 2) * mo.sm(q.zh + 0.008, q.zh - 0.04, q.z)),
-                     slide=lambda q: (0.010 + 0.080 * mo.sm(0.004, 0.026, np.abs(q.x))) * mo.sm(1.22, 0.60, q.az) + 0.020 * q.side + 0.020 * q.back,
+                     slide=lambda q: ((0.010 + 0.080 * mo.sm(0.004, 0.026, np.abs(q.x))) * mo.sm(1.22, 0.60, q.az) + 0.020 * q.side + 0.020 * q.back) * (0.72 + 0.45 * clump(q, 0.026, 0.0)),
                      curtain=0.3, wispy=True, fd=0.12, bump=0.09),
 }
 class Q: pass
