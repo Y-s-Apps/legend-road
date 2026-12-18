@@ -1,5 +1,5 @@
 # 髪型・髪色・顔のパターンを、ゲームと同じ読みこみ（models.js）で並べて撮る。
-#   python3 tests/variety.py styles|colors|faces|races|face|mouth|parts|mix|camcmp [--models DIR] [--detail hi|game|far] [--cam tele|wide] [--style S] [--hair #hex] [--face b] [--race eu] [--skin #hex] [--out 名前.jpg]
+#   python3 tests/variety.py styles|colors|faces|races|face|mouth|parts|mix|camcmp|types|typesbig [--models DIR] [--detail hi|game|far] [--cam tele|wide] [--style S] [--hair #hex] [--face b] [--race eu] [--skin #hex] [--out 名前.jpg]
 #   styles：髪型 10 × 正面・斜め前・横・斜め後ろ・後ろ / colors：髪色 7 × 髪型 6 / faces：顔 12 × 正面・斜め前・横・全身 / camcmp：カメラ2通り × 顔 12 / races：顔立ち 6 × 顔 8（--view front|qf|side）
 # --light close|game|create：光（アップ用・スタジアム・選手作成の画面）。look：顔 4 × 3 方向で、質感と光を見る。types：顔のタイプ 4（looks.js の FACE_TYPES）× 3 方向
 # --models を渡すと、モデルと画像をそのフォルダから読む（public/models に置く前の確かめ用）。出力：tests/out/variety_*.jpg
@@ -47,6 +47,7 @@ elif mode == 'face': rows = [('', [(base, v) for v in ('big_front', 'big_qf', 'b
 elif mode == 'mouth': rows = [('', [(base, v) for v in ('mouth', 'mouthq', 'eye')])]; cell = (560, 420)
 elif mode == 'parts': rows = [('', [(base, v) for v in ('collar', 'collarb', 'shoulder', 'hand', 'handb')])]; cell = (520, 560)
 elif mode == 'types': rows = None; cell = (400, 450)
+elif mode == 'typesbig': rows = None; cell = (640, 720)     # 顔のタイプ 4 を正面のアップで（2026-12-18、ほおのへこみ・生え際の帯を見る）
 else: rows = None; cell = (300, 330)
 
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8784', '--bind', '127.0.0.1'], cwd=os.path.join(ROOT, 'docs'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(0.6)
@@ -71,6 +72,8 @@ try:
             return Image.open(io.BytesIO(base64.b64decode(url.split(',')[1]))).convert('RGB')
         if mode == 'types':      # 顔のタイプ 4 × 正面・斜め前・横（2026-12-18、パーツの作り分けを見比べる）
             rows = [(t['id'], [(t['look'], v) for v in ('front', 'qf', 'side')]) for t in pg.evaluate("window.__LR.types()")]
+        if mode == 'typesbig':
+            ts = pg.evaluate("window.__LR.types()"); rows = [('', [(t['look'], 'big_front') for t in ts[:2]]), ('', [(t['look'], 'big_front') for t in ts[2:]])]
         if mode == 'mix':
             looks = pg.evaluate("window.__LR.looks(12, %d)" % int(opt('seed', '7')))
             rows = [('', [(l, 'qf') for l in looks[i:i + 6]]) for i in (0, 6)]

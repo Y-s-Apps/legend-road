@@ -213,9 +213,14 @@ def textures(M0, einfo, outdir, zh):
     lines = [hl - 0.006 * np.exp(-(AZ / 0.22) ** 2),
              np.where(AZ < 0.9, np.minimum(hl, HAIRLINE[0, 1] - 0.007), hl),
              hl - 0.009 * np.cos(np.clip(AZ / 0.95, 0, 1) * np.pi / 2) ** 1.5]
+    # バグ直し（2026-12-18、ゆうてぃー「生え際に黒い横帯」）：前は下げた線までを髪の色で一様にぬり、下のふちも 0.6mm ほどでくっきり切れていたので、
+    #   3D の髪のふちの下に「濃い帯」が出ていた → もとの生え際（3D の髪のふち）で濃く、下げた線へ向かってまばらに（縦の細い毛の筋）、下のふちは 1.5mm ほどでぼかす
+    streak = cv2.resize(np.random.default_rng(5).random((Hd // 24, Wd)).astype(np.float32), (Wd, Hd), interpolation=cv2.INTER_LINEAR)   # 縦に長い毛の筋
     def hair_band(line):
-        hsn = blur((Y > line).astype(np.float32), 1.5)
-        return np.clip((hsn - 0.5) * 3.2 + 0.5 + (noise - 0.5) * 0.9, 0, 1) ** 0.8 * front * (Y < hl + 0.012)
+        dd = np.clip((Y - line) / np.maximum(hl - line, 0.002), 0, 1)                   # 0＝下げた線、1＝もとの生え際
+        a = np.clip(0.10 + 1.0 * dd ** 0.75 + (streak - 0.5) * 1.2 * (1 - dd) + (noise - 0.5) * 0.45, 0, 1)
+        a = a * blur((Y > line - 0.0006).astype(np.float32), 3.5)                       # 下のふちはやわらかく
+        return a * front * (Y < hl + 0.012)
     cv2.imwrite(os.path.join(outdir, 'hairline.png'), (np.dstack([hair_band(l) for l in lines[::-1]]) * 255).astype(np.uint8))      # cv2 は BGR
     return dict(ao=ao_w)
 

@@ -307,9 +307,9 @@ def face_light(body, M, flat=0.0):
         for nm, (dP, dN) in body['morph'].items():
             d = fl(N0 + dN[ok], km) - Nf; d[np.linalg.norm(d, axis=1) < 0.03] = 0; dN[ok] = np.where(mid[:, None] > 0, d, dN[ok])
 
-def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, morph_eps=2.2e-4, norm_eps=0.025, **kw):
+def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=False, lod=None, morph_eps=2.2e-4, norm_eps=0.025, nsm=0, **kw):
     import head
-    M0 = cut_feet(prepare()); L = landmarks(M0); face_variants(M0, L); zh = float(M0['J']['head'][2])
+    M0 = cut_feet(prepare()); L = landmarks(M0); face_variants(M0, L, nsm); zh = float(M0['J']['head'][2])
     M = regions(reduce(dict(M0), target, **kw), L)
     body = build_body(M, L, boots_glb, morph_eps=morph_eps, norm_eps=norm_eps); ey, einfo = head.eyes(M)
     if tex:
@@ -337,4 +337,4 @@ def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=Fal
 if __name__ == '__main__':
     outdir = next((a for a in sys.argv[1:] if not a.startswith('--')), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'models')); os.makedirs(outdir, exist_ok=True)
     build_all(4480, outdir, 'player.glb', [(0.52, 0), (0.78, 1), (1.0, 2)], 240, 'game', tex='--tex' in sys.argv, lod=1250, morph_eps=2.2e-4, norm_eps=0.025, face_w=10.0, hand_w=1.2, ear_w=15.0)
-    if '--hi' in sys.argv: build_all(12000, outdir, 'player_hi.glb', [(0.44, 0), (0.62, 1), (0.76, 1), (0.89, 2), (1.0, 3)], 570, 'hi', morph_eps=3.2e-4, norm_eps=0.036, face_w=10.0, hand_w=0.6, ear_w=12.0)
+    if '--hi' in sys.argv: build_all(12000, outdir, 'player_hi.glb', [(0.44, 0), (0.62, 1), (0.76, 1), (0.89, 2), (1.0, 3)], 570, 'hi', morph_eps=3.2e-4, norm_eps=0.036, nsm=6, face_w=10.0, hand_w=0.6, ear_w=12.0)

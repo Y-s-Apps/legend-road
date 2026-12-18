@@ -96,22 +96,27 @@ const SKIN_PARS = THREE.ShaderChunk.lights_physical_pars_fragment
   .replace('reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
     `vec3 lrI = mix( irradiance, vec3( dot( irradiance, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * vec3( 1.07, 0.98, 0.91 ), 0.55 * lrSkin ) * ( 1.0 + 0.22 * lrSkin );
 	reflectedLight.indirectDiffuse += lrI * BRDF_Lambert( material.diffuseColor );`);
-// hair：地肌に塗った髪の色（kit.js の o.scalp）。そこは肌の光り方にしない（2026-12-18、ゆうてぃー「おでこと髪の境目に黒いライン」：
-//   生え際の上の地肌の髪がリムライト・陰の持ち上げで灰色の帯に光り、その上の髪の殻のふちが黒い線に見えた）
-function skinShader(mat, hair) {
-  const hc = new THREE.Color(hair || '#000000'), lrHair = { value: new THREE.Vector3(hc.r ** (1 / 2.2), hc.g ** (1 / 2.2), hc.b ** (1 / 2.2)) };
+// hair：地肌に塗った髪の色（kit.js の o.scalp・o.hairline）。そこにはふちの光（リムライト）をのせない（2026-12-18、ゆうてぃー「おでこと髪の境目に黒いライン」：
+//   生え際の上の地肌の髪が、足し算のリムライトで灰色の帯に光っていた）。
+//   はじめは肌の光り方ごと外したが、ひたいより暗くなり黒い帯に見えたので、まわりの光・回りこみ・陰の持ち上げはひたいと同じにした
+//   髪の量は、肌の色と髪の色のあいだのどこにあるかで見る（生え際の塗りは下へいくほどまばらで、肌とまざるため）
+function skinShader(mat, hair, skin) {
+  const v3 = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r ** (1 / 2.2), c.g ** (1 / 2.2), c.b ** (1 / 2.2)); };
+  const lrHair = { value: v3(hair || '#000000') }, lrSkinC = { value: v3(skin || '#e2ad82') };
   mat.customProgramCacheKey = () => 'lr-skin';
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.lrHair = lrHair;
+    sh.uniforms.lrHair = lrHair; sh.uniforms.lrSkinC = lrSkinC;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nfloat lrSkin = 0.0;\nuniform vec3 lrHair;')
+      .replace('#include <common>', '#include <common>\nfloat lrSkin = 0.0, lrNotHair = 1.0;\nuniform vec3 lrHair, lrSkinC;')
       .replace('#include <lights_physical_pars_fragment>', SKIN_PARS)
       .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_ROUGHNESSMAP
 	lrSkin = texture2D( roughnessMap, vRoughnessMapUv ).r;
 #endif
 #ifdef USE_MAP
-	lrSkin *= smoothstep( 0.025, 0.06, distance( pow( max( sampledDiffuseColor.rgb, vec3( 0.0 ) ), vec3( 1.0 / 2.2 ) ), lrHair ) );
+	{ vec3 lrC = pow( max( sampledDiffuseColor.rgb, vec3( 0.0 ) ), vec3( 1.0 / 2.2 ) ), lrD = lrHair - lrSkinC; float lrL = dot( lrD, lrD );
+	  float lrF = lrL > 0.02 ? clamp( dot( lrC - lrSkinC, lrD ) / lrL, 0.0, 1.0 ) * smoothstep( 0.2, 0.1, distance( lrC, lrSkinC + lrD * clamp( dot( lrC - lrSkinC, lrD ) / lrL, 0.0, 1.0 ) ) ) : 0.0;
+	  lrNotHair = 1.0 - smoothstep( 0.25, 0.75, lrF ); }
 #endif`)
       // 目の光（2026-12-18）：粗さの画像の青＝目の光の点。光の当たり方によらず白く光らせる（まぶたの影の中でも見える）
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -119,7 +124,7 @@ function skinShader(mat, hair) {
 	totalEmissiveRadiance += vec3( 0.9 ) * smoothstep( 0.35, 0.9, texture2D( roughnessMap, vRoughnessMapUv ).b );
 #endif
 	float lrRim = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );
-	totalEmissiveRadiance += lrSkin * lrRim * 0.28 * mix( vec3( 1.0, 0.94, 0.88 ), diffuseColor.rgb, 0.5 );`)
+	totalEmissiveRadiance += lrSkin * lrNotHair * lrRim * 0.28 * mix( vec3( 1.0, 0.94, 0.88 ), diffuseColor.rgb, 0.5 );`)
       .replace('#include <color_fragment>', `#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
 	vec3 lrAO = pow( max( vColor.rgb, vec3( 1e-4 ) ), vec3( 0.86, 1.0, 1.12 ) );
 	lrAO = mix( lrAO, vec3( 1.0 ), 0.55 * smoothstep( 0.35, 0.85, vColor.g ) );
@@ -140,7 +145,7 @@ export function playerFromGLTF(gltf, o) {
   // 光り方：部位ごとの粗さ（肌・髪・布）と、映り込み（o.envMap か scene.environment があるとき）。法線マップ（o.normalMap：画像）は全選手で共有できる
   const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0, roughness: o.flatLook ? 0.82 : 1, envMapIntensity: o.envIntensity ?? 0.45 });
   if (o.envMap) mat.envMap = o.envMap;
-  if (!o.flatLook) { mat.roughnessMap = roughnessTexture({ flipY: false, gk: !!o.gk, longSleeve: !!o.longSleeve, face: o.faceRough || null }); skinShader(mat, o.hair); }
+  if (!o.flatLook) { mat.roughnessMap = roughnessTexture({ flipY: false, gk: !!o.gk, longSleeve: !!o.longSleeve, face: o.faceRough || null }); skinShader(mat, o.hair, o.skin); }
   if (o.normalMap) {
     const k = o.normalScale ?? 1;
     // glTF の UV は v が画像の下向き、法線マップは OpenGL 形式（緑＝画像の上）なので、縦の向きを反転して読む（--flipy の撮り比べで確認）
