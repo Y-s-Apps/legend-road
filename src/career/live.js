@@ -30,7 +30,7 @@ export function liveSetup(s, o = {}) {
   const myId = me.club, oppId = m.h === myId ? m.a : m.h, home = m.h === myId;
   const cupSt = m.comp === 'j1' ? null : s.cups[m.comp].stages[m.si], neutral = !!cupSt?.final;
   const r = makeRng((s.rng ^ 0x5bd1e995 ^ (m.r || m.si * 7 + m.li)) >>> 0);
-  const meP = { id: 'me', name: fullName(me), num: me.num, pos_detail: me.pos, ovr: me.ovr, attrs: { ...me.attrs }, foot: me.foot === 'L' ? 'L' : 'R', height: me.height, cond: me.cond, share: 1 };
+  const meP = { id: 'me', name: fullName(me), num: me.num, pos_detail: me.pos, ovr: me.ovr, attrs: { ...me.attrs }, foot: me.foot === 'L' || me.foot === 'B' ? me.foot : 'R', height: me.height, cond: me.cond, share: 1 };
   const side = (id, mine) => {
     const c = club(id), formation = c.formation || '4-4-2', list = rosterOf(id);
     const L = autoLineup(list, formation);
@@ -52,7 +52,7 @@ export function liveSetup(s, o = {}) {
     if (!chance(r, p)) return { cfg: null, info: { noEntry: true, myId, oppId, home } };
     subAt = me.pos === 'GK' ? randInt(r, 30, 80) : randInt(r, 56, 82);
   }
-  const cfg = { teams: [side(myId, true), side(oppId, false)], even: o.even ?? EVEN, halfMin: o.halfMin ?? 4, seed: o.seed ?? (r.state ? r.state() : Date.now() >>> 0), me: 'me', meSubAt: subAt, meLook: me.look || null, meTrust: me.trust ?? 50 };   // meTrust：セットプレーのキッカーに選ばれやすさ（能力＋信頼度）
+  const cfg = { teams: [side(myId, true), side(oppId, false)], even: o.even ?? EVEN, halfMin: o.halfMin ?? 4, seed: o.seed ?? (r.state ? r.state() : Date.now() >>> 0), me: 'me', meSubAt: subAt, meLook: me.look || null, meBack: me.back || '', meTrust: me.trust ?? 50 };   // meTrust：セットプレーのキッカーに選ばれやすさ（能力＋信頼度）
   return { cfg, info: { myId, oppId, home, subAt, role: m.role, label: m.comp } };
 }
 

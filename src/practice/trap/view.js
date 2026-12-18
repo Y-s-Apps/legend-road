@@ -42,7 +42,7 @@ export function trapGame(ctx) {
   };
 
   const meObj = addPracticePlayer(scene, ctx.kit.field, ctx.me.num || 10, st.me.x, st.me.z, {
-    look: ctx.me.look, name: ctx.me.name, height: 1.78, build: 1.0,
+    look: ctx.me.look, name: ctx.me.back, height: 1.78, build: 1.0,
   }, 'game', rng);
   const passerObj = addPracticePlayer(scene, ctx.kit.field, 8, st.passer.x, st.passer.z, {}, 'far', rng);
   const mateObj = addPracticePlayer(scene, ctx.kit.field, 11, st.mate.x, st.mate.z, {}, 'far', rng);

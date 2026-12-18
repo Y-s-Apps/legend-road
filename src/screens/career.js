@@ -344,7 +344,7 @@ export function showCareer({ onTitle, onPractice, onPlayMatch }) {
     const s = st(), me = s.me, pos = POSITIONS.find((x) => x.id === me.pos);
     const top = shownAttrs(me.pos).map((k) => [k, weightOf(k, me.pos)]).sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x[0]);
     const gpBox = h(`<article class="card pad gp"><div><p class="muted" style="font-size:12px">成長ポイント</p><p class="v">${me.gp}</p></div><p class="muted" style="font-size:12px;line-height:1.6;text-align:right">能力を1上げるのに<wbr>${COST[0]}〜${COST[4]}ポイント。<wbr>高い能力ほど多く要ります。</p></article>`);
-    const body = [h(`<article class="card me-card"><div class="me-band" style="${band(me.club)}"><div class="no">${me.num}</div><div class="who"><p class="meta">${pos.id}・${pos.name}・${me.age}歳・${me.height}cm・${me.foot === 'L' ? '左足' : '右足'}</p><p class="name">${esc(C.fullName(me))}</p></div><div class="ovr"><p class="l">総合</p><p class="v">${me.ovr}</p></div></div>
+    const body = [h(`<article class="card me-card"><div class="me-band" style="${band(me.club)}"><div class="no">${me.num}</div><div class="who"><p class="meta">${pos.id}・${pos.name}・${me.age}歳・${me.height}cm・${C.footName(me.foot)}</p><p class="name">${esc(C.fullName(me))}</p></div><div class="ovr"><p class="l">総合</p><p class="v">${me.ovr}</p></div></div>
       <p class="me-note" style="padding-top:12px">契約 残り${Math.max(0, me.contract.years)}年・年俸 ${yen(me.contract.salary)}${me.loan ? `・${esc(club(me.loan.from).short)}から期限付き移籍中` : ''}${me.wantMove ? '・移籍希望を出しています' : ''}</p></article>`), gpBox];
     const keys = new Set(shownAttrs(me.pos));
     const groups = me.pos === 'GK' ? [GROUPS[4], ...GROUPS.slice(0, 4)] : GROUPS.slice(0, 4);

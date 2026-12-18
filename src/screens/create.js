@@ -1,7 +1,7 @@
 // 選手作成：名前 → ポジション → 見た目 → 能力 → かくにん。画面の上は3Dの選手（タイトルの場面のカメラを寄せる）
 import { h, ui, $, toast } from '../ui.js';
 import { POSITIONS, makeAttrs, overall, shownAttrs, JA, weightOf } from '../career/attrs.js';
-import { ORIGIN, FREE_POINTS, FREE_MAX } from '../career/career.js';
+import { ORIGIN, FREE_MAX, BOTH_COST, freePoints, footName } from '../career/career.js';
 import { HAIR_STYLES, HAIR_COLORS, FACES, SKINS, RACES, EYE_COLORS } from '../three/looks.js';
 import './career.css';
 
@@ -71,7 +71,8 @@ export function showCreate({ scene, onDone, onBack, draft }) {
     // 2. ポジション・利き足・身長・出身
     () => {
       body.append(field('ポジション', chips('', POSITIONS.map((x) => ({ id: x.id, label: `${x.id}<small>${x.name}</small>` })), p.pos, (v) => { p.pos = v; p.bonus = {}; })));
-      body.append(field('利き足', chips('', [{ id: 'R', label: '右足' }, { id: 'L', label: '左足' }], p.foot, (v) => { p.foot = v; })));
+      body.append(field('利き足', chips('c3', [{ id: 'R', label: '右足' }, { id: 'L', label: '左足' }, { id: 'B', label: `両足<small>能力 −${BOTH_COST}</small>` }], p.foot, (v) => { p.foot = v; if (used() > freePoints(p.foot)) p.bonus = {}; }),
+        `両足は、逆の足で蹴ってもずれが増えません。そのかわり能力に振れるポイントが${BOTH_COST}減ります。`));
       const hl = h(`<p class="l">身長 <b>${p.height}cm</b></p>`), rg = h(`<input type="range" min="165" max="195" step="1" value="${p.height}" aria-label="身長">`);
       rg.addEventListener('input', () => { p.height = +rg.value; $('b', hl).textContent = `${p.height}cm`; p.bonus = {}; sync3d(); });
       const f = h('<div class="fl"></div>'); f.append(hl, rg, h('<p class="note">高いほどヘディングとジャンプに強く、低いほど速く動けます。</p>')); body.append(f);
@@ -95,15 +96,15 @@ export function showCreate({ scene, onDone, onBack, draft }) {
       faceView = false; sync3d();
       const left = h('<div class="pts-left"><p>振れるポイント</p><p><span class="v"></span> <span class="muted">／ 総合 <b class="num" id="ovr"></b></span></p></div>');
       const list = h('<div class="attrs card pad"></div>');
-      body.append(h(`<p class="note muted" style="font-size:12px;line-height:1.6">ポジションの型に、好きな能力へ${FREE_POINTS}ポイントを足せます（1つの能力に${FREE_MAX}まで）。</p>`), left, list);
+      body.append(h(`<p class="note muted" style="font-size:12px;line-height:1.6">ポジションの型に、好きな能力へ${freePoints(p.foot)}ポイントを足せます（1つの能力に${FREE_MAX}まで${p.foot === 'B' ? `。両足のぶん${BOTH_COST}少ない` : ''}）。</p>`), left, list);
       const draw = () => {
-        const a = attrsNow(); $('.v', left).textContent = FREE_POINTS - used(); $('#ovr', left).textContent = overall(a, p.pos);
+        const a = attrsNow(); $('.v', left).textContent = freePoints(p.foot) - used(); $('#ovr', left).textContent = overall(a, p.pos);
         list.innerHTML = '';
         const top = shownAttrs(p.pos).map((k) => [k, weightOf(k, p.pos)]).sort((x, y) => y[1] - x[1]).slice(0, 5).map((x) => x[0]);
         for (const k of shownAttrs(p.pos)) {
           const bv = p.bonus[k] || 0;
           const row = h(`<div class="attr"><p class="n">${JA[k]}${top.includes(k) ? '<small>総合力によく効く</small>' : ''}</p><p class="v">${a[k]}</p>
-            <div class="step"><button aria-label="${JA[k]}を下げる" ${bv ? '' : 'disabled'}>−</button><span>${bv ? '+' + bv : ''}</span><button aria-label="${JA[k]}を上げる" ${bv < FREE_MAX && used() < FREE_POINTS ? '' : 'disabled'}>＋</button></div></div>`);
+            <div class="step"><button aria-label="${JA[k]}を下げる" ${bv ? '' : 'disabled'}>−</button><span>${bv ? '+' + bv : ''}</span><button aria-label="${JA[k]}を上げる" ${bv < FREE_MAX && used() < freePoints(p.foot) ? '' : 'disabled'}>＋</button></div></div>`);
           const [dn, up] = row.querySelectorAll('button');
           dn.addEventListener('click', () => { p.bonus[k] = bv - 1; if (!p.bonus[k]) delete p.bonus[k]; draw(); });
           up.addEventListener('click', () => { p.bonus[k] = bv + 1; draw(); });
@@ -119,12 +120,12 @@ export function showCreate({ scene, onDone, onBack, draft }) {
       body.append(h(`<dl class="confirm card pad">
         <dt>名前</dt><dd>${esc(p.last)} ${esc(p.first)}（${esc(p.back)}）</dd>
         <dt>ポジション</dt><dd>${pos.id}・${pos.name}</dd>
-        <dt>利き足</dt><dd>${p.foot === 'L' ? '左足' : '右足'}</dd>
+        <dt>利き足</dt><dd>${footName(p.foot)}</dd>
         <dt>身長</dt><dd>${p.height}cm</dd>
         <dt>出身</dt><dd>${o.name}・${o.age}歳</dd>
         <dt>見た目</dt><dd>${hs}・${fc}・${rc}</dd>
         <dt>総合力</dt><dd class="num" style="font-size:20px">${overall(a, p.pos)}</dd></dl>`));
-      if (used() < FREE_POINTS) body.append(h(`<p class="note" style="font-size:12px;color:var(--gold)">能力のポイントが ${FREE_POINTS - used()} 残っています。</p>`));
+      if (used() < freePoints(p.foot)) body.append(h(`<p class="note" style="font-size:12px;color:var(--gold)">能力のポイントが ${freePoints(p.foot) - used()} 残っています。</p>`));
       body.append(h('<p class="note muted" style="font-size:12px;line-height:1.6">このあと、J1の3クラブからオファーが届きます。</p>'));
     },
   ];

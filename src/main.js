@@ -82,7 +82,8 @@ async function playPractice(menu, s) {
   const [P, { clubKit }, { club }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./career/data.js')]);
   const me = s.me, c = me.club ? club(me.club) : null;
   return runPracticeWith(P, menu, {
-    me: { pos: me.pos, foot: me.foot || 'R', attrs: { ...me.attrs }, ovr: me.ovr, cond: me.cond, age: me.age, look: me.look, num: me.num, name: [me.last, me.first].filter(Boolean).join(' ') },
+    // foot：練習のメニューは右か左で作ってあるので、両足（B）は右で。back：背中の表記（英字）
+    me: { pos: me.pos, foot: me.foot === 'L' ? 'L' : 'R', attrs: { ...me.attrs }, ovr: me.ovr, cond: me.cond, age: me.age, look: me.look, num: me.num, name: [me.last, me.first].filter(Boolean).join(' '), back: me.back || '' },
     kit: { field: clubKit(c ? { club: c.id, colors: c.colors } : ['#c8ff2e', '#0a1406'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } },
     seed: (s.rng ^ (s.wk || 0) * 7919) >>> 0, audio,
   });
@@ -101,7 +102,7 @@ async function runPracticeWith(P, menu, base) {
 async function goPractice(menu, me) {
   const [P, { kitFor }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js')]);
   const A = {}; for (const k of ['spd', 'acc', 'sta', 'phy', 'jmp', 'drb', 'ctl', 'spa', 'lpa', 'sht', 'pow', 'hed', 'crv', 'def', 'tkl', 'off', 'cmp', 'gkr', 'gkc', 'gko', 'gkp', 'gkk']) A[k] = 65;
-  const m = { pos: menu === 'gk' ? 'GK' : 'CF', foot: 'R', attrs: A, ovr: 65, cond: 3, age: 20, look: null, num: menu === 'gk' ? 1 : 9, name: 'テスト 選手', ...(me || {}) };
+  const m = { pos: menu === 'gk' ? 'GK' : 'CF', foot: 'R', attrs: A, ovr: 65, cond: 3, age: 20, look: null, num: menu === 'gk' ? 1 : 9, name: 'テスト 選手', back: 'TEST', ...(me || {}) };
   const r = await runPracticeWith(P, menu, { me: m, kit: { field: kitFor(['#c8102e', '#1a1a1e'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } }, seed: 12345, audio });
   window.__practiceResult = r;
   goTitle();

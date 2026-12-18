@@ -65,19 +65,24 @@ export function paintKit(c, o) {
   // 布の陰影：わきの下と腰まわりを少し暗く、肩と胸を少し明るく
   for (const x of [0, 0.5, 1]) { const gr = g.createLinearGradient((x - 0.11) * W, 0, (x + 0.11) * W, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect((x - 0.11) * W, sy(1.44), 0.22 * W, Hh); }
   { const gr = g.createLinearGradient(0, 0, 0, Hh); gr.addColorStop(0, 'rgba(255,255,255,0.07)'); gr.addColorStop(0.45, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.13)'); g.fillStyle = gr; g.fillRect(0, 0, W, Hh); }
-  // 文字：胴は横に長く引き伸ばされて巻かれるので、横を 1.2 倍にして描く
+  // 文字：胴は横に長く引き伸ばされて巻かれるので、横を 1.2 倍にして描く。
+  // 高さ（m）の帯 [m − hM/2, m + hM/2] に、字の本当の上下（measureText）をぴったり合わせる（フォントで字の高さがちがっても、背番号と名前が重ならない）。
+  // 幅は maxW（画像の幅に対する割合）まで。長い名前は横だけ詰める
   const text = (str, cx, m, hM, opt = {}) => {
-    const px = ((sy(m - hM / 2) - sy(m + hM / 2)) / 0.72) | 0;
-    g.save(); g.translate(cx, sy(m - hM / 2)); g.scale(1.2, 1); g.font = FONT(px); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    if (opt.spacing && 'letterSpacing' in g) g.letterSpacing = `${px * opt.spacing}px`;
-    if (o.pattern === 'stripes' || o.pattern === 'hoops' || opt.outline) { g.lineJoin = 'round'; g.lineWidth = px * 0.16; g.strokeStyle = opt.outline || shirt; g.strokeText(str, 0, 0); }
-    g.fillStyle = ink; g.fillText(str, 0, 0); g.restore();
+    const y0 = sy(m - hM / 2), band = y0 - sy(m + hM / 2), px = Math.max(8, Math.round(band / 0.72));
+    g.save(); g.font = FONT(px); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const sp = opt.spacing && 'letterSpacing' in g ? px * opt.spacing : 0; if (sp) g.letterSpacing = `${sp}px`;
+    const mt = g.measureText(str), asc = mt.actualBoundingBoxAscent || px * 0.72, dsc = Math.max(0, mt.actualBoundingBoxDescent || 0);
+    const w = Math.max(1, mt.width - sp), k = band / Math.max(1, asc + dsc), sx = Math.min(1.2 * k, opt.maxW ? (opt.maxW * W) / w : Infinity);
+    g.translate(cx, y0 - dsc * k); g.scale(sx, k);
+    if (o.pattern === 'stripes' || o.pattern === 'hoops' || opt.outline) { g.lineJoin = 'round'; g.lineWidth = px * 0.16; g.strokeStyle = opt.outline || shirt; g.strokeText(str, -w / 2, 0); }
+    g.fillStyle = ink; g.fillText(str, -w / 2, 0); g.restore();
   };
   if (o.num != null) {
-    text(String(o.num), 0.75 * W, 1.29, 0.20);                                  // 背番号
-    text(String(o.num), 0.25 * W, 1.275, 0.085);                                 // 胸番号
+    text(String(o.num), 0.75 * W, 1.25, 0.19, { maxW: 0.2 });                   // 背番号（1.155〜1.345m）
+    text(String(o.num), 0.25 * W, 1.275, 0.085, { maxW: 0.08 });                 // 胸番号
   }
-  if (o.name) text(o.name, 0.75 * W, 1.428, 0.036, { spacing: 0.12 });
+  if (o.name) text(o.name, 0.75 * W, 1.40, 0.046, { spacing: 0.1, maxW: 0.19 }); // 名前（1.377〜1.423m。背番号の上 3cm あける）
   // 胸のマーク（オリジナルの盾。実在のエンブレムは使わない）
   { const x = 0.312 * W, y = sy(1.385), r = W * 0.011; g.fillStyle = ink; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y - r); g.lineTo(x + r, y + r * 0.3); g.lineTo(x, y + r * 1.3); g.lineTo(x - r, y + r * 0.3); g.closePath(); g.fill(); }
 
