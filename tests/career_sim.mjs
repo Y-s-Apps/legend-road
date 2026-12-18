@@ -53,7 +53,7 @@ if (mode === 'offers') {
 // 自動で遊ぶ：練習はいちばん良いメニュー、成長は「総合力に効く ÷ 必要ポイント」が大きい能力へ
 function autoplay(s, verbose = false) {
   const me = s.me, rows = [];
-  const pickTrain = () => Object.entries(C.TRAINING).filter(([k]) => (me.pos === 'GK') === (k === 'gk')).map(([k, t]) => [k, t.keys.reduce((a, x) => a + me.attrs[x], 0)]).sort((a, b) => b[1] - a[1])[0][0];
+  const pickTrain = () => Object.entries(C.TRAINING).filter(([k]) => (me.pos === 'GK') === (k === 'gk' || k === 'pk')).map(([k, t]) => [k, t.keys.reduce((a, x) => a + me.attrs[x], 0)]).sort((a, b) => b[1] - a[1])[0][0];
   const growAll = () => { for (;;) { const ks = shownAttrs(me.pos).filter((k) => me.attrs[k] < 99 && !C.locked(me, k)).map((k) => [k, weightOf(k, me.pos) / costFor(k, me.attrs[k], me.pos)]).sort((a, b) => b[1] - a[1]); if (!ks.length || !C.grow(s, ks[0][0])) break; } };
   while (s.phase !== 'seasonEnd') {
     C.train(s, pickTrain());

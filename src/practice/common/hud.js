@@ -44,16 +44,17 @@ export function setCrowd(audio, vol) {
 //   opts = { id, title, descHtml, hintHtml, stick, ctx, onStart, onGesture, onUpdate, onFinish, onDispose }
 //   戻り値：Promise<{ score, stats, summary } | null>
 export function runPracticeShell(opts) {
-  const { id, title, descHtml, hintHtml, stick = false, ctx, howto = [] } = opts;
+  const { id, title, descHtml, hintHtml, stick = false, swipeSlow = true, ctx, howto = [] } = opts;
   // 説明のカード：1行のめあて＋指の動きの絵つきの操作（ゆうてぃー「説明カードがよくわからない」）
   const rows = howto.map(([k, t]) => `<li>${gestureIcon(k)}<p>${t}</p></li>`).join('');
   const { root, stage, audio } = ctx;
   root.innerHTML = '';
 
-  const wrap = h(`<div class="pr-screen pr-${id}" role="application" aria-label="${title}">
+  const wrap = h(`<div class="pr-screen pr-${id}${stick ? ' has-stick' : ''}" role="application" aria-label="${title}">
     <div class="pr-touch" aria-hidden="true"></div>
-    <canvas class="pr-stick-cv" hidden></canvas>
+    ${stick ? '<div class="pr-stick" aria-hidden="true"><i></i></div>' : ''}
     <div class="pr-slow-edge" hidden></div>
+    <div class="pr-slow-vignette" hidden></div>
     <header class="pr-top">
       <div class="pr-pill" aria-live="off">
         <span class="pr-tag">${title}</span>
@@ -80,8 +81,9 @@ export function runPracticeShell(opts) {
   root.append(wrap);
 
   const touchEl = wrap.querySelector('.pr-touch');
-  const stickCv = wrap.querySelector('.pr-stick-cv');
+  const stickEl = wrap.querySelector('.pr-stick'), knob = stickEl?.querySelector('i');
   const slowEdge = wrap.querySelector('.pr-slow-edge');
+  const slowVig = wrap.querySelector('.pr-slow-vignette');
   const statEl = wrap.querySelector('[data-stat]');
   const clockEl = wrap.querySelector('[data-clock]');
   const bannerEl = wrap.querySelector('[data-banner]');
@@ -105,25 +107,17 @@ export function runPracticeShell(opts) {
   let resultData = null;
   let held = false;   // やめるかを聞いている間は止める
 
-  // スティックの視覚表示（操作中だけ表示）
-  const stickCtx = stickCv.getContext('2d');
+  // スティック：試合と同じ左下の決まった場所（2026-12-17、ゆうてぃー「固定の方が良かった」。style.css の .play .stick と同じ位置・見た目）。つまみだけ動かす（半径 56px まで）
   function drawStick(s) {
-    if (!stick || !s?.active) { stickCv.hidden = true; return; }
-    const w = wrap.clientWidth || window.innerWidth, ht = wrap.clientHeight || window.innerHeight;
-    if (stickCv.width !== w || stickCv.height !== ht) { stickCv.width = w; stickCv.height = ht; }
-    stickCv.hidden = false;
-    stickCtx.clearRect(0, 0, w, ht);
-    const r = wrap.getBoundingClientRect();
-    const cx = s.cx - r.left, cy = s.cy - r.top;
-    const tx = cx + s.x * 56, ty = cy - s.y * 56;
-    stickCtx.beginPath(); stickCtx.arc(cx, cy, 56, 0, Math.PI * 2);
-    stickCtx.fillStyle = 'rgba(7,11,20,0.35)'; stickCtx.fill();
-    stickCtx.lineWidth = 2; stickCtx.strokeStyle = s.dash ? '#c8ff2e' : 'rgba(242,245,250,0.45)'; stickCtx.stroke();
-    stickCtx.beginPath(); stickCtx.arc(tx, ty, 22, 0, Math.PI * 2);
-    stickCtx.fillStyle = s.dash ? 'rgba(200,255,46,0.85)' : 'rgba(242,245,250,0.72)'; stickCtx.fill();
+    if (!stickEl) return;
+    if (!s?.active) { stickEl.classList.remove('on', 'dash'); knob.style.transform = ''; return; }
+    stickEl.classList.add('on'); stickEl.classList.toggle('dash', !!s.dash);
+    knob.style.transform = `translate(${(s.x * 56).toFixed(1)}px, ${(-s.y * 56).toFixed(1)}px)`;
   }
+  // スティックの中心は画面の部品の位置（さわって動く場所と見た目をぴったり合わせる）
+  const stickCenter = () => { const r = stickEl?.getBoundingClientRect(); return r?.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
 
-  const gestures = createGestures(touchEl, { stick });
+  const gestures = createGestures(touchEl, { stick, fixed: true, center: stickCenter });
 
   const setSlow = (on) => {
     if (on) {
@@ -158,11 +152,14 @@ export function runPracticeShell(opts) {
       bannerTimer = dur;
     },
     setSlow,
-    setStick(v) { gestures.setStick(v); if (!v) drawStick(null); },
+    setVignette(on) { slowVig.hidden = !on; },
+    setStick(v) { gestures.setStick(v); if (!v) drawStick(null); if (stickEl) stickEl.hidden = !v; },
     finish(res) {
       if (phase === 'result' || phase === 'done') return;
       phase = 'result';
       setSlow(false);
+      slowVig.hidden = true;
+      try { audio?.muffle?.(false); } catch (e) { /* 無音環境 */ }
       drawStick(null);
       footEl.hidden = true;
       api.coach(null);
@@ -192,8 +189,8 @@ export function runPracticeShell(opts) {
       if (ev === 'stick') drawStick(e);
       if (ev === 'stickEnd') drawStick(null);
       if (phase !== 'play' || held) return;
-      if (ev === 'swipeStart') setSlow(true);
-      if (ev === 'swipe' || ev === 'swipeCancel') setSlow(false);
+      if (swipeSlow && ev === 'swipeStart') setSlow(true);
+      if (swipeSlow && (ev === 'swipe' || ev === 'swipeCancel')) setSlow(false);
       opts.onGesture?.(ev, e, api);
     });
   }
@@ -227,6 +224,8 @@ export function runPracticeShell(opts) {
     resolved = true;
     phase = 'done';
     setSlow(false);
+    slowVig.hidden = true;
+    try { audio?.muffle?.(false); } catch (e) { /* 無音環境 */ }
     setCrowd(audio, 0);
     gestures.destroy();
     opts.onDispose?.();

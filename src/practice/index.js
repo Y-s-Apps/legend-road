@@ -1,7 +1,7 @@
 // 練習のミニゲーム（約30秒）。中身は practice-spec/BRIEF.md の発注書どおりに作る
 //
 // runPractice(menu, ctx) → Promise<{ score, stats, summary } | null>
-//   menu：'shoot' | 'pass' | 'duel' | 'gk'（任意で 'defense' | 'physical'）。career/career.js の TRAINING と同じ名前
+//   menu：'shoot' | 'pass' | 'trap' | 'duel' | 'gk' | 'pk'（任意で 'defense' | 'physical'）。career/career.js の TRAINING と同じ名前
 //   ctx ：{ stage, root, me, kit, seed, quality, audio }
 //     stage   three/stage.js の Stage。stage.show(scene, camera, update(dt, t)) で描く。stage.paused は false で渡す
 //     root    全画面の DOM 要素（中は空）。HUD・説明・結果はここに置く。3D はこの後ろに見える
@@ -19,12 +19,16 @@ import { shootGame } from './shoot/view.js';
 import { passGame } from './pass/view.js';
 import { duelGame } from './duel/view.js';
 import { gkGame } from './gk/view.js';
+import { trapGame } from './trap/view.js';
+import { pkGame } from './pk/view.js';
 
 export const GAMES = {
   shoot: { title: 'シュート練習', run: shootGame },
   pass: { title: 'パス回し', run: passGame },
   duel: { title: '1対1', run: duelGame },
   gk: { title: 'セービング', run: gkGame },
+  trap: { title: 'トラップ', run: trapGame },
+  pk: { title: 'PK ストップ', run: pkGame },
 };
 
 export const available = (menu) => !!GAMES[menu];

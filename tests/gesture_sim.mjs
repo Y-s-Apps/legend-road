@@ -67,7 +67,7 @@ await run('スティックとなぞるを同時に（2本の指）', [{ t: 'poin
 await run('スティックの円の外（右下）はジェスチャー', [{ t: 'pointerdown', x: 300, y: 760 }, { t: 'pointerup', x: 300, y: 760, dt: 0.08 }], ['tap'], null, FIX);
 await run('左でも円の外（左の真ん中）はジェスチャー', [{ t: 'pointerdown', x: 60, y: 520 }, { t: 'pointerup', x: 60, y: 520, dt: 0.08 }], ['tap'], null, FIX);
 await run('左下でも円の外から弾く＝弾く（決断スローで左の矢印へ）', [{ t: 'pointerdown', x: 150, y: 600 }, { t: 'pointermove', x: 120, y: 585, dt: 0.04 }, { t: 'pointerup', x: 100, y: 575, dt: 0.04 }], ['flick'], null, FIX);
-await run('練習（置いた所に出る）：左下のどこでもスティック', [{ t: 'pointerdown', x: 140, y: 600 }, { t: 'pointermove', x: 180, y: 560, dt: 0.05 }, { t: 'pointerup', x: 180, y: 560, dt: 0.05 }], ['stickEnd'], (g) => { const s = g.filter((x) => x[0] === 'stick')[0][1]; check('  中心は置いた所', s.cx === 140 && s.cy === 600, `cx=${s.cx} cy=${s.cy}`); });
+await run('置いた所に出る（いまは使っていない）：左下のどこでもスティック', [{ t: 'pointerdown', x: 140, y: 600 }, { t: 'pointermove', x: 180, y: 560, dt: 0.05 }, { t: 'pointerup', x: 180, y: 560, dt: 0.05 }], ['stickEnd'], (g) => { const s = g.filter((x) => x[0] === 'stick')[0][1]; check('  中心は置いた所', s.cx === 140 && s.cy === 600, `cx=${s.cx} cy=${s.cy}`); });
 // かんたん操作（スティックなし）：左下もぜんぶジェスチャー。長押し＝ダッシュ、長押しのまま動かす＝ダッシュで道を走る（swipe の long）
 const EASY = { stick: false, fixed: true };
 await run('かんたん：左下（スティックの所）のタップ＝タップ', [{ t: 'pointerdown', x: CX, y: CY }, { t: 'pointerup', x: CX, y: CY, dt: 0.08 }], ['tap'], null, EASY);

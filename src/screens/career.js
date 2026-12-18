@@ -215,7 +215,7 @@ export function showCareer({ onTitle, onPractice, onPlayMatch }) {
   function practice() {
     const s = st(), me = s.me;
     if (me.inj > 0) { practiceResult(session.act((x) => C.train(x, 'rehab'))); return; }
-    const menus = Object.entries(C.TRAINING).filter(([k]) => (me.pos === 'GK' ? ['gk', 'pass', 'physical'] : Object.keys(C.TRAINING).filter((x) => x !== 'gk')).includes(k));
+    const menus = C.trainingFor(me.pos).map((k) => [k, C.TRAINING[k]]);
     const list = h('<div class="menu"></div>');
     for (const [k, t] of menus) {
       const lv = Math.round(t.keys.reduce((a, x) => a + me.attrs[x], 0) / t.keys.length);

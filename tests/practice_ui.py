@@ -1,5 +1,5 @@
-# 練習ミニゲーム 4種の画面テスト（Playwright）：python3 tests/practice_ui.py [se|15|max ...]
-# 3機種（se 375x667・15 393x852・max 430x932）で、各ゲームの説明・プレー中・結果を撮る
+# 練習ミニゲーム 6種の画面テスト（Playwright）：python3 tests/practice_ui.py [se|15|max ...]
+# 3機種（se 375x667・15 393x852・max 430x932）で、各ゲームの説明・プレー中（PK はスロー場面も）・結果を撮る
 # 出力：tests/out/pr_機種_ゲーム_場面.png、tests/out/pr_sheet_機種.jpg
 import base64
 import os
@@ -20,7 +20,7 @@ OUT = os.path.join(HERE, 'out')
 os.makedirs(OUT, exist_ok=True)
 
 DEV = {'se': (375, 667), '15': (393, 852), 'max': (430, 932)}
-GAMES = ['shoot', 'pass', 'duel', 'gk']
+GAMES = ['shoot', 'pass', 'duel', 'gk', 'trap', 'pk']
 devs = [a for a in sys.argv[1:] if a in DEV] or ['se', '15', 'max']
 
 PORT = 8779
@@ -157,9 +157,11 @@ try:
 
             shots = []
             for game in GAMES:
-                pg.evaluate(f"void window.__LR.goPractice('{game}')")
+                opts_js = "{ pos: 'GK' }" if game == 'pk' else '{}'
+                pg.evaluate(f"void window.__LR.goPractice('{game}', {opts_js})")
                 pg.wait_for_selector(f'.pr-{game}', timeout=60000)
                 pg.evaluate("window.__LR.stage.paused = true")
+                pg.evaluate("async () => { if (window.__practice?.state?.clipsReady) await window.__practice.state.clipsReady; }")
                 step_frames(pg, 0.2)
 
                 # 1. 説明画面
@@ -213,8 +215,78 @@ try:
                     )
                     step_frames(pg, 0.9)
                 elif game == 'gk':
-                    # シュート飛来中を撮る
-                    step_frames(pg, 1.35)
+                    # シュート飛来中→ダイブ中を撮る
+                    pg.evaluate(
+                        """(() => {
+                            for (let i = 0; i < 150; i++) {
+                                const st = window.__practice.state;
+                                if (st && st.phase === 'flight') {
+                                    st.triggerDive(2.1, 0.95);
+                                    break;
+                                }
+                                window.__LR.stage.update(1 / 30, 0);
+                            }
+                            window.__LR.stage.frame(0.0001);
+                        })()"""
+                    )
+                    step_frames(pg, 0.35)
+                elif game == 'trap':
+                    # 配球中に空き側へ弾いてファーストタッチ動作を撮る
+                    pg.evaluate(
+                        """(() => {
+                            for (let i = 0; i < 180; i++) {
+                                const st = window.__practice.state;
+                                if (st && st.phase === 'incoming' && st.arriveT - st.elapsed <= 0.48) {
+                                    st.triggerFlick(st.gate.openSide > 0 ? 0.9 : -0.9, -0.35, 55);
+                                    break;
+                                }
+                                window.__LR.stage.update(1 / 30, 0);
+                            }
+                            window.__LR.stage.frame(0.0001);
+                        })()"""
+                    )
+                    step_frames(pg, 0.35)
+                elif game == 'pk':
+                    # 1) スロー演出（端の暗幕＋助走読み）を撮る
+                    slow_ok = pg.evaluate(
+                        """(() => {
+                            for (let i = 0; i < 240; i++) {
+                                const st = window.__practice.state;
+                                if (st && st.slowActive) {
+                                    for (let j = 0; j < 8; j++) window.__LR.stage.update(1 / 30, 0);
+                                    window.__LR.stage.frame(0.0001);
+                                    const vig = document.querySelector('.pr-slow-vignette');
+                                    return !!(vig && !vig.hidden);
+                                }
+                                window.__LR.stage.update(1 / 30, 0);
+                            }
+                            return false;
+                        })()"""
+                    )
+                    if not slow_ok:
+                        print(f'  PKスロー演出未確認 [{dev}]')
+                        ok = False
+                    p_slow = os.path.join(OUT, f'pr_{dev}_pk_slow.png')
+                    pg.screenshot(path=p_slow)
+                    shots.append(('pk slow', p_slow))
+                    ok &= check_layout(pg, W, H, f'{dev}_pk_slow')
+
+                    # 2) 蹴った直後にダイブして本物の横っ飛びを撮る
+                    pg.evaluate(
+                        """(() => {
+                            for (let i = 0; i < 240; i++) {
+                                const st = window.__practice.state;
+                                if (st && st.phase === 'flight') {
+                                    const side = (st.shotPlan && st.shotPlan.tx < 0) ? -1 : 1;
+                                    st.triggerDive(side * 2.2, 0.95);
+                                    break;
+                                }
+                                window.__LR.stage.update(1 / 30, 0);
+                            }
+                            window.__LR.stage.frame(0.0001);
+                        })()"""
+                    )
+                    step_frames(pg, 0.35)
 
                 p_play = os.path.join(OUT, f'pr_{dev}_{game}_play.png')
                 pg.screenshot(path=p_play)
