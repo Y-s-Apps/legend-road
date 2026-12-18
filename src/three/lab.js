@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { appSize } from '../viewport.js';
 import { makePlayer, KITS } from './player.js';
 import { canvas2d, canvasTex } from './util.js';
+import { portraitLight } from './stadium.js';
 const aspect = () => { const { w, h } = appSize(); return w / h; };
 
 export function labScene() {
@@ -20,12 +21,14 @@ export function labScene() {
   // アップ用の光（顔の凹凸を見るため）：斜め上前の主光、後ろからのふちの光。ふだんは消しておく
   const key = new THREE.DirectionalLight(0xfff1e2, 0), rim = new THREE.DirectionalLight(0xcfe0ff, 0);
   key.position.set(-3, 4.5, -5); rim.position.set(4, 3, 6); scene.add(key, rim);
+  const portrait = portraitLight(scene);    // 選手作成の画面と同じ、顔を前から照らす光（look({ create: true })）
   const camera = new THREE.PerspectiveCamera(30, aspect(), 0.2, 100);
   let p = null, speed = 0, envTex = null, moving = false;
   const api = {
     scene, camera,
-    // 見え方の切り替え：env＝映り込み（部屋の光）、closeup＝アップ用の光
-    async look({ env = false, closeup = false } = {}) {
+    // 見え方の切り替え：env＝映り込み（部屋の光）、closeup＝アップ用の光、create＝選手作成の画面の光（スタジアムの光＋顔を前から照らす光）
+    async look({ env = false, closeup = false, create = false } = {}) {
+      portrait(create, 0, 0);
       if (env && !envTex) {
         const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
         const pm = new THREE.PMREMGenerator(window.__LR.stage.renderer); envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
