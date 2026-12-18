@@ -89,15 +89,21 @@ def textures(M0, einfo, outdir, zh):
     fy = fade_y(P, zh); hy_ = hairline_y(P, zh); ff = np.where(fy - hy_ < 0.004, 1.0, np.clip((P[:, 1] - hy_) / np.maximum(fy - hy_, 1e-4) * 1.05, 0, 1))
     # センターパートの分け目の地肌：正面〜頭頂の中心線（x=0）に沿って細く（約 2.5mm 幅）地肌を見せる
     part_3d = np.exp(-(P[:, 0] / 0.0014) ** 2) * mo.sm(zh + 0.005, zh - 0.045, P[:, 2]) * mo.sm(-0.003, 0.005, s_h)
-    vals = np.stack([ao_w, ao_c, lips, lash_u, lash_l, np.clip(s_h / 0.02 + 0.5, 0, 1), np.clip(cheek + 0.8 * nose, 0, 1), ff, part_3d], 1).astype(np.float32)
+    # 鼻の穴のまわり（黒くぎざぎざにしない）と、上くちびる（下より少し濃い。上を向いていないので光が当たりにくい）
+    hm = hd[np.abs(P[hd, 0]) < 0.004]; prn = P[hm[np.argmin(P[hm, 2])]]
+    nost = np.exp(-((P[:, 0] / 0.017) ** 2 + ((P[:, 1] - (prn[1] - 0.010)) / 0.008) ** 2)) * (P[:, 2] < prn[2] + 0.03)
+    lm = hd[(lips[hd] > 0.5) & (np.abs(P[hd, 0]) < 0.004)]; sto_y = P[lm[np.argmax(P[lm, 2])], 1]        # くちびるの合わせ目＝正中でいちばん奥
+    up = np.clip((P[:, 1] - sto_y) / 0.002, 0, 1)
+    vals = np.stack([ao_w, ao_c, lips, lash_u, lash_l, np.clip(s_h / 0.02 + 0.5, 0, 1), np.clip(cheek + 0.8 * nose, 0, 1), ff, part_3d, nost, up], 1).astype(np.float32)
     img = raster(P, Th, zh, vals)
     blur = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
-    AOw, AOc, LIP, LU, LL, HS, BL, FF, PART = [img[:, :, i] for i in range(9)]
+    AOw, AOc, LIP, LU, LL, HS, BL, FF, PART, NOST, UP = [img[:, :, i] for i in range(11)]
     Wd, Hd = 1024, 512
     # --- head_detail：くぼみの明暗（128＝変えない） ---
     d = 128 + 150 * (blur(AOc, 1.2) - 0.93) + 60 * (blur(AOw, 2.5) - 0.82)
     d = np.clip(d, 58, 150); d[:, :] = np.where(d > 128, 128 + (d - 128) * 0.6, d)
     lp = np.clip(blur(LIP, 2.0) * 1.3, 0, 1) * 0.65; d = d * (1 - lp) + 128 * lp          # くちびるの合わせ目は暗くしすぎない（口が開いて見える）
+    ns = np.clip(blur(NOST, 1.5) * 1.2, 0, 1); d = d * (1 - 0.7 * ns) + np.maximum(blur(d, 2.4), 84) * 0.7 * ns          # 鼻の穴：やわらかい影に
     cv2.imwrite(os.path.join(outdir, 'head_detail.png'), np.clip(blur(d, 0.8), 0, 255).astype(np.uint8))
     # --- face_01：くちびる・まつげの線・赤み（肌とまゆは描かない。まゆは brows.png に分ける） ---
     rgb = np.zeros((Hd, Wd, 3), np.float32); al = np.zeros((Hd, Wd), np.float32)
@@ -105,8 +111,9 @@ def textures(M0, einfo, outdir, zh):
         nonlocal rgb, al
         a = np.clip(a, 0, 1); na = a + al * (1 - a); rgb = np.where(na[..., None] > 1e-6, (np.array(col, np.float32) * a[..., None] + rgb * (al * (1 - a))[..., None]) / np.maximum(na, 1e-6)[..., None], rgb); al = na
     over((205, 96, 88), 0.10 * blur(BL, 4))
-    lipm = blur(LIP, 1.0); over((158, 86, 80), 0.44 * lipm ** 1.2)
-    over((100, 50, 48), 0.36 * lipm * blur(np.clip(1 - AOc * 1.02, 0, 1) * 6, 0.8).clip(0, 1))          # くちびるの合わせ目
+    lipm = blur(LIP, 1.6); over((146, 80, 74), 0.40 * lipm ** 1.3)                        # くちびる：肌より少し濃く、くすんだ赤（ふちはやわらかく）
+    over((112, 62, 58), 0.20 * lipm * blur(UP, 1.0))                                          # 上くちびるは少し濃い
+    over((72, 38, 36), 0.50 * lipm * blur(np.clip(1 - AOc * 1.02, 0, 1) * 6, 0.7).clip(0, 1))          # くちびるの合わせ目（細い線）
     over((58, 38, 34), 0.32 * blur(LL, 1.1))
     over((20, 14, 12), 0.95 * np.clip(blur(LU, 1.0) * 1.6, 0, 1))
     out = np.dstack([rgb[:, :, ::-1], al[..., None] * 255]); cv2.imwrite(os.path.join(outdir, 'face_01.png'), np.clip(out, 0, 255).astype(np.uint8))

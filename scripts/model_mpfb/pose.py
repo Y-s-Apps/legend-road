@@ -3,7 +3,8 @@ import numpy as np
 from mpfb import Base
 
 # 形の係数：日本人の青年（25歳）、男性、やせ型〜標準のアスリート（筋肉はやや多め）、脚が少し長めの整った比率。
-# MPFB2 の asian-male-young は頬骨・ほおの横幅が約 15.5cm と日本人成人男性の平均（14.0〜14.5cm）より広いため、骨の位置を動かさない頭の係数で整える
+# MPFB2 の asian-male-young は頬骨・ほおの横幅が約 15.5cm（Carbon の測り方）。2026-12-17 に骨の位置を動かさない頭の係数で細くした（head-scale-horiz-decr 0.40）が、
+# 肌の上の 3D 計測（Miyazato ほか）と比べると細くしすぎだった（下の「日本人に寄せる」）ので 0.16 に戻した
 TARGETS = [
     ('macrodetails/asian-male-young', 1.0),
     ('macrodetails/universal-male-young-averagemuscle-averageweight', 0.42),
@@ -13,11 +14,23 @@ TARGETS = [
     ('macrodetails/height/male-young-maxmuscle-averageweight-maxheight', 0.09),
     ('macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions', 0.22),
     ('macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions', 0.18),
-    ('head/head-scale-horiz-decr', 0.40),
+    ('head/head-scale-horiz-decr', 0.16),
     ('head/head-fat-decr', 0.18),
     ('cheek/l-cheek-volume-decr', 0.10),
     ('cheek/r-cheek-volume-decr', 0.10),
     ('nose/nose-scale-depth-incr', 0.12),
+    # 日本人（本土）の男性に寄せる（2026-12-18）。資料：Miyazato ほか（本土の日本人男性 30人の 3D 計測。顔の幅 Zy-Zy 149.4・目じりの間 Ex-Ex 99.7・鼻の高さ Se-Sn 53.7・顔の高さ G-Sgn 140.0mm）、
+    #   Miyajima ほか 1996（日本人と欧米人の横顔：日本人の鼻唇角 約 91°）、頭示数は 84〜85（日本人は前後に短く幅の広い頭）。
+    #   素体は縦の長さは合っているのに横がぜんぶせまく（目じりの間 91・顔の幅 141・小鼻 34・口 45mm）、頭が前後に長い（頭示数 65）。鼻先も少し上を向いていた（鼻唇角 97°）
+    ('head/head-back-scale-depth-decr', 0.80),          # 後頭部を平らに（頭の長さ 219 → 198mm。骨は動かない）
+    ('forehead/forehead-temple-incr', 0.5),            # こめかみ・頭の上を少し広く（はちが張った形。1.0 だと電球のような頭に見えた）
+    ('head/head-invertedtriangular', 0.15),
+    ('eyes/l-eye-trans-out', 0.22),                    # 目と目の間を広く（目じりの間 91 → 97.5、瞳の間 58 → 63mm）
+    ('eyes/r-eye-trans-out', 0.22),
+    ('nose/nose-scale-horiz-incr', 0.32),              # 小鼻の幅 34 → 38mm
+    ('mouth/mouth-scale-horiz-incr', 0.22),            # 口の幅 45 → 48mm
+    ('nose/nose-point-down', 0.15),                    # 鼻唇角 97 → 92°（正面から鼻の穴が見えすぎない）
+    ('mouth/mouth-trans-backward', 0.10),              # 口もとを少し引く（E ライン：上 0.3・下 0.9mm）
 ]
 import os, json
 if os.environ.get('LR_EXTRA'): TARGETS = TARGETS + [tuple(t) for t in json.loads(os.environ['LR_EXTRA'])]      # 試すとき用：LR_EXTRA='[["mouth/mouth-scale-vert-decr", 0.5]]'
