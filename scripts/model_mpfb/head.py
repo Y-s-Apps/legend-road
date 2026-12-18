@@ -184,9 +184,10 @@ def textures(M0, einfo, outdir, zh):
     # まゆの作り分け（2026-12-18、ゆうてぃー「眉の太さ（細い〜かなり太く濃い）、形（ストレート・アーチ・下がり眉）」）：
     #   brows_thin.png・brows_thick.png の 赤＝ストレート、緑＝アーチ（眉山がはっきり）、青＝下がり眉。kit.js が o.brow で選ぶ（濃さ・上下の位置も）
     SHAPES = [lambda t: ey + BROW_Y + 0.0010 * np.sin(np.pi * np.minimum(1, t / 0.8) * 0.5) - 0.0012 * np.maximum(0, t - 0.8) / 0.2,
-              lambda t: ey + BROW_Y + 0.0046 * np.sin(np.pi * np.minimum(1, t / 0.6) * 0.5) - 0.0070 * np.maximum(0, t - 0.6) / 0.4,
-              lambda t: ey + BROW_Y + 0.0008 * np.sin(np.pi * np.minimum(1, t / 0.3) * 0.5) - 0.0062 * np.clip(t - 0.25, 0, 1) ** 1.2 / 0.75 ** 1.2]
-    for nm, k, nh, top in (('thin', 0.66, 300, 0.70), ('thick', 1.25, 640, 0.80)):
+              lambda t: ey + BROW_Y + 0.0032 * np.sin(np.pi * np.minimum(1, t / 0.6) * 0.5) - 0.0050 * np.maximum(0, t - 0.6) / 0.4,
+              lambda t: ey + BROW_Y + 0.0008 * np.sin(np.pi * np.minimum(1, t / 0.3) * 0.5) - 0.0038 * np.clip(t - 0.25, 0, 1) ** 1.2 / 0.75 ** 1.2]
+    # 同じ日の見直し（ゆうてぃー「怒り顔・困り顔になる」）：眉山 4.6 → 3.2mm、下がり眉の眉尻 6.2 → 3.8mm
+    for nm, k, nh, top in (('thin', 0.66, 300, 0.70), ('thick', 1.15, 560, 0.76)):
         bhk = lambda t, k=k: 0.0034 * k * (1 - 0.64 * np.clip(t, 0, 1) ** 1.4) * np.clip(t / 0.07, 0.4, 1) + 0.0003
         cv2.imwrite(os.path.join(outdir, f'brows_{nm}.png'), (np.dstack([draw_brow(f, bhk, nh, top, 0.8) for f in SHAPES[::-1]]) * 255).astype(np.uint8))   # cv2 は BGR
     # --- 生え際（地肌に見える髪）：白＝髪の色。ふちは細かい毛でぼかす ---
@@ -219,6 +220,10 @@ def textures(M0, einfo, outdir, zh):
 # ---- 髪型 ----
 # 長さ（m）は頭の上の場所で決める。q：top（てっぺんほど 1）、front・fband（前髪のあたり）、side・back、s（生え際からの高さ）、taper、strip、x・y・z・az
 # lift＝地肌から浮かせる厚み、up＝上へ立ち上げる量（アップバング）、slide＝頭に沿って流れ落ちる長さ、sw＝左右へ流す向き、part＝真ん中で分ける、edge＝刈り上げ
+# fd＝生え際からたれる毛が外へ開く量（下向き 1 に対して。既定 0.44）。curtain＝センターパートの毛が横へ開く量の倍率
+# 2026-12-18 の見直し（ゆうてぃー「パッツン前髪が浮いてヘルメット」「センター分けが横に張り出す」「サッカー選手らしい自然な定番ヘアに」）：
+#   前髪おろし・センターパートは、たれる毛をひたい・顔の横に沿わせ（fd 0.10・0.12）、ふくらみを減らし、毛先の長さを不ぞろいに。センターパートの横への開きは 3 割に。
+#   ツーブロックは上の髪のかぶさりを短く、マッシュは耳にかからない短いマッシュに
 FADE = np.array([[0, 1.700], [0.7, 1.744], [1.2, 1.753], [1.7, 1.752], [2.4, 1.737], [np.pi, 1.724]])        # 刈り上げの線：正面からの角度 → 高さ
 def fade_y(P, zh):
     az = np.abs(np.arctan2(-P[:, 0], -(P[:, 2] - zh)))
@@ -230,19 +235,19 @@ STYLES = {
                      up=lambda q: 0.022 * mo.sm(1.12, 0.36, q.az) * mo.sm(0.0, 0.020, q.s) * mo.sm(0.11, 0.025, q.s) + 0.008 * mo.sm(1.05, 0.35, q.az) * mo.sm(0.02, 0.0, q.s),
                      sw=lambda q: 0.005 * q.fband, bump=0.18),
     'fade':     dict(strands='straight', lift=lambda q: 0.0048 + (0.015 * q.top + 0.008 * q.front) * q.rise, edge=True, bump=0.09),
-    'twoblock': dict(strands='straight', lift=lambda q: 0.0095 + 0.0085 * q.top, slide=lambda q: 0.024 + 0.015 * q.front + 0.009 * (1 - q.top), edge=True, bump=0.09),
-    'mash':     dict(strands='straight', lift=lambda q: 0.0115 + 0.0075 * q.top, slide=lambda q: 0.030 + 0.020 * q.fband * (0.55 + 0.45 * q.top), bump=0.08),
+    'twoblock': dict(strands='straight', lift=lambda q: 0.0080 + 0.0075 * q.top, slide=lambda q: 0.014 + 0.016 * q.front + 0.004 * (1 - q.top), edge=True, fd=0.22, bump=0.09),
+    'mash':     dict(strands='straight', lift=lambda q: 0.0095 + 0.0065 * q.top, slide=lambda q: (0.017 + 0.030 * q.fband * (0.55 + 0.45 * q.top)) * (1 - 0.35 * q.back), fd=0.22, bump=0.08),
     'curly':    dict(strands='curly', lift=lambda q: (0.017 + 0.015 * q.top + 0.006 * q.front) * (0.65 + 0.35 * q.taper),
                      slide=lambda q: 0.021 * q.fband + 0.012 * (1 - q.fband), bump=0.42),
     'mohawk':   dict(strands='straight', lift=lambda q: (0.0045 + 0.002 * q.top + 0.033 * q.strip) * q.taper, bump=0.10),
     'fringe':   dict(strands='straight',
-                     lift=lambda q: 0.0115 + 0.0085 * q.top + 0.0045 * q.fband,
-                     slide=lambda q: (0.092 + 0.008 * np.sin(q.x * 135 + 0.5) + 0.0045 * np.cos(q.x * 245 - 0.7)) * mo.sm(1.05, 0.46, q.az) + 0.032 * q.side + 0.027 * q.back + 0.024 * (1 - mo.sm(1.05, 0.46, q.az) - q.side - q.back).clip(0, 1),
-                     sw=lambda q: (0.012 + 0.008 * np.tanh(q.x / 0.035)) * q.fband, wispy=True, bump=0.09),
+                     lift=lambda q: 0.0085 + 0.0075 * q.top + 0.0012 * q.fband,
+                     slide=lambda q: (0.084 + 0.010 * np.sin(q.x * 135 + 0.5) + 0.007 * np.cos(q.x * 311 - 0.7) + 0.005 * np.sin(q.x * 523 + 1.9)) * mo.sm(1.05, 0.46, q.az) + 0.026 * q.side + 0.022 * q.back + 0.020 * (1 - mo.sm(1.05, 0.46, q.az) - q.side - q.back).clip(0, 1),
+                     sw=lambda q: (0.010 + 0.007 * np.tanh(q.x / 0.035)) * q.fband, wispy=True, fd=0.10, bump=0.09),
     'center':   dict(strands='straight', part=True,
-                     lift=lambda q: (0.0095 + 0.0115 * q.top + 0.007 * q.fband) * (1 - 0.58 * np.exp(-(q.x / 0.013) ** 2) * mo.sm(q.zh + 0.008, q.zh - 0.04, q.z)),
-                     slide=lambda q: (0.010 + 0.088 * mo.sm(0.004, 0.026, np.abs(q.x))) * mo.sm(1.22, 0.60, q.az) + 0.028 * q.side + 0.024 * q.back,
-                     wispy=True, bump=0.09),
+                     lift=lambda q: (0.0080 + 0.0090 * q.top + 0.003 * q.fband) * (1 - 0.58 * np.exp(-(q.x / 0.013) ** 2) * mo.sm(q.zh + 0.008, q.zh - 0.04, q.z)),
+                     slide=lambda q: (0.010 + 0.080 * mo.sm(0.004, 0.026, np.abs(q.x))) * mo.sm(1.22, 0.60, q.az) + 0.020 * q.side + 0.020 * q.back,
+                     curtain=0.3, wispy=True, fd=0.12, bump=0.09),
 }
 class Q: pass
 
@@ -292,7 +297,7 @@ def hair(M, style, layers, target, M0=None):
 
     Nh = N * [1, 0, 1]; mag = np.sqrt(np.linalg.norm(Nh, axis=1)); down = np.array([0, -1.0, 0])
     Ft = down - N * (N @ down)[:, None]; Ft /= np.maximum(np.linalg.norm(Ft, axis=1, keepdims=True), 1e-6); Ft = mo.smooth(Ft, A, 2)
-    Fd = mo.smooth(down + 0.44 * Nh, A, 2)
+    Fd = mo.smooth(down + st.get('fd', 0.44) * Nh, A, 2)
     reach = q.s / np.maximum(-Ft[:, 1], 0.25)
     ye = (fade_y(P, zh) if st.get('edge') else hairline_y(P, zh))
     v_cap = np.clip((P[:, 1] - ye) / (1.815 - ye), 0, 1)
@@ -337,7 +342,7 @@ def hair(M, style, layers, target, M0=None):
                 if is_part and part_front[v] > 0.01:
                     # センターパート：頭頂の分け目はごく細く（約1.5mm）開けるだけにして輪郭の切れ目を防ぎ、生え際から下（hang>0）で外へ大きくカーブさせる
                     root_slit = 0.00075 * part_front[v]
-                    curtain = (0.022 * np.exp(-(abs(P[v, 0]) / 0.038) ** 2) + 0.010) * (np.clip(hang[v] / 0.055, 0, 1.2) ** 1.1) * part_front[v]
+                    curtain = st.get('curtain', 1.0) * (0.022 * np.exp(-(abs(P[v, 0]) / 0.038) ** 2) + 0.010) * (np.clip(hang[v] / 0.055, 0, 1.2) ** 1.1) * part_front[v]
                     Xv[0] += tsgn * (root_slit + curtain)
                     Xv[2] -= 0.0035 * part_front[v] * np.clip(hang[v] / 0.04, 0, 1)
                     _, jh = htree.query(Xv)
@@ -377,7 +382,7 @@ def strands_texture(path, kind='straight', seed=5):
             fine = n1(1.3)[cols]; mid = n1(3.8)[cols]; big = n1(16)[cols]
             lum = 0.79 + 0.28 * (fine - 0.5) + 0.22 * (mid - 0.5) + 0.12 * (big - 0.5) + 0.06 * (0.5 - yy)
             if tile == 0:
-                tip = 0.93 + 0.06 * (0.55 * n1(3.2)[cols] + 0.45 * n1(9.0)[cols])
+                tip = 0.88 + 0.11 * (0.55 * n1(3.2)[cols] + 0.45 * n1(9.0)[cols])     # 内側の殻の毛先も不ぞろいに（そろうとパッツンの線に見えた）
                 alpha = mo.sm(tip + 0.02, tip - 0.035, yy)
             else:
                 # 毛束のコントラストを広げて、毛先（yy→0.98）まで芯のある細い毛束が残ってまゆにかかるようにする
@@ -385,7 +390,7 @@ def strands_texture(path, kind='straight', seed=5):
                 taper_thr = base_thr + (0.14 + 0.04 * tile) * mo.sm(0.60, 0.99, yy)
                 raw_c = (0.40 * n1(1.9)[cols] + 0.36 * n1(4.8)[cols] + 0.24 * n1(12.0)[cols]).astype(np.float32)
                 clump = np.clip((raw_c - 0.5) * 1.95 + 0.5, 0, 1)
-                tip = 0.995 - (0.02 + 0.025 * tile) * (0.55 * n1(4.5)[cols] + 0.45 * n1(11.5)[cols])
+                tip = 0.995 - (0.05 + 0.05 * tile) * (0.40 * n1(4.5)[cols] + 0.35 * n1(11.5)[cols] + 0.25 * n1(2.2)[cols])   # 毛先の長さを毛束ごとに不ぞろいに（2026-12-18）
                 a_clump = mo.sm(taper_thr - 0.11, taper_thr + 0.11, clump)
                 a_tip = mo.sm(tip + 0.012, tip - 0.028, yy)
                 alpha = a_clump * a_tip

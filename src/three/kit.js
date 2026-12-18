@@ -155,8 +155,8 @@ export function paintKit(c, o) {
     if (o.eyes) g.drawImage(o.eyes, ex, y0, w, h);
     else {
       // 白目（真っ白にしない。ふちほど少し暗く、赤みを帯びる）、虹彩（こげ茶。ふちが暗い）、瞳。目玉の半径は区画の幅の 0.42
-      // 虹彩の半径は区画の幅の 0.165：MPFB の目玉は直径 30mm と大きく、0.2 だと虹彩が 14mm（人は約 11.7mm）になって、目に対して黒目が大きすぎた
-      const cx = ex + w / 2, cy = y0 + h / 2, R = w * 0.42, r = w * 0.165;
+      // 虹彩の半径は区画の幅の IRIS（下）
+      const cx = ex + w / 2, cy = y0 + h / 2, R = w * 0.42, r = w * IRIS;
       const sc = g.createRadialGradient(cx, cy, r, cx, cy, R * 1.05); sc.addColorStop(0, '#efebe6'); sc.addColorStop(0.6, '#ddd5ce'); sc.addColorStop(1, '#b89d94');
       g.fillStyle = sc; g.fillRect(ex, y0, w, h);
       const ec = o.eyeColor || '#6a4428', ir = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r); ir.addColorStop(0, ec); ir.addColorStop(0.72, mix(ec, '#1a0f08', 0.4)); ir.addColorStop(1, '#140c08');
@@ -196,6 +196,9 @@ let fontLoaded = false; fontReady.then(() => { fontLoaded = true; });
 // face（顔のつやの画像。scripts/model_mpfb/head.py の face_rough.png）があれば、頭の区画に描く（額・鼻すじ・くちびるはややつや、ほお・あごはつや消し）
 // 目の光の点：虹彩の中心からの位置と半径（虹彩の半径が 1）。kit の目と、粗さの画像の青（gltfPlayer.js の肌のシェーダーが光らせる）で同じ
 const CATCH = [-0.30, -0.24, 0.22];
+// 虹彩の半径（区画の幅に対して）：MPFB の目玉は直径 30mm と大きく、0.2 だと 14mm で大きすぎた → 0.165（約 11.6mm）→ 白目が目立って三白眼ぎみに見えた
+//   （2026-12-18、ゆうてぃー「黒目が小さく怖い。10〜15% 大きく」）ので 0.187（約 13mm。見える部分が人の黒目の大きさに近い）
+const IRIS = 0.187;
 const ROUGH = { shirt: 0.74, head: 0.56, hairtex: 0.5, eyes: 0.06, skin: 0.58, hair: 0.5, shorts: 0.68, socks: 0.9, boots: 0.32, sleeve: 0.74, cuff: 0.74, upperArm: 0.58, forearm: 0.58, hand: 0.6, shortsTrim: 0.68, sockTrim: 0.9, ear: 0.56, bootSole: 0.7, bootAccent: 0.4, spare: 0.8 };
 const SKIN = new Set(['skin', 'upperArm', 'forearm', 'hand', 'ear']);
 const roughCache = new Map();
@@ -205,7 +208,7 @@ export function roughnessTexture({ flipY = true, gk = false, longSleeve = false,
   const S = face ? 1024 : 256, c = canvas2d(S, S), g = c.getContext('2d');
   const put = (v, x, y, w, h, skin = 0) => { g.fillStyle = `rgb(${Math.round(skin * 255)},${Math.round(v * 255)},0)`; g.fillRect(x, y, w, h); };
   put(ROUGH.shirt, 0, 0, S, S / 2); put(ROUGH.head, 0, S / 2, S / 2, S / 4, 1); put(ROUGH.hairtex, S / 2, S / 2, S / 4, S / 4); put(ROUGH.eyes, S * 0.75, S / 2, S / 4, S / 4, 0.45);    // 目も肌の半分ほど：空の青い光で白目が青白く見えないように（2026-12-18）
-  { const w = S / 4, r = w * 0.165; g.fillStyle = `rgb(0,${Math.round(ROUGH.eyes * 255)},255)`; g.beginPath(); g.arc(S * 0.75 + w / 2 + CATCH[0] * r, S / 2 + w / 2 + CATCH[1] * r, CATCH[2] * r, 0, 7); g.fill(); }   // 青＝目の光（自分で光る）
+  { const w = S / 4, r = w * IRIS; g.fillStyle = `rgb(0,${Math.round(ROUGH.eyes * 255)},255)`; g.beginPath(); g.arc(S * 0.75 + w / 2 + CATCH[0] * r, S / 2 + w / 2 + CATCH[1] * r, CATCH[2] * r, 0, 7); g.fill(); }   // 青＝目の光（自分で光る）
   if (face) {
     const w = S / 2, h = S / 4, t = canvas2d(w, h), tg = t.getContext('2d'); tg.drawImage(face, 0, 0, w, h);
     const d = tg.getImageData(0, 0, w, h), a = d.data;
