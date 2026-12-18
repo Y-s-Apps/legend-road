@@ -10,11 +10,11 @@ FACES = {
           ('nose/nose-width1-decr', 0.28), ('nose/nose-width2-decr', 0.38), ('nose/nose-width3-decr', 0.30), ('nose/nose-scale-depth-incr', 0.22), ('nose/nose-greek-incr', 0.28),
           ('mouth/mouth-scale-horiz-decr', 0.08), ('eyebrows/eyebrows-angle-down', 0.22)] + LR('cheek-volume-decr', 0.26) + LR('eye-corner1-up', 0.25) + LR('eye-height2-decr', 0.12),
     # c：やわらか（丸顔でほおがふっくら、鼻は小さめ、目と口元がやさしい）
-    'c': [('head/head-round', 0.46), ('head/head-age-decr', 0.22), ('chin/chin-height-decr', 0.26), ('chin/chin-bones-decr', 0.38), ('chin/chin-width-incr', 0.14),
+    'c': [('head/head-round', 0.30), ('head/head-age-decr', 0.22), ('chin/chin-height-decr', 0.26), ('chin/chin-bones-decr', 0.38), ('chin/chin-width-incr', 0.14),
           ('nose/nose-scale-vert-decr', 0.24), ('nose/nose-point-up', 0.26), ('nose/nose-point-width-incr', 0.15),
-          ('mouth/mouth-angles-up', 0.32), ('mouth/mouth-lowerlip-volume-incr', 0.25), ('eyebrows/eyebrows-angle-up', 0.16), ('eyebrows/eyebrows-trans-up', 0.14)] + LR('cheek-volume-incr', 0.42) + LR('eye-scale-incr', 0.26) + LR('eye-height2-incr', 0.26),
+          ('mouth/mouth-angles-up', 0.32), ('mouth/mouth-lowerlip-volume-incr', 0.25), ('eyebrows/eyebrows-angle-up', 0.16), ('eyebrows/eyebrows-trans-up', 0.14)] + LR('cheek-volume-incr', 0.32) + LR('eye-scale-incr', 0.26) + LR('eye-height2-incr', 0.26),
     # d：がっしり（角ばってえらが張り、あごが太く、まゆが低い力強い顔）
-    'd': [('head/head-square', 0.65), ('head/head-rectangular', 0.24), ('head/head-scale-horiz-incr', 0.16), ('chin/chin-width-incr', 0.54), ('chin/chin-bones-incr', 0.46), ('chin/chin-prominent-incr', 0.30), ('chin/chin-cleft-incr', 0.16),
+    'd': [('head/head-square', 0.65), ('head/head-rectangular', 0.24), ('head/head-scale-horiz-incr', 0.04), ('chin/chin-width-incr', 0.48), ('chin/chin-bones-incr', 0.46), ('chin/chin-prominent-incr', 0.30), ('chin/chin-cleft-incr', 0.16),
           ('nose/nose-scale-horiz-incr', 0.32), ('nose/nose-width2-incr', 0.22), ('nose/nose-hump-incr', 0.22),
           ('mouth/mouth-scale-horiz-incr', 0.28), ('mouth/mouth-upperlip-volume-decr', 0.24), ('eyebrows/eyebrows-trans-down', 0.32), ('eyebrows/eyebrows-trans-forward', 0.40)] + LR('cheek-bones-incr', 0.38) + LR('eye-height2-decr', 0.20),
     # e：彫りが深い（目がくぼみ鼻が高い。鼻が下へ長くなりすぎないよう整える）
