@@ -24,7 +24,7 @@ export function showCreate({ scene, onDone, onBack, draft }) {
   const sync3d = () => {
     const top = $('.mk-top', el).getBoundingClientRect(), H = el.getBoundingClientRect().height || innerHeight;
     scene.view(feet ? 'feet' : faceView ? 'face' : 'body', { top: top.top / H, bottom: top.bottom / H });
-    scene.setMe({ ...p.look, height: p.height / 100, name: p.back || null, num: null });
+    scene.setMe({ ...p.look, height: p.height / 100, num: null });
     $('#cam', el).textContent = faceView && !feet ? '全身' : '顔';
   };
   $('#cam', el).addEventListener('click', () => { faceView = feet ? true : !faceView; feet = false; sync3d(); });
@@ -57,16 +57,10 @@ export function showCreate({ scene, onDone, onBack, draft }) {
     () => {
       const last = h(`<input class="inp" maxlength="6" placeholder="例：山田" autocomplete="off" value="${esc(p.last)}" aria-label="姓">`);
       const first = h(`<input class="inp" maxlength="6" placeholder="例：太郎" autocomplete="off" value="${esc(p.first)}" aria-label="名">`);
-      const back = h(`<input class="inp" maxlength="12" placeholder="例：YAMADA" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" lang="en" value="${esc(p.back)}" aria-label="背中の表記">`);
       last.addEventListener('input', () => { p.last = last.value.trim(); });
       first.addEventListener('input', () => { p.first = first.value.trim(); });
-      // 日本語の入力（変換中）に value を書きかえると、iPhone では確定のたびに文字が増える → 変換中はさわらず、確定してから英字だけにする
-      const fixBack = () => { const v = back.value.replace(/[Ａ-Ｚａ-ｚ．－　]/g, (c) => (c === '　' ? ' ' : String.fromCharCode(c.charCodeAt(0) - 0xfee0))).toUpperCase().replace(/[^A-Z .\-]/g, '').slice(0, 12); if (v !== back.value) back.value = v; p.back = v.trim(); sync3d(); };
-      back.addEventListener('input', (e) => { if (e.isComposing) return; fixBack(); });
-      back.addEventListener('compositionend', () => setTimeout(fixBack, 0));
-      back.addEventListener('blur', fixBack);
       const two = h('<div class="two"></div>'); two.append(field('姓', last), field('名', first));
-      body.append(two, field('背中の表記', back, 'ユニフォームの背中に入る名前です。英字で12文字まで。'));
+      body.append(two);   // 背中の名前は出さない（2026-12-18、ゆうてぃー「統一して欲しい」。全員に出すときは公式の英語表記で全員を確かめてから）
     },
     // 2. ポジション・利き足・身長・出身
     () => {
@@ -118,7 +112,7 @@ export function showCreate({ scene, onDone, onBack, draft }) {
       const a = attrsNow(), pos = POSITIONS.find((x) => x.id === p.pos), o = ORIGIN[p.origin];
       const hs = HAIR_STYLES.find((x) => x.id === p.look.hairStyle)?.name, fc = FACES.find((x) => x.id === p.look.faceShape)?.name, rc = RACES.find((x) => x.id === (p.look.race || 'as'))?.name;
       body.append(h(`<dl class="confirm card pad">
-        <dt>名前</dt><dd>${esc(p.last)} ${esc(p.first)}（${esc(p.back)}）</dd>
+        <dt>名前</dt><dd>${esc(p.last)} ${esc(p.first)}</dd>
         <dt>ポジション</dt><dd>${pos.id}・${pos.name}</dd>
         <dt>利き足</dt><dd>${footName(p.foot)}</dd>
         <dt>身長</dt><dd>${p.height}cm</dd>
@@ -133,7 +127,6 @@ export function showCreate({ scene, onDone, onBack, draft }) {
   const valid = () => {
     if (step === 0) {
       if (!p.last || !p.first) return '姓と名を入れてください';
-      if (!/[A-Z]/.test(p.back)) return '背中の表記を英字で入れてください';
     }
     return null;
   };

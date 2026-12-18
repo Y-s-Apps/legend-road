@@ -50,7 +50,7 @@ try:
             pg.goto('http://127.0.0.1:8789/'); pg.wait_for_selector('.title h1', timeout=90000)
             pg.evaluate("document.fonts.load('700 64px Oswald')"); pg.wait_for_timeout(800)
             pg.click('#new'); pg.wait_for_selector('.slot'); pg.click('.slot'); pg.wait_for_selector('.mk', timeout=60000); pg.wait_for_timeout(1000)
-            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎'); pg.fill('input[aria-label="背中の表記"]', 'YAMADA')
+            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎')
             pg.click('.mk-foot .btn.primary'); pg.wait_for_timeout(300)
             pg.click('.mk-foot .btn.primary'); pg.wait_for_timeout(1200)
 
