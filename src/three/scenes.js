@@ -1,7 +1,7 @@
 // 3Dの場面：タイトルの背景と、ビハインドカメラの試作
 import * as THREE from 'three';
 import { appSize } from '../viewport.js';
-import { buildStadium } from './stadium.js';
+import { buildStadium, portraitLight } from './stadium.js';
 import { KITS } from './player.js';
 import { spawnPlayer } from './models.js';
 import { randomLook } from './looks.js';
@@ -36,7 +36,7 @@ function footGuide(scene) {
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 // 向きをなめらかに変える（急に向きが飛ぶと、体の傾きの計算が暴れるため）
 function turnTo(p, yaw, dt, rate = 7) { let d = yaw - p.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); p.rotation.y += d * Math.min(1, dt * rate); }
-const ME = { name: 'YUTY', skin: '#d9a77f', hair: '#17130f', hairStyle: 'short', faceShape: 'a', boots: '#f2f2f2', height: 1.8, build: 1, res: 1024 };
+const ME = { name: 'YUTY', skin: '#e2ad82', hair: '#2a2a30', hairStyle: 'short', faceShape: 'a', boots: '#f2f2f2', height: 1.8, build: 1, res: 1024 };
 
 export function titleScene(quality) {
   reseed(12345);
@@ -46,12 +46,13 @@ export function titleScene(quality) {
   face(me, 0, -1);
   const ball = makeBall(scene); ball.position.set(0.3, 0.11, 5.45);
   st.aimLight(0, 0);
+  const keyLight = portraitLight(scene);       // 選手作成（顔・全身・足もと）のときだけ、顔を前から照らす
   const cam = new THREE.PerspectiveCamera(66, aspect(), 0.3, 600);
   // view：'title'（選手の右後ろからスタジアムを見上げる）| 'face'・'body'・'feet'（選手作成：前から顔／全身／足もと。ゆっくり回る）
   let view = 'title', yaw = 0, spin = 0, look = null, box = { top: 0, bottom: 0.4 };
   const update = (dt, t) => {
     me.userData.anim.update(dt, 0);
-    cam.aspect = aspect();
+    cam.aspect = aspect(); keyLight(view !== 'title', 0, 6);
     if (view === 'title') {
       cam.clearViewOffset(); cam.fov = 66;
       cam.position.set(0.75 + Math.sin(t * 0.11) * 0.25, 1.35 + Math.sin(t * 0.07) * 0.08, 9.6 + Math.sin(t * 0.09) * 0.25);

@@ -65,7 +65,7 @@ def landmarks(M):
     L['headcut'] = (J['head'][1] - 0.062, J['head'][2], np.tan(np.radians(20)))    # 頭の区画の下の面（あごの下〜うなじ）
     return L
 
-def face_variants(M, L):
+def face_variants(M, L, nsm=0):
     """顔のパターンの差を、顔の皮膚だけに限る：生え際より上（髪の下の頭の形）と、えりの近くでは 0 にする。法線もパターンごとに作る"""
     import head
     P, T = M['P'], M['T']; y0, z0, k = L['collar']
@@ -78,8 +78,19 @@ def face_variants(M, L):
     A = mo.adjacency(len(P), T); lw = np.clip(mo.smooth(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV']).astype(np.float64), A, 2) * 1.3, 0, 1)[:, None] * 0.9
     def soft(N):                # 上下の向きを弱め、前（−Z）へ向ける
         Nt = N * [1, 0.3, 1] + [0, 0, -0.9]; Nt /= np.maximum(np.linalg.norm(Nt, axis=1, keepdims=True), 1e-9); N = N * (1 - lw) + Nt * lw; return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-    M['N0'] = soft(M['N0'] / np.maximum(np.linalg.norm(M['N0'], axis=1, keepdims=True), 1e-9))
-    M['dF'] = dF; M['NF'] = np.concatenate([soft(mo.vnormals(P + dF[:, 3 * i:3 * i + 3], T)) for i in range(K)], 1)
+    # 顔の法線をならす（nsm 回。2026-12-18、ゆうてぃー「向かって右の頬・口角〜小鼻の横に、全員共通のへこみ・引きつれ」）：
+    #   素体とモーフの形の小さなでこぼこが、法線の向きのばらつきになり、影のふち（選手作成の画面では向かって右。光が左前から来るため）で
+    #   やわらかい段の陰（肌のシェーダー）に強められて、小鼻の横の放射状の筋・ほおの縦のへこみに見えた（顔を左右反転して撮ると、影の側へ移った）。
+    #   → 顔の肌（くちびる・まぶたは除く）の法線を、もとの細かさのまま少しならす。形（頂点の位置）は変えない。素体とモーフに同じようにかける
+    if nsm:
+        fm = sample_mask(mask_image('mpfb_face.jpg'), M['mpfbUV']) * M['W'][:, bi['head']]
+        keep = np.maximum(sample_mask(mask_image('mpfb_lips.jpg'), M['mpfbUV']), sample_mask(mask_image('mpfb_eyelids.jpg'), M['mpfbUV']))     # くちびる・まぶたは ならさない（合わせ目の法線は前へ向けてある）
+        sm_w = (np.clip(fm * 1.5, 0, 1) * np.clip(1 - 2.0 * keep, 0, 1))[:, None]
+        def nsmooth(N):
+            Ns = mo.smooth(N, A, nsm); N = N * (1 - sm_w) + Ns * sm_w; return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    else: nsmooth = lambda N: N
+    M['N0'] = nsmooth(soft(M['N0'] / np.maximum(np.linalg.norm(M['N0'], axis=1, keepdims=True), 1e-9)))
+    M['dF'] = dF; M['NF'] = np.concatenate([nsmooth(soft(mo.vnormals(P + dF[:, 3 * i:3 * i + 3], T))) for i in range(K)], 1)
     # そでの線を決める場（腕の骨の重みをならしたもの）。軽くしたあとの粗い三角形でも、もとの細かさで線を引けるように
     from scipy.spatial import cKDTree
     aw = M['W'][:, [bi[b] for b in ('armL', 'foreL', 'handL', 'armR', 'foreR', 'handR')]].sum(1)

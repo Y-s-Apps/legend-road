@@ -5,7 +5,7 @@ import { fitViewport } from './viewport.js';
 import { Stage } from './three/stage.js';
 import { settings } from './settings.js';
 import { titleScene, cameraTestScene } from './three/scenes.js';
-import { randomLook } from './three/looks.js';
+import { randomLook, FACE_TYPES } from './three/looks.js';
 import { labScene } from './three/lab.js';
 import { loadModels } from './three/models.js';
 import * as BODY from './three/body.js';
@@ -82,7 +82,7 @@ async function playPractice(menu, s) {
   const [P, { clubKit }, { club }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./career/data.js')]);
   const me = s.me, c = me.club ? club(me.club) : null;
   return runPracticeWith(P, menu, {
-    // foot：練習のメニューは右か左で作ってあるので、両足（B）は右で。back：背中の表記（英字）
+    // foot：練習のメニューは右か左で作ってあるので、両足（B）は右で。背中の名前はだれにも出さない（背番号だけ）
     me: { pos: me.pos, foot: me.foot === 'L' ? 'L' : 'R', attrs: { ...me.attrs }, ovr: me.ovr, cond: me.cond, age: me.age, look: me.look, num: me.num, name: [me.last, me.first].filter(Boolean).join(' ') },
     kit: { field: clubKit(c ? { club: c.id, colors: c.colors } : ['#c8ff2e', '#0a1406'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } },
     seed: (s.rng ^ (s.wk || 0) * 7919) >>> 0, audio,
@@ -229,6 +229,7 @@ window.__LR = {
   career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）
+  types() { return FACE_TYPES.map((t) => ({ id: t.id, name: t.name, look: t.look })); },       // 顔のタイプ 4（tests/variety.py の types）
   looks(n, seed = 7) { let x = seed >>> 0; const rnd = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); return Array.from({ length: n }, () => randomLook(rnd)); },
   lab() { const s = labScene(); document.getElementById('ui').innerHTML = ''; stage.paused = true; stage.show(s.scene, s.camera, s.update); return (window.__lab = s); },
 };
