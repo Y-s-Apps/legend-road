@@ -37,6 +37,18 @@ TARGETS = [
     ('eyes/r-eye-scale-incr', 0.30),
     ('eyes/l-eye-height2-decr', 0.30),
     ('eyes/r-eye-height2-decr', 0.30),
+    # 鼻と口（2026-12-18、ゆうてぃー「鼻が低すぎる気がする」「口分厚くない？」）。
+    #   鼻：鼻先の出っぱり Sn-Prn 20mm・付け根から鼻先 N-Prn 45mm は香港の中国人男性の資料（18.7・44.7mm）なみだったが、鼻すじの付け根が目玉のいちばん前から 4.8mm しか出ていなかった（横・斜めから平らに見える）。
+    #   付け根と鼻すじを前へ（greek・trans-forward）、鼻先を少し高く（scale-depth）、上を向かないよう鼻先を下へ（point-down。鼻唇角 96°）。付け根 4.8 → 7.9mm、鼻先 +4mm
+    #   くちびる：上下の赤いところの高さは 8.3・7.6mm（中国人の若い男性の資料は 10.2・11.0mm）で厚すぎはしないが、下くちびるが前へ 9mm 出て、ふくらみが目立っていた → ふくらみと高さを少し減らす（下くちびるの高さ 7.6 → 6.4mm、前への出っぱり 8.9 → 8.2mm）。色は head.py で薄く
+    ('nose/nose-greek-incr', 0.40),
+    ('nose/nose-trans-forward', 0.40),
+    ('nose/nose-scale-depth-incr', 0.15),
+    ('nose/nose-point-down', 0.20),
+    ('mouth/mouth-lowerlip-volume-decr', 0.35),
+    ('mouth/mouth-upperlip-volume-decr', 0.25),
+    ('mouth/mouth-lowerlip-height-decr', 0.25),
+    ('mouth/mouth-upperlip-height-decr', 0.20),
 ]
 import os, json
 if os.environ.get('LR_EXTRA'): TARGETS = TARGETS + [tuple(t) for t in json.loads(os.environ['LR_EXTRA'])]      # 試すとき用：LR_EXTRA='[["mouth/mouth-scale-vert-decr", 0.5]]'

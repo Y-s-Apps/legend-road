@@ -257,6 +257,9 @@ def face_light(body, M, flat=0.0):
     #   ここもくちびるとして明るく持ち上げていたので、白っぽい筋になり、口が少し開いて歯が見えるように見えた。
     #   → 左右の位置ごとに、くちびるでいちばん奥の頂点（合わせ目）を取り、その上下 4mm で、合わせ目から 3mm 手前より奥の頂点は持ち上げず、暗くする
     lv = lips > 0.5
+    # くちびるの画像（MPFB の UV）が白くなる頂点には、あごの下の皮膚（UV の島のさかい目）もまじる。そこを合わせ目と取りちがえて、
+    #   あごの下が暗く・正面向きの法線になり、とがった明るい三角形に見えた → くちびるのいちばん前から 3cm より奥の頂点は数えない
+    if lv.any(): lv &= Pf[:, 2] < Pf[lv, 2].min() + 0.03
     if lv.any():
         xb = np.round(Pf[:, 0] / 0.003).astype(int); sz, sy = {}, {}
         for k, y, z in zip(xb[lv], Pf[lv, 1], Pf[lv, 2]):
@@ -272,7 +275,15 @@ def face_light(body, M, flat=0.0):
         # 頂点カラーは映り込みを暗くしないので、法線も正面へ向ける（上向き・下向きの面をななめから見ると、空の映り込みで白く光る）
         N = body['N']; dk = np.maximum(deep, cav)[:, None]; n = N[ok] * (1 - dk) + np.array([0, 0, -1.0]) * dk; N[ok] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         for nm, (dP, dN) in body['morph'].items(): dN[ok] *= 1 - dk
-    if flat > 0:                    # 法線も正面（−Z）へ寄せる：粗い三角形では鼻の下の下向きの面が上唇まで広がって暗くなる
+    if flat > 0:
+        # 目頭（2026-12-18、鼻すじを高くしたとき）：軽くした体では、目頭の奥（目玉と鼻すじのあいだ。光線の陰が最低の 0.42）の頂点が残り、
+        #   まゆから目頭へのびる粗い三角形が黒いくさびに見えた。目玉のまわりの、まぶたと目頭の頂点は暗くしすぎない
+        for s in ('l', 'r'):
+            te, _ = M['B'].tris(f'helper-{s}-eye'); Pe = M['Pall'][np.unique(te)]; c = (Pe.max(0) + Pe.min(0)) / 2; R = (Pe[:, :2].max(0) - Pe[:, :2].min(0)).max() / 2
+            lid = mo.sm(R + 0.008, R + 0.004, np.linalg.norm(Pf[:, :2] - c[:2], axis=1)) * M['W'][i, bi['head']]
+            if flat < 0.5: lid = lid * mo.sm(c[2] + 0.004, c[2], Pf[:, 2])          # 遠く用（とくに粗い）は、目玉より奥の頂点も（まぶたが粗く、すき間から見える）
+            C[ok] = np.maximum(C[ok], 0.64 * lid)
+        # 法線も正面（−Z）へ寄せる：粗い三角形では鼻の下の下向きの面が上唇まで広がって暗くなる
         N = body['N']; k = (flat * mid)[:, None]; N0 = N[ok].copy()
         def fl(n, k=k):             # 後ろ向きに近い法線（鼻の穴の奥）は混ぜると長さが 0 近くになるので、そこは正面にする
             n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); n = n * (1 - k) + np.array([0, 0, -1.0]) * k; l = np.linalg.norm(n, axis=1, keepdims=True)
@@ -299,9 +310,9 @@ def build_all(target, outdir, name, hair_layers, hair_target, boots_glb, tex=Fal
         ht = ((175 if st == 'center' else 195) if is_game else (500 if st == 'center' else 540)) if bangs else hair_target
         h = head.hair(M, st, lay, ht, M0=M0); meshes.append(('hair_' + st, h)); print(f'hair_{st}：三角形 {len(h["T"])}')
     if lod:                         # 遠くの選手用の軽い体（同じ骨・同じ UV。三角形は 2,984 以下に保つ）
-        cur_lod = lod
+        cur_lod = lod                # 顔の重み face_w は 1.5（2026-12-18 に 2.0 から。鼻すじを高くしたら、2.0 では目頭の奥の頂点が残って目が黒い穴に見えた。1.5・2.0・3.0 を 6m から見くらべて決めた）
         while True:
-            M2 = regions(reduce(dict(M0), cur_lod, face_w=2.0, hand_w=0.1), L); b2 = build_body(M2, L, boots_glb, 220, morph_eps=4.0e-4, norm_eps=0.04)
+            M2 = regions(reduce(dict(M0), cur_lod, face_w=1.5, hand_w=0.1), L); b2 = build_body(M2, L, boots_glb, 220, morph_eps=4.0e-4, norm_eps=0.04)
             if len(b2['T']) <= 2984 or cur_lod <= 1150: break
             cur_lod -= 12
         m2 = [('body_lod1', b2)]; bake_ao(m2, 64); face_light(b2, M2, flat=0.6); meshes += m2

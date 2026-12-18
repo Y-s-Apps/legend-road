@@ -112,8 +112,8 @@ def textures(M0, einfo, outdir, zh):
         nonlocal rgb, al
         a = np.clip(a, 0, 1); na = a + al * (1 - a); rgb = np.where(na[..., None] > 1e-6, (np.array(col, np.float32) * a[..., None] + rgb * (al * (1 - a))[..., None]) / np.maximum(na, 1e-6)[..., None], rgb); al = na
     over((205, 96, 88), 0.10 * blur(BL, 4))
-    lipm = blur(LIP, 1.6); over((146, 80, 74), 0.40 * lipm ** 1.3)                        # くちびる：肌より少し濃く、くすんだ赤（ふちはやわらかく）
-    over((112, 62, 58), 0.20 * lipm * blur(UP, 1.0))                                          # 上くちびるは少し濃い
+    lipm = blur(LIP, 1.6); over((150, 90, 82), 0.28 * lipm ** 1.6)                        # くちびる：肌より少し濃く、くすんだ赤（ふちはやわらかく。2026-12-18 ゆうてぃー「口分厚くない？」→ 色を薄く、ふちを細く）
+    over((118, 70, 64), 0.12 * lipm * blur(UP, 1.0))                                          # 上くちびるは少し濃い
     over((72, 38, 36), 0.50 * lipm * blur(np.clip(1 - AOc * 1.02, 0, 1) * 6, 0.7).clip(0, 1))          # くちびるの合わせ目（細い線）
     over((58, 38, 34), 0.32 * blur(LL, 1.1))
     over((20, 14, 12), 0.95 * np.clip(blur(LU, 1.0) * 1.6, 0, 1))
@@ -131,7 +131,7 @@ def textures(M0, einfo, outdir, zh):
     #   瞳の中心から まゆの上のふちまで 25mm 前後（男性はこれより低いと眼瞼下垂の目安）、韓国人の瞳〜まゆ 23mm（Yoon & Ahn 2019）。前は上のふちが 19mm と低く、山と下がった眉尻で欧米ふうに見えた → 24mm、山なし
     bx = lambda t: 0.0125 + 0.0465 * t                                                    # 眉頭（0）〜 眉尻（1）
     by = lambda t: ey + BROW_Y + 0.0022 * np.sin(np.pi * np.minimum(1, t / 0.7) * 0.5) - 0.0040 * np.maximum(0, t - 0.7) / 0.3
-    bh = lambda t: 0.0039 * (1 - 0.62 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分
+    bh = lambda t: 0.0034 * (1 - 0.62 * np.clip(t, 0, 1) ** 1.5) * np.clip(t / 0.07, 0.4, 1) + 0.0003   # 太さの半分（2026-12-18 ゆうてぃー「眉毛も濃い」→ 3.9mm から細く）
     tt = np.linspace(0, 1, 49); fade = lambda t: 0.5 + 0.5 * mo.sm(0.0, 0.28, t)          # 眉頭はうすく（毛がまばら）
     for side in (-1, 1):
         ux, uy = to_px(side * bx(tt), by(tt) + bh(tt)); lx, ly = to_px(side * bx(tt), by(tt) - bh(tt))
@@ -145,7 +145,7 @@ def textures(M0, einfo, outdir, zh):
             px, py = to_px(np.array([x0, x0 + np.cos(ang) * ln]) * side, np.array([y0, y0 + np.sin(ang) * ln]))
             cv2.line(hairs, (int(px[0] * SS), int(py[0] * SS)), (int(px[1] * SS), int(py[1] * SS)), int(255 * fade(t)), 1, cv2.LINE_AA)
     dn = lambda a: cv2.resize(a, (Wd, Hd), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-    brows = np.clip(0.84 * blur(dn(base), 1.15) + 0.34 * blur(dn(hairs), 0.65), 0, 0.94)
+    brows = np.clip(0.50 * blur(dn(base), 1.15) + 0.36 * blur(dn(hairs), 0.65), 0, 0.74)     # 地肌がすけて見える濃さ（前は 0.84・0.94 で、ぬりつぶしに見えた）
     cv2.imwrite(os.path.join(outdir, 'brows.png'), (brows * 255).astype(np.uint8))
     # --- 生え際（地肌に見える髪）：白＝髪の色。ふちは細かい毛でぼかす ---
     rs = np.random.default_rng(3); noise = cv2.resize(rs.random((Hd // 2, Wd)).astype(np.float32), (Wd, Hd), interpolation=cv2.INTER_LINEAR); noise = cv2.GaussianBlur(noise, (0, 0), 0.6)
