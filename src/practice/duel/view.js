@@ -51,8 +51,8 @@ export function duelGame(ctx) {
 
   function hintFor(mode) {
     return mode === 'atk'
-      ? '<b>スティック</b>で運び、<b>弾く</b>で抜いて<b>なぞって</b>シュート'
-      : '<b>タップ</b>で寄せ、相手へ<b>弾く</b>でスライディング';
+      ? '<b>弾いて</b>抜き、<wbr><b>なぞって</b>シュート'   // スティックは左下に見えているので書かない（下の案内はスティックの右に置く）
+      : '<b>タップ</b>で寄せ、<wbr><b>弾いて</b>スライディング';
   }
 
   function syncEntities(dt, snap = false) {

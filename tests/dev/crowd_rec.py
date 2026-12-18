@@ -5,6 +5,7 @@ import os, sys, subprocess, time, json, base64
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); OUT = os.path.join(ROOT, 'tests', 'out'); os.makedirs(OUT, exist_ok=True)
 SEC = float(sys.argv[1]) if len(sys.argv) > 1 else 75
+SUF = ''
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8781', '--bind', '127.0.0.1'], cwd=os.path.join(ROOT, 'docs'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(0.6)
 REC = """async ([sec, drive]) => {
@@ -44,7 +45,7 @@ try:
             const T = M.teams[ti], O = M.teams[1 - ti], k = T.k, by = T.on.find((p) => p.role.g === 'CF') || T.on[10], g = O.on.find((p) => p.role.g === 'GK');
             if (g) { g.x = 18; g.state = 'run'; g.gkPlan = null; }
             Object.assign(b, { owner: null, held: false, frozen: false, x: 0.5, y: 0.6, z: -k * 46, vx: 0, vy: 1, vz: -k * 24, spin: 0, path: null, last: by, lastTeam: ti, kind: 'shot' }); M.poss = -1; } }; })()""")
-        save('crowd_watch', pg.evaluate("async (sec) => { const f = " + REC + "; return f([sec, window.__drive]); }", SEC))
+        save('crowd_watch' + SUF, pg.evaluate("async (sec) => { const f = " + REC + "; return f([sec, window.__drive]); }", SEC))
         # 決断スロー：自分にボールを持たせて DF 1人 → 0.6 秒後に空いている側へ → 抜けたら一手
         pg.evaluate("window.__LR.goPlay()"); pg.wait_for_selector('.play', timeout=60000)
         pg.evaluate("window.__LR.stage.paused = true; for (let i = 0; i < 120; i++) window.__LR.stage.update(1 / 30, 0)")
@@ -56,7 +57,7 @@ try:
           // 1.8 秒（実時間）たったら空いている側を選ぶ。選ぶまではスティックで前へ
           let done = false; window.__drive = (el) => { const ctl = window.__play.ctl; if (!done && ctl.director.phase === 'decide' && el > 1.6) { const sp = ctl.director.spot, r = ctl.director.pick(sp.lanes[sp.open >= 0 ? 'in' : 'line']); if (r) window.__play.E.humanAct(M, r.cmd); done = true; } }; })()""")
         pg.evaluate("window.__recPlay = true")
-        save('crowd_duel', pg.evaluate("async (sec) => { const f = " + REC + "; return f([sec, window.__drive]); }", 9))
+        save('crowd_duel' + SUF, pg.evaluate("async (sec) => { const f = " + REC + "; return f([sec, window.__drive]); }", 9))
         br.close()
 finally:
     srv.terminate()

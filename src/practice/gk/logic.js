@@ -5,6 +5,7 @@ import { makeRng, clamp, lerp, dist2, effAttr, attr01 } from '../common/rng.js';
 
 // ゴールは z = +52.5。GK は z = 50.2 から -z（ペナルティエリア）を見る
 const GK_BASE_Z = 50.2;
+const POST_DIVE = 2.3;   // 横っ飛びのあと次の球まで（着地 → 0.3 秒 → 起き上がり 1.07 秒。早めに跳ぶと横っ飛びがゆっくりになるぶん、起き上がりの終わりは 1.8〜2.3 秒）
 
 export const GK_DELIVERIES = [
   { kind: 'shot', from: [0.0, 35.5], label: '正面シュート' },
@@ -49,6 +50,7 @@ export function createGkLogic(me, seed = 12345) {
     crossPlan: null,  // { lx, lz, flightT, elapsed }
     windupT: 0,
     postT: 0,
+    postDur: 0,
     pts: 0,
     catches: 0,
     parries: 0,
@@ -169,7 +171,9 @@ export function createGkLogic(me, seed = 12345) {
 
   function finishDelivery(outcome) {
     st.phase = 'post';
-    st.postT = 1.18;
+    // 横っ飛びのあとは起き上がり（gk_getup。着地の 0.3 秒後から 1.07 秒）を最後まで見せる（2026-12-17、ゆうてぃー「見せる」）。ほかは今までどおり
+    st.postDur = st.gk.diving && st.gk.diveDir !== 0 ? POST_DIVE : 1.18;
+    st.postT = st.postDur;
     if (outcome === 'catch') {
       st.catches++;
       st.pts += 14.9;
@@ -193,7 +197,7 @@ export function createGkLogic(me, seed = 12345) {
   function step(dt = DT) {
     if (st.phase === 'done') return;
     st.elapsed += dt;
-    st.timeLeft = Math.max(0, (total - st.idx) * 3.8 - (st.phase === 'windup' ? 0.85 - st.windupT : 1.5));
+    st.timeLeft = Math.max(0, (total - st.idx) * 3.8 - (st.phase === 'windup' ? 0.85 - st.windupT : 1.5 + (st.phase === 'post' ? Math.min(2, st.postDur - st.postT) : 0)));   // post のあいだも時計を進める（横っ飛びのあとは次の球とつながる）
 
     if (st.phase === 'windup') {
       st.windupT -= dt;
