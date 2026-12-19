@@ -1,4 +1,5 @@
-# キックを、走りながら蹴る状態で数字とコマ撮りで確かめる：python3 tests/kick.py [shot|pass] [L] [quick]
+# キックを、走りながら蹴る状態で数字とコマ撮りで確かめる：python3 tests/kick.py [shot|pass] [L] [quick] [mo] [sp=速さ]
+# mo：モーションキャプチャのジョグ（run_jog。試合と同じく 1.2〜5.1 m/s で手で作る走りに重ねる）を読んでから。sp＝走る速さ（既定はシュート 6.6・パス 4.5 m/s）
 # 数字：蹴り始めまでの待ち、軸足のすべり、蹴り足のつま先と地面のすき間、当たる瞬間の足の甲の位置（軸足から見て）、振り抜きの高さ
 # コマ：横から・斜め後ろから・試合のカメラ（後ろ）から → tests/out/kick_種類.jpg
 import os, sys, subprocess, time, base64, io, json
@@ -6,7 +7,8 @@ from playwright.sync_api import sync_playwright
 from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
 typ = 'pass' if 'pass' in sys.argv else 'shot'; foot = 'L' if 'L' in sys.argv[1:] else 'R'; quick = 'quick' in sys.argv   # quick：数字だけ（コマ撮りなし）
-SPEED = 6.6 if typ == 'shot' else 4.5
+mo = 'mo' in sys.argv[1:]
+SPEED = next((float(a[3:]) for a in sys.argv[1:] if a.startswith('sp=')), 6.6 if typ == 'shot' else 4.5)
 TIMES = [0, 0.08, 0.13, 0.18, 0.22, 0.27, 0.33, 0.38, 0.44, 0.52, 0.6, 0.7, 0.8, 0.92] if typ == 'shot' else [0, 0.06, 0.11, 0.15, 0.18, 0.21, 0.24, 0.29, 0.34, 0.42, 0.5, 0.58, 0.66]
 JS = r"""
 window.__kk = {
@@ -29,6 +31,7 @@ try:
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto('http://127.0.0.1:8779/'); pg.wait_for_selector('.title h1', timeout=60000)
         pg.evaluate("window.__LR.lab()"); pg.evaluate(JS.replace('__F__', foot))
+        if mo: pg.evaluate("window.__lab.motions(['run_jog'])")
         def run(record, views=None):
             pg.evaluate(f"window.__kk.start({SPEED})")
             if views: pg.evaluate(f"window.__lab.view({views})")
@@ -45,7 +48,7 @@ try:
             return hit, rows, frames
         hit, rows, _ = run(True)
         pre = hit - {'shot': 0.33, 'pass': 0.24}[typ]
-        print(f'{typ}（{foot}足）：走る速さ {SPEED} m/s、蹴り始めまでの待ち {pre:.2f} 秒、当たるまで {hit:.2f} 秒')
+        print(f'{typ}（{foot}足{"・CMU のジョグ" if mo else ""}）：走る速さ {SPEED} m/s、蹴り始めまでの待ち {pre:.2f} 秒、当たるまで {hit:.2f} 秒')
         S = 'L' if foot == 'R' else 'R'; K = foot
         lk = [r for r in rows if r['lock'] and r['lock'][2] == S]
         if lk:
@@ -71,14 +74,15 @@ try:
         sheets = []
         for name, view in (('横', "'side', 4.2, 0.95"), ('斜め後ろ', "'qb', 4.6, 0.95"), ('後ろ（試合のカメラ寄り）', "'back', 6.5, 1.4")):
             _, _, fr = run(False, view); sheets.append((name, fr))
-        f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 18)
+        f = next((ImageFont.truetype(x, 18) for x in ['/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'] if os.path.exists(x)), ImageFont.load_default())   # フォントのない環境でも作る
         n = len(TIMES); im = Image.new('RGB', (300 * n, 3 * 380), '#0b0f18'); d = ImageDraw.Draw(im)
         for r, (name, fr) in enumerate(sheets):
             for i, (tt, fimg) in enumerate(fr):
                 im.paste(fimg, (i * 300, r * 380)); d.text((i * 300 + 8, r * 380 + 6), f'{tt:.2f}s' + ('  当たる' if abs(tt - {'shot': 0.33, 'pass': 0.24}[typ]) < 1e-6 else ''), font=f, fill='#b6f23a')
             d.text((8, r * 380 + 352), name, font=f, fill='#ffffff')
-        im.save(os.path.join(OUT, f'kick_{typ}{"_L" if foot == "L" else ""}.jpg'), quality=88)
-        print(f'  tests/out/kick_{typ}{"_L" if foot == "L" else ""}.jpg', 'エラー：' + ('なし' if not errs else ' / '.join(errs[:3])))
+        name = f'kick_{typ}{"_L" if foot == "L" else ""}{"_mo" if mo else ""}.jpg'
+        im.save(os.path.join(OUT, name), quality=88)
+        print(f'  tests/out/{name}', 'エラー：' + ('なし' if not errs else ' / '.join(errs[:3])))
         b.close()
 finally:
     srv.terminate()

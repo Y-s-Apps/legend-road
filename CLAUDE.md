@@ -25,7 +25,7 @@
 | 2 | 試合エンジンの薄いところ | シュートの多くがミドル、クロスとスルーパスが少ない。**キックの軌道・さわった判定（2026-12-17 夕の実機の感想）もここで**。#40 の感想（GK の向き・ゴールのあとの反応・勝手に歩く）も | できた（PR #41、マージ済み。中身は §7「試合エンジンの薄いところ（2026-12-17）」）。実機の確認待ち |
 | 3 | かんたん操作 | タップで移動＋なぞる（仕様書「かんたん（片手）」）。決断スローはタップで選ぶ | できた（PR #43、マージ済み。中身は §7「かんたん操作（2026-12-17）」）。実機の確認待ち |
 | 4 | 3D の試合に効かせる | 難易度・スキル・天気・ナイター | できた（PR #49、マージ済み。中身は §7「3D の試合に効かせる（2026-12-18）」）。実機の確認待ち。やさしいの強さ・練習試合の天気のくじ（雨 20%）はこのまま（2026-12-19、ゆうてぃー「いいよ」） |
-| 5 | GK の操作のしくみ＋動きの組みこみ | 構え・飛ぶ向き・キャッチかはじくか。public/motions の 19 の動きを anim.js に組みこむ（練習の clip.js と同じ形の anim.play。practice-spec/BRIEF2.md §3）：GK のダイブ・起き上がり、トラップ、スライディング、走り・キック・止まる・切り返し・ヘディング・喜ぶ（2026-12-17、ゆうてぃー「いいよ」。Fable ではなくここでソーイが）。GK の横っ飛び・起き上がりは 2026-12-18 に試合の見た目だけ先に入れた（matchview の gkDive。clip.js をそのまま使う） | できた（PR #50、ゆうてぃーの OK でマージ。中身は §7「GK の操作と動きの組みこみ（2026-12-19）」）。既知の問題 2 つ（ゴールキックを自分で・クロスをヘディングで）も直した。実機の確認待ち |
+| 5 | GK の操作のしくみ＋動きの組みこみ | 構え・飛ぶ向き・キャッチかはじくか。public/motions の 19 の動きを anim.js に組みこむ（練習の clip.js と同じ形の anim.play。practice-spec/BRIEF2.md §3）：GK のダイブ・起き上がり、トラップ、スライディング、走り・キック・止まる・切り返し・ヘディング・喜ぶ（2026-12-17、ゆうてぃー「いいよ」。Fable ではなくここでソーイが）。GK の横っ飛び・起き上がりは 2026-12-18 に試合の見た目だけ先に入れた（matchview の gkDive。clip.js をそのまま使う） | できた（PR #50、ゆうてぃーの OK でマージ。中身は §7「GK の操作と動きの組みこみ（2026-12-19）」）。既知の問題 2 つ（ゴールキックを自分で・クロスをヘディングで）も直した。実機の確認待ち。つづき：走る・蹴る動きのモーションキャプチャを試した（PR #54。ゆっくり走るときだけ CMU のジョグ。キック・止まる・切り返しは手で作る動きのまま。§7「走る・蹴る動きのモーションキャプチャを試合で試した」） |
 | 6 | 背中の名前を全員に（2026-12-18、ゆうてぃー「今後入れるから記録しておいて」） | いまは だれにも出さない（§2）。入れるときは：731人のローマ字（Jリーグ公式の英語表記。この作業環境では jleague.co・jleague.jp がネットの設定で止められているので、使えるようにしてもらう）を背番号・クラブ・生年月日と照合して players.json に。外国籍の選手は名字か愛称かを1人ずつ。架空の名前モード（edit.js）・新人（ゲームの中で作る名前）・カップ戦の仮名クラブ・エディットで直した名前の英字も決める。自分の選手は選手作成の「背中の表記」を戻す。**全員そろってから出す**（ゆうてぃー「しっかり確認してから反映すること」）。kit.js は o.name を渡せば描ける | できた（ブランチ claude/project-thread-1uubda → PR #51。#50 のあとに、ゆうてぃーの OK でマージ。中身は §7「背中の名前を全員に（2026-12-19）」）。実機の確認待ち。外国籍の選手の決め方はゆうてぃーの OK、FC東京 #18 は KENTO（ゆうてぃー） |
 | 7 | はじめのチュートリアルと操作方法のページ（2026-12-19、ゆうてぃー「試合開始時に毎度操作方法を出すのはちょっと微妙だから、初めにチュートリアルを作ってもいいかもね。それ以降は操作方法のページを作っておくとか」） | いまはキックオフのたびに案内（play.js の howto。操作の型・セットプレー・天気の1行目）が出る。はじめて試合をするときにチュートリアル（動かす・パス・シュート・決断スロー・セットプレーなど、スタンダードとかんたんの両方）、そのあとは遊び方（howto.js）か試合のメニューから開ける操作方法のページに。キックオフの案内は天気・出場の1行だけにする | できた（PR #53、ゆうてぃーの OK「改行の位置などは調整して、そうしたらマージしていいよ」でマージ。中身は §7「チュートリアルと操作方法のページ（2026-12-19）」）。実機の確認待ち |
 
@@ -157,13 +157,14 @@ src/three/stage.js        3Dの描画、画質の自動調整（重いと 高→
 src/three/stadium.js      ピッチ、ゴール、スタンドと観客、屋根と照明、広告ボード、光。空と光の組 SKY（昼・夜 × 晴れ・くもり・雨・雪。skyKey）、雨でぬれた芝、雨と雪の粒（makePrecip。カメラのまわりだけ）
 src/three/body.js         選手の体。骨17本のスキンメッシュを数値から作る（外部の3Dデータなし）。形は全選手で共有
 src/three/kit.js          選手のテクスチャ1枚：シャツ（柄・背番号・名前。字の本当の高さ＝measureText で帯に合わせる）、顔と髪の生え際、色見本
-src/three/anim.js         動き：立つ・歩く・走る・止まる・蹴る（シュート／パス）・守備の構え・GKの構え（手で作る動き）＋ public/motions の動きの再生 anim.play(id, opts)・playing・stopClip(fade)。preloadMotions で先に読む
+src/three/anim.js         動き：立つ・歩く・走る・止まる・蹴る（シュート／パス）・守備の構え・GKの構え（手で作る動き）＋ public/motions の動きの再生 anim.play(id, opts)・playing・stopClip(fade)。preloadMotions で先に読む。
+                          ゆっくり走るとき（1.2〜5.1 m/s）は CMU のジョグ run_jog を手で作る走りの位相に合わせて重ねる（RUN_MO。anim.runMo で切れる。読めていなければ手で作る走りのまま）
 src/three/clip.js         public/motions の動き（17本の骨の回転の JSON）を読む・再生する（Gemini が練習用に作った）。loadClip・clipNow・playClip（root・lock・auto）・tickClips・tickAuto・fadeClips。
                           接地と空中で root の伸ばし方を分ける、足の固定と2本の骨の IK、めり込みの持ち上げ（practice-spec/REPORT2.md §6）
 src/three/player.js       体＋テクスチャ＋動きを組み立てる makePlayer、試作用のユニフォーム KITS
 src/three/scenes.js       タイトルの背景、ビハインドカメラの試作（ドリブル → シュート → 止まる）
 src/three/gltfPlayer.js   外で作った選手モデル（GLB）を読み、makePlayer と同じ形の選手にする（必要なときだけ import() で読む）
-src/three/lab.js          動きの確認用の場面（開発用。window.__LR.lab() で開く。spawnGLB で GLB も出せる）
+src/three/lab.js          動きの確認用の場面（開発用。window.__LR.lab() で開く。spawnGLB で GLB も出せる。motions(ids) で public/motions を先に読む）
 model-spec/               3Dモデルの発注セットの元：SPEC.md（仕様書）、PROMPT.md（GPTへの指示）、check_model.py（検査）、
                           reference_player.glb（見本）、uv_template.png、texture_example.png、skeleton.json、参考画像
 scripts/model_spec/       発注セットを作る（build_kit.py → dist/legend-road_3dmodel_order.zip）、glb.py（GLB の読み書き）
@@ -185,7 +186,8 @@ scripts/audio_user/       ゆうてぃーが撮った録音から作る音：mak
 tests/audio_check.py      音の長さ・音量（LUFS・ピーク）・ループのつなぎ目・大きさを測る。tests/audio_preview.html は試聴のページ（npm run dev で開く）
 scripts/mocap/            CMU のモーションキャプチャ → 17本の骨（Gemini。fetch.py・asf_amc.py・retarget.py・skeleton.py・build.py）。元のデータは raw/（.gitignore）
 public/motions/           選手の動き 19：CMU から 10（run_jog・run_sprint・shot_r/l・pass_r/l・stop・cut_180・header・celebrate）、Blender で手作り 9（gk_dive_r/l・gk_getup・gk_getup_l・slide_r/l・trap_r/l・trap_chest。CC0）。
-                          試合で使うのは gk_dive_r/l・gk_getup・gk_getup_l・trap_r/l・trap_chest・header・slide_r/l・celebrate（anim.play）。走り・キック・止まる・切り返しは手で作る動きのまま（§7「GK の操作と動きの組みこみ」）
+                          試合で使うのは gk_dive_r/l・gk_getup・gk_getup_l・trap_r/l・trap_chest・header・slide_r/l・celebrate（anim.play）と run_jog（ゆっくり走るときに重ねる。anim.js の RUN_MO）。
+                          全力の走り・キック・止まる・切り返しは手で作る動きのまま（§7「GK の操作と動きの組みこみ」「走る・蹴る動きのモーションキャプチャを試合で試した」）
 scripts/blender/          Blender の動きを作る（Gemini。build_motions.py・motions_def.py・common.py。blender --background --python scripts/blender/build_motions.py）。.blend は raw/（.gitignore）
 tests/motion_check.py     動きの数字（足のすべり・めり込み・ループのつなぎ目・ひざとひじ）。tests/motion_render.py＝前・横・後ろのコマ撮り、tests/dev/motion_view.html＝再生のページ
 tests/smoke.py            起動・manifest・オフライン起動・更新の案内・試合を見る・試作画面のテスト
@@ -193,11 +195,13 @@ tests/shot.py             画面を撮るだけ（title / camtest）
 tests/anim.py             選手モデルと動きのコマ撮り（model / gait / kick / stop / stance / kits）→ tests/out/anim_*.jpg
 tests/camshots.py         試合カメラの試作を決めた時刻まで進めて撮る → tests/out/cam_*.png、title.png
 tests/dev/gaitcheck.mjs   走りの1周期の関節角と腰の高さを数字で出す（node tests/dev/gaitcheck.mjs 速さ）
+tests/dev/run_slip.mjs    走りの足のすべりを、手で作る走りと CMU のジョグを重ねた走りで数字に（node tests/dev/run_slip.mjs [速さ ...]。骨は player.glb）
+tests/dev/run_mo.py       走りのコマ撮りを、手で作る走りと CMU のジョグで並べる（python3 tests/dev/run_mo.py [速さ ...]）→ tests/out/run_mo.jpg
 tests/glb.py              GLB の選手を検査し、ゲームに読み込んで今の選手と並べて撮る（python3 tests/glb.py 届いた.glb）→ tests/out/glb_compare.jpg
 tests/face.py             GLB と顔の画像で、頭と首をゲームの光で撮る（python3 tests/face.py player.glb face_01.png …）→ tests/out/face_review.jpg
 tests/look.py             描き方（光り方・映り込み・法線マップ）を並べて撮る（python3 tests/look.py player.glb face_01.png head_detail.png scalp_short.png normal_map.png [--closeup]）
 tests/uishots.py          UI の細部を見る：3機種（se 375×667・15 393×852・max 430×932）で、ホーム画面アプリの状態も再現して全画面を撮る → tests/out/ui_*.png、ui_sheet.jpg。3Dが画面の下まで届いているかも数字で
-tests/kick.py             キックを走りながら蹴って、数字（軸足のすべり・つま先と地面・当たる位置）とコマ撮りで確かめる（python3 tests/kick.py shot|pass [L] [quick]）
+tests/kick.py             キックを走りながら蹴って、数字（軸足のすべり・つま先と地面・当たる位置）とコマ撮りで確かめる（python3 tests/kick.py shot|pass [L] [quick] [mo] [sp=速さ]。mo＝CMU のジョグを読んでから）
 tests/dev/headcmp.html    開発用：GLB を形だけ（肌色1色）で、頭のアップを同じ光で撮る
 src/viewport.js           画面の本当の大きさ（iPhone のホーム画面アプリで innerHeight が短くなる不具合の対策）。CSS の --app-h
 scripts/model_spec/mpfb_pure.py  MPFB2 の素体に係数をそのまま当てた体を GLB にする（届いたモデルが MPFB2 の形をどれだけ動かしたか見比べる）
@@ -1015,6 +1019,7 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
     - 受け手のトラップ：パスが届く 0.4 秒前（ゆっくり＝3.4 m/s 以下のとき）に、届く高さで 足（左右は来る側）・胸（0.75〜1.45m）・ヘディング（1.45〜2.7m、跳ぶ頂点を届く時刻に）。高さはボールが受け手の 0.75m に入った所で、区切りはエンジンのさわり方と同じ（2026-12-19 にそろえた）。受けながら 4.6 m/s をこえて走りだしたら、足がすべるのでトラップをやめる。
     - ヘディング（頭に当たった出来事で、跳んだところから）、スライディング（0.12 秒から 1.25 倍。その場で）、ゴールを決めた選手が喜ぶ（蹴る動きが終わってから。動きの root のとおりに走って跳び、0.4 秒でエンジンの位置へ戻る）。
     - 使っていないもの：run_jog・run_sprint・shot・pass・stop・cut_180。手で作る走り・キックは、エンジンの速さ・当たる時刻・ボールの位置に合わせてあり、差し替えると足がすべる・ボールに当たらない（決めてほしいことに）。
+      → run_jog だけ、ゆっくり走るときに重ねるようにした（下の「走る・蹴る動きのモーションキャプチャを試合で試した」）。
   - GK の操作（仕様書の GK の表。engine.js。自分が GK のときだけで、AI どうしの試合は前と1つもちがわない＝match_sim many 20 が #49 と同じ数字）：
     - 立ち位置：AI と同じ自動（ai.js の gkAuto）＋スティックでずらす（最大 6m、離すと 2.5 秒で戻る）。AI の飛び出し（1対1・こぼれ球）は自分ではしない。
     - 枠へのシュート：跳ぶ方へ弾く（なぞってもよい）。横の距離＝線の長さ（画面の短辺で 8m）、高さ＝離した所が画面の上ほど高い。向きが合っていれば飛んでくる所へ 4〜5.5 割寄せる（反応の能力）。
@@ -1084,3 +1089,19 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
   - 改行の調整（ゆうてぃー「改行の位置などは調整して」）：文の中の見える空白（「近づくと 自動で」のような分かち書き）をやめ、区切りは <wbr>。2つの文のめあては「。」のあとで <br>（「相手をタップで寄せる。／近づくと自動で奪いにいく」）。
     「・」「＝」のあとでも折り返すので、並べる語は span.nw で1かたまりに（はじめのカード）、操作方法の「後ろ＝切り返し」は「後ろは切り返し」に。終わりのカードのボタンは折り返さない（se で「試合をはじめ／る」になっていた）。3機種で撮って見た。
   - 残り：実機で、めあての文の長さ・とばすの押しやすさ・約2分の長さ。チュートリアルの相手は止まっているので、実際の試合より易しい（1対1 の DF と GK だけ動く）。
+- 走る・蹴る動きのモーションキャプチャを試合で試した（2026-12-19、ブランチ claude/project-thread-vb5gqt（main から作り直し）→ PR #54、Opus 5.5。ゆうてぃー「走る蹴る動きは前に作ったのとは別の話？それなら作ってもいいかもね」→「お願い」）：
+  - 走り（使う）：anim.js の RUN_MO。CMU のジョグ run_jog（35_17。22 コマ・1周期 0.73 秒・3.2 m/s）の骨の回転を、手で作る走りの位相に合わせて重ねる。足の運び（1周期で進む長さ stride）は手で作る走りのまま。
+    位相 0（左のももがいちばん前）＝CMU の 19 コマめ。速さ 1.2〜2.0 m/s で入り、4.5〜5.1 m/s で手で作る走りへ戻す。構え（守備・GK）のあいだは弱く、蹴るときは蹴り始めを待つあいだから 0.15 秒で消す（kc。前かがみから蹴る姿勢へ急に変わらないように）。
+    mocap はコマごとのぶれ（ひざ・足首で 1 コマ 20〜35°）があるので、読みこんだときに前後のコマとならす（runCycle。ループなので先頭と最後もつなぐ）。腰の高さは手で作る走りと同じく足の裏から。
+    試合（matchview の MOTIONS）で読む（22 人ぜんぶ。自分の選手も）。練習・タイトルは試合のあとなら同じものを使う。読めないときは手で作る走りのまま。
+  - 数字（node tests/dev/run_slip.mjs。着いている足の動く速さ÷走る速さの中央値。0 がすべらない）：1.6 m/s 0.63 → 0.27、2.4 m/s 0.21 → 0.13、3.2 m/s 0.94 → 0.16、4.2 m/s 0.56 → 0.25。混ぜている途中の 4.8 m/s は 0.26 → 0.40（短いあいだだけ）。6 m/s からは同じ。
+    腰は 3〜6cm 低い（ひざを曲げた走り）。めり込み 0。kick.py（mo、パス 3.2・4.5 m/s、シュート 3.5 m/s）は軸足の固定・当たる位置・つま先が前と同じ。
+  - 使わないもの（わけ）：
+    - 全力の走り run_sprint：1周期 11 コマで歩幅が 2.63m（手で作る走りの 7.16 m/s の歩幅は 3.9m）。重ねると足が大きくすべる。左右の脚もそろっていない。
+    - キック shot_r/l・pass_r/l：助走が歩くくらいの速さ（1〜3 m/s）で、振りが小さく振り抜きが低い（CMU の人はサッカー選手ではない）。手で作るシュート（§2.5 の決まり：大きな最後の一歩・逆の腕を開く・高い振り抜き）のほうが力強い。
+      並べた画像：/mnt/project-files/run-kick/kick_hand_vs_cmu.jpg。使うなら、ボールの位置と足の甲を合わせる（当たる 0.36 秒前からでは最後の一歩で 0.9m 進む）作りが要る。
+    - 止まる stop・切り返し cut_180：stop は 6.6 m/s から 1.2 秒・3.9m で止まる。試合の自分の選手は 0.6 秒・2.1m で止まる（2026-12-16、ゆうてぃー「すぐ止まれない」で速くした）ので、合わせると倍の速さになる。cut_180 も同じ。
+  - 道具：lab.motions(ids)、tests/kick.py の mo と sp=、tests/dev/run_mo.py（横からのコマ撮り）・run_slip.mjs（数字）。kick.py は Noto のフォントがないときは wqy で画像を作る。
+    clip.js の root つきの動きを lab で見るときは、毎コマ位置を戻してから update する（root は動きのはじめからのずれを足すので、戻さないと積み重なる。試合は毎コマ エンジンの位置を入れなおしている）。
+  - 確かめたこと：smoke、watch・play（3機種）、setpiece・gk（15）、career_play、practice_motion、kick.py（mo とふつう）、試合をするのコマ撮り（自分が走る）。エンジンは変えていないので sim は前の結果のまま。
+  - 残り：実機で、ゆっくり走る選手の見え方（ひざを曲げた走り）と、ジョグと速い走りが入れかわる 4.5〜5.1 m/s のところ。
