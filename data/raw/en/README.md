@@ -10,3 +10,5 @@
   千葉の一覧（期限付き移籍で #26）と、公式の選手のページ（jleague.jp/sp/player/1635215）で、表記と生年月日を確かめた。
 - 名前の読みの確かめ：日本の選手は pykakasi（漢字の読み）とくらべ、ちがう 110人の姓はぜんぶ目で見て、めずらしい読み（鳥海 TORIUMI・三竿 MISAO・圍 KAKOI など）だった。
   公式の表記のまま使う（SUMI Kohshiro・YAMADA Gouki など、ふつうのヘボン式とちがうものも）。
+- 背中が公式の表記とちがう選手：FC東京 #18 橋本 拳人は「KENTO」（#42 の橋本 健人と表記が同じ HASHIMOTO Kento。ゆうてぃーが確かめた。2026-12-19）。
+  CSV は公式のまま変えず、scripts/build_data.py の BACK_FIX で決める。

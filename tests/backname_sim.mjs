@@ -27,21 +27,25 @@ for (const x of [...F.FAM, ...ROOKIE_NAMES.FAM]) ok(OKB.test(FAM_ROMA[x] || ''),
 for (const x of [...F.GIV, ...ROOKIE_NAMES.GIV]) ok(/^[A-Z][a-z]+$/.test(GIV_ROMA[x] || ''), `名の読みがない ${x}`);
 for (const x of [...F.KF, ...F.KL]) ok(OKB.test(FOREIGN_ROMA[x] || ''), `外国籍の読みがない ${x}`);
 
-// 3. 実名：公式の英語表記の姓・英字だけ・14文字まで・同じクラブで重ならない
+// 3. 実名：公式の英語表記の姓・英字だけ・15文字まで・同じクラブで重ならない
+// 実際のユニフォームが決まりとちがう選手（scripts/build_data.py の BACK_FIX と同じ）
+const FIXED = { 'ftokyo-18': 'KENTO' };
 const real = editPlayers(players, { fictPlayers: false, fictClubs: false, noBack: false, clubs: {}, players: {} });
+for (const [id, b] of Object.entries(FIXED)) ok(real.find((p) => p.id === id)?.back === b, `決まりとちがう背中 ${id} が ${b} でない`);
 const dupOf = (list) => { const m = new Map(), d = []; for (const p of list) { const k = `${p.club}|${p.back}`; if (m.has(k)) d.push([m.get(k), p]); else m.set(k, p); } return d; };
 for (const p of real) {
   ok(OKB.test(p.back.replace(/^[A-Z]\./, '')), `背中の形 ${p.id} ${p.name} 「${p.back}」`);
   ok(p.back.length <= 15, `長い ${p.id} ${p.back}`);
   const words = p.en.split(' ').filter((w) => /^[A-Z][A-Z'.-]*$/.test(w));
-  ok(words.join(' ').endsWith(p.back0) || words.join(' ') === p.back0, `公式の表記と合わない ${p.id} ${p.en} → ${p.back0}`);
+  if (!FIXED[p.id]) ok(words.join(' ').endsWith(p.back0) || words.join(' ') === p.back0, `公式の表記と合わない ${p.id} ${p.en} → ${p.back0}`);
 }
 const dReal = dupOf(real);
 console.log(`実名 ${real.length}人：背中 ${new Set(real.map((p) => p.back)).size} 種類、いちばん長い ${Math.max(...real.map((p) => p.back.length))} 文字、頭文字つき ${real.filter((p) => /^[A-Z]\./.test(p.back)).length}人`);
 for (const [a, b] of dReal) console.log(`  重なり（頭文字も同じ）：${a.club} #${a.num} ${a.en}「${a.back}」・#${b.num} ${b.en}「${b.back}」`);
 ok(dReal.length <= 1 && real.find((p) => /DUKE/.test(p.en)).ini === 'M', `実名の重なりが多い ${dReal.length}`);
 console.log('  頭文字つき：' + real.filter((p) => /^[A-Z]\./.test(p.back)).map((p) => `${p.club} #${p.num} ${p.back}`).join('、'));
-console.log('  短くした長い名前：' + real.filter((p) => p.en.split(' ').filter((w) => /^[A-Z][A-Z'.-]*$/.test(w)).join(' ') !== p.back0).map((p) => `${p.en} → ${p.back0}`).join('、'));
+console.log('  決まりとちがう背中：' + real.filter((p) => FIXED[p.id]).map((p) => `${p.club} #${p.num} ${p.name}（${p.en}）→ ${p.back}`).join('、'));
+console.log('  短くした長い名前：' + real.filter((p) => !FIXED[p.id] && p.en.split(' ').filter((w) => /^[A-Z][A-Z'.-]*$/.test(w)).join(' ') !== p.back0).map((p) => `${p.en} → ${p.back0}`).join('、'));
 
 // 4. まとめて架空：全員に背中、重なりは頭文字
 const fict = editPlayers(players, { fictPlayers: true, fictClubs: false, clubs: {}, players: {} });

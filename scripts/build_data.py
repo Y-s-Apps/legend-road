@@ -419,8 +419,8 @@ for x in recs:
         _ev='、'.join(ev_txt), _trust=round(x['trust'], 2), _perf=round(x['perf'], 2), _exp=round(x['exp'], 2)))
 
 # ---- 背中の名前：Jリーグ公式の英語ページの表記（data/raw/en/<slug>.csv）。クラブ・生年月日・背番号で照合する ----
-# 表記は「SURNAME Given」か、外国籍の選手は登録名がぜんぶ大文字（「LEO CEARA」）。背中は大文字の部分。14文字以上で2語以上なら最後の語（「SEBASTIEN HALLER」→「HALLER」）
-# 同じクラブに同じ背中の選手がいるときは、ゲームの中で名の頭文字をつける（「Y.SUZUKI」。src/backname.js の teamBacks）
+# 表記は「SURNAME Given」か、外国籍の選手は登録名がぜんぶ大文字（「LEO CEARA」）
+# 同じクラブに同じ背中の選手がいるときは、ゲームの中で名の頭文字をつける（「Y.SUZUKI」。src/backname.js の clubBacks）
 EN_DIR = os.path.join(RAW, 'en')
 # 背中の表記：公式の英語表記の大文字の部分（日本の選手は姓）。外国籍の選手（登録名がぜんぶ大文字）は、
 # ブラジル出身は登録名のまま（愛称で登録している。LEO CEARA）、ほかの国は姓＝いちばん後ろの語（ヨーロッパと同じ。MITCHELL DUKE → DUKE）。
@@ -437,6 +437,9 @@ def back_of(en, birthplace=''):
 def ini_of(en, back=''):   # src/backname.js の iniOf と同じ
     ws = en.split(); low = [w for w in ws if not re.fullmatch(r"[A-Z][A-Z'.-]*", w)]
     return low[0][0].upper() if low else (ws[0][0] if back and len(ws) > 1 and ' '.join(ws) != back else '')
+# 実際のユニフォームの背中が上の決まりとちがう選手（ゆうてぃーが確かめたもの）
+# FC東京 #18 の橋本 拳人は「KENTO」（#42 の橋本 健人と英語の表記が同じ HASHIMOTO Kento。2026-12-19）
+BACK_FIX = {'ftokyo-18': 'KENTO'}
 EN_ROWS = {}
 for f in sorted(glob.glob(os.path.join(EN_DIR, '*.csv'))):
     EN_ROWS[os.path.basename(f)[:-4]] = list(csv.DictReader(open(f, encoding='utf-8')))
@@ -447,7 +450,7 @@ for p in players:
     assert len(c) == 1, ('英語表記が見つからない', p['id'], p['name'], p['born'])
     assert c[0]['背番号'] == str(p['num']), ('背番号がちがう', p['id'], c[0])
     p['en'] = c[0]['英語表記']
-    p['back'] = back_of(p['en'], p.get('birthplace', ''))
+    p['back'] = BACK_FIX.get(p['id']) or back_of(p['en'], p.get('birthplace', ''))
     p['_ini'] = ini_of(p['en'], p['back'])
 
 # ---- カップ戦で当たるJ1以外のクラブ（すべて仮名） ----
