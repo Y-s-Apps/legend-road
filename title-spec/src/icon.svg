@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="sky" cx="512" cy="250" r="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1c2c4d"/><stop offset="0.45" stop-color="#0d1629"/><stop offset="1" stop-color="#070b14"/>
+    </radialGradient>
+    <linearGradient id="road" x1="0" y1="318" x2="0" y2="1024" gradientUnits="userSpaceOnUse" spreadMethod="pad">
+      <stop offset="0" stop-color="#232b3d"/><stop offset="1" stop-color="#36405a"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="440" cy="620" r="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.7" stop-color="#eef1f6"/><stop offset="1" stop-color="#c3c9d6"/>
+    </radialGradient>
+    <clipPath id="ballc"><circle cx="512" cy="706" r="196"/></clipPath>
+    
+  </defs>
+  <g>
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+    <g>
+    <path d="M478 318 L546 318 L982 1024 L42 1024Z" fill="url(#road)"/>
+    <path d="M478 318 L488 318 L106 1024 L42 1024Z" fill="#f5c451"/>
+    <path d="M546 318 L536 318 L918 1024 L982 1024Z" fill="#f5c451"/>
+    <path d="M507.9 357.7 L516.1 357.7 L517.8 442.8 L506.2 442.8Z M504.6 542.6 L519.4 542.6 L521 652.4 L502.9 652.4Z M501.3 770 L522.7 770 L524.4 894.2 L499.6 894.2Z" fill="#f2f5fa" opacity="0.85"/>
+    <path d="M512 78 L543.9 152.1 L624.2 159.5 L563.6 212.8 L581.4 291.5 L512 250.3 L442.6 291.5 L460.4 212.8 L399.8 159.5 L480.1 152.1Z" fill="#f5c451" stroke="#070b14" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/>
+    <ellipse cx="526" cy="896" rx="180.32000000000002" ry="39.2" fill="#000" opacity="0.45"/>
+    <circle cx="512" cy="706" r="204" fill="#070b14"/>
+    <circle cx="512" cy="706" r="196" fill="url(#ball)"/>
+    <g clip-path="url(#ballc)" fill="#1b1f2a">
+      <path d="M512 644 L571 686.8 L548.4 756.2 L475.6 756.2 L453 686.8Z M546.1 491.1 L567.2 555.9 L512 596 L456.8 555.9 L477.9 491.1Z M726.9 672 L671.8 712.1 L616.6 672 L637.7 607.2 L705.9 607.2Z M610.7 899.9 L555.6 859.8 L576.7 795 L644.8 795 L665.9 859.8Z M358.1 859.8 L379.2 795 L447.3 795 L468.4 859.8 L413.3 899.9Z M318.1 607.2 L386.3 607.2 L407.4 672 L352.2 712.1 L297.1 672Z"/>
+      <path d="M512 644 L512 594 M571 686.8 L618.5 671.4 M548.4 756.2 L577.8 796.6 M475.6 756.2 L446.2 796.6 M453 686.8 L405.5 671.4" stroke="#1b1f2a" stroke-width="9" stroke-linecap="round"/>
+    </g>
+    </g>
+  </g>
+</svg>

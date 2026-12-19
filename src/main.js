@@ -37,7 +37,7 @@ function goTitle() {
   stage.paused = false;
   title = titleScene(quality());
   stage.show(title.scene, title.camera, title.update);
-  showTitle({ onCameraTest: goWatch, onPlay: goPlay, onTutorial: goTutorialFromTitle, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null) });
+  showTitle({ onCameraTest: goWatch, onPlay: goPlay, onTutorial: goTutorialFromTitle, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null), scene: title });
 }
 
 // ---- キャリア（選手データが重いので、使うときに読みこむ） ----
@@ -294,6 +294,7 @@ Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読�
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
   stage, goTitle, goCameraTest, goWatch, goPlay, goPractice, goTutorial, audio,
+  title: () => title,   // タイトルの場面（tests/title_ui.py がはじめの寄りをコマで進めるのに使う）
   career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）

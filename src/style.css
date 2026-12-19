@@ -32,19 +32,69 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .icon-btn { width: 44px; height: 44px; border: 0; border-radius: 12px; background: rgba(7, 11, 20, 0.78); display: flex; align-items: center; justify-content: center; flex: none; }
 
 /* タイトル */
-.title-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,0.35) 0%, rgba(7,11,20,0) 26%, rgba(7,11,20,0) 48%, rgba(7,11,20,0.7) 70%, rgba(7,11,20,0.96) 100%); pointer-events: none; }
-.title-top { position: absolute; top: calc(var(--st) + 12px); right: 12px; }
-.title-logo { position: absolute; left: 0; right: 0; top: calc(var(--st) + 30px); text-align: center; }
-.title-logo .kicker { margin: 0; font-family: var(--num); font-size: 13px; letter-spacing: 6px; color: var(--lime); }
-.title-logo h1 { margin: 6px 0 0; font-family: var(--num); font-weight: 700; font-size: clamp(52px, 16vw, 72px); line-height: 1; letter-spacing: 3px; text-shadow: 0 3px 16px rgba(0,0,0,0.6); }
-.title-logo .tagline { margin: 10px 0 0; font-size: 15px; font-weight: 700; color: var(--sub); text-shadow: 0 1px 6px rgba(0,0,0,0.7); }
-.title-menu { position: absolute; left: 28px; right: 28px; bottom: calc(var(--sb) + 64px); display: flex; flex-direction: column; gap: 10px; max-width: 420px; margin: 0 auto; }
+/* 並び（上から）：音のボタン → ロゴ → タグライン → あいている所（3D の選手。scenes.js の 'title' が枠に合わせて寄せる）→ ボタン → 版。
+   Gemini（Nano Banana 3）の見本（title-spec/ai/deliverables_sheet.jpg の F：375×667 で ロゴ 50〜165・タグライン 170〜210・ボタン 405〜635）をもとに */
+.title { display: flex; flex-direction: column; padding: calc(var(--st) + 56px) 0 calc(var(--sb) + 28px); }
+.title-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,0.62) 0%, rgba(7,11,20,0.3) 22%, rgba(7,11,20,0) 36%, rgba(7,11,20,0) 62%, rgba(7,11,20,0.55) 80%, rgba(7,11,20,0.9) 100%); pointer-events: none; }
+.title-top { position: absolute; top: calc(var(--st) + 8px); right: 8px; z-index: 1; }
+.title-logo { position: relative; flex: none; text-align: center; }
+.title-logo h1 { margin: 0; line-height: 0; }
+/* ロゴの大きさ：横は画面の 86%（最大 340px）、縦は画面の高さの 19% まで（SE で 120px） */
+.title-logo svg { display: block; width: min(86vw, 340px, calc(var(--app-h, 100vh) * 0.19 * 452 / 204)); height: auto; margin: 0 auto; overflow: visible; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.55)); }
+.title-logo .tagline { margin: 6px 0 0; line-height: 1; }
+.title-logo .tagline span { display: inline-block; padding: 9px 44px; font-size: 16px; font-weight: 700; letter-spacing: 1px; color: var(--text); text-shadow: 0 1px 6px rgba(0,0,0,0.8);
+  background: linear-gradient(90deg, rgba(7,11,20,0) 0%, rgba(7,11,20,0.82) 22%, rgba(7,11,20,0.82) 78%, rgba(7,11,20,0) 100%); }
+.title-open { flex: 1 1 0; min-height: 40px; }
+.title-menu { position: relative; flex: none; width: calc(100% - 56px); max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
 .title-menu .btn.primary { min-height: 64px; font-size: 18px; }
+.title-menu #cont { min-height: 54px; }
+.title-menu .btn.small { min-height: 48px; }
 .title-menu .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .title-menu .row.r3 { grid-template-columns: 1fr 1fr 1fr; }
+.btn.ib { flex-direction: row; gap: 7px; }
+.btn.ib svg { flex: none; }
+.btn.gold { border-color: rgba(245,196,81,0.7); background: rgba(44,33,10,0.92); color: var(--gold); }
+@media (max-height: 700px) {
+  .title { padding-top: calc(var(--st) + 52px); padding-bottom: calc(var(--sb) + 26px); }
+  .title-logo .tagline span { padding: 8px 40px; font-size: 15px; }
+  .title-menu { gap: 8px; }
+  .title-menu .row { gap: 8px; }
+  .title-menu .btn.primary { min-height: 56px; }
+  .title-menu #cont { min-height: 50px; }
+  .title-menu .btn.small { min-height: 44px; }
+}
 .ver { position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + 10px); margin: 0; text-align: center; font-size: 10px; color: #6f7b92; }
-.install { position: absolute; left: 16px; right: 16px; top: calc(var(--st) + 228px); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border: 1px solid rgba(200,255,46,0.5); border-radius: 14px; background: rgba(7,11,20,0.86); }
+.install { position: relative; flex: none; width: calc(100% - 32px); max-width: 420px; margin: 0 auto 10px; display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border: 1px solid rgba(200,255,46,0.5); border-radius: 14px; background: rgba(7,11,20,0.86); }
 .install p { margin: 0; flex: 1; font-size: 13px; line-height: 1.5; }
+/* はじめの演出（1.2 秒まで）。動かすのは transform と opacity だけ。fill は backwards（終わったら元のまま＝押したときの縮みを邪魔しない）。ボタンは出ているあいだも押せる */
+@keyframes lr-fade { from { opacity: 0; } }
+@keyframes lr-up { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+@keyframes lr-down { from { opacity: 0; transform: translate3d(0, -6px, 0); } }
+@keyframes lr-word { from { opacity: 0; transform: scale(0.9); } }
+@keyframes lr-wl { from { opacity: 0; transform: rotate(-22deg); } }
+@keyframes lr-wr { from { opacity: 0; transform: rotate(22deg); } }
+@keyframes lr-shine { from { opacity: 1; transform: translate3d(-260px, 0, 0); } to { opacity: 1; transform: translate3d(300px, 0, 0); } }
+.title .lg-word { transform-box: fill-box; transform-origin: 50% 50%; }
+.title .lg-shine { opacity: 0; }   /* 文字の上を走る光：ふだんは見せない（演出のあいだだけ、左から右へ） */
+.title .lg-wl { transform-box: fill-box; transform-origin: 100% 72%; }
+.title .lg-wr { transform-box: fill-box; transform-origin: 0% 72%; }
+.title.intro .lg-word { animation: lr-word 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.title.intro .lg-wl { animation: lr-wl 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s backwards; }
+.title.intro .lg-wr { animation: lr-wr 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s backwards; }
+.title.intro .lg-kick { animation: lr-down 0.35s ease-out 0.35s backwards; }
+.title.intro .lg-shine { animation: lr-shine 0.5s ease-in-out 0.55s backwards; }
+.title.intro .tagline span { animation: lr-fade 0.4s ease-out 0.45s backwards; }
+.title.intro .title-menu > .btn, .title.intro .title-menu .row > .btn { animation: lr-up 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.title.intro .title-menu > .btn:nth-child(1) { animation-delay: 0.55s; }
+.title.intro .title-menu > .btn:nth-child(2) { animation-delay: 0.62s; }
+.title.intro .title-menu .row > .btn:nth-child(1) { animation-delay: 0.68s; }
+.title.intro .title-menu .row > .btn:nth-child(2) { animation-delay: 0.72s; }
+.title.intro .title-menu .row > .btn:nth-child(3) { animation-delay: 0.76s; }
+.title.intro .title-menu .row > .btn:nth-child(4) { animation-delay: 0.8s; }
+.title.intro .title-top, .title.intro .ver, .title.intro .install { animation: lr-fade 0.4s ease-out 0.5s backwards; }
+/* 2回目から（試合・キャリアから戻ったとき）は、まとめて 0.25 秒で */
+.title.again .title-logo, .title.again .title-menu, .title.again .install { animation: lr-fade 0.25s ease-out backwards; }
+@media (prefers-reduced-motion: reduce) { .title *, .title *::before { animation: none !important; } }
 
 /* 設定のシート */
 /* 下から出るシート。動かすのは transform と opacity だけ（描き直しなしで GPU が動かす）。

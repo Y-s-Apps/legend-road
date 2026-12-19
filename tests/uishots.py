@@ -50,7 +50,7 @@ try:
 finally:
     srv.terminate()
 # 一覧にする（横に並べて縮小）
-f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 22)
+f = ImageFont.truetype(next((q for q in ('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc') if os.path.exists(q))), 22)   # Noto がない環境は wqy
 ims = [(lab, Image.open(pth).convert('RGB')) for lab, pth in shots]
 hh = 900; row = [(lab, im.resize((round(im.width * hh / im.height), hh))) for lab, im in ims]
 sheet = Image.new('RGB', (sum(im.width for _, im in row) + 12 * len(row), hh + 40), '#0b0f18'); d = ImageDraw.Draw(sheet); x = 0
