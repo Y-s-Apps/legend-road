@@ -16,9 +16,9 @@ const ex = { onT: 0, offside: 0, crosses: 0, air: 0, airLost: 0, intc: 0, lost: 
 const clubs = JSON.parse(readFileSync(new URL('../src/data/clubs.json', import.meta.url))), players = JSON.parse(readFileSync(new URL('../src/data/players.json', import.meta.url)));
 const ids = clubs.map((c) => c.id);
 const GROUP = { CF: ['CF'], WG: ['WG'], AM: ['AM'], CM: ['CM'], SB: ['SB'], CB: ['CB'], GK: ['GK'] }[POS] || ['CF'];
-const gk = { saves: 0, conceded: 0, onT: 0, dives: 0, rush: 0, claim: 0, smother: 0, throws: 0, punts: 0, pk: 0, pkSaved: 0, held: 0, auto: 0 };
+const gk = { saves: 0, conceded: 0, onT: 0, dives: 0, rush: 0, claim: 0, smother: 0, throws: 0, punts: 0, pk: 0, pkSaved: 0, held: 0, auto: 0, gks: 0, gkAll: 0 };
 
-let tot = { goals: [0, 0], me: { touches: 0, passes: 0, passOk: 0, shots: 0, goals: 0, ast: 0, drb: 0, drbOk: 0, tkl: 0, rating: 0 }, acts: {}, anom: 0, err: 0, n: 0, wins: 0, draws: 0, dist: 0, drift: 0, path: { n: 0, dev: 0, done: 0 } };
+let tot = { goals: [0, 0], me: { touches: 0, passes: 0, passOk: 0, shots: 0, goals: 0, ast: 0, drb: 0, drbOk: 0, tkl: 0, rating: 0 }, acts: {}, anom: 0, err: 0, n: 0, wins: 0, draws: 0, dist: 0, drift: 0, path: { n: 0, dev: 0, done: 0 }, hd: { cross: 0, n: 0, shot: 0 } };
 // かんたんのボット：なぞった道（前へ、左右に少しふくらむ）
 const pathAhead = (M, p, len, side) => { const pts = [{ x: p.x, z: p.z }]; for (let i = 1; i <= 6; i++) { const u = i / 6; pts.push({ x: p.x + side * Math.sin(Math.PI * u) * len * 0.18 + side * u * len * 0.1, z: p.z - u * len }); } return pts; };
 for (let g = 0; g < N; g++) {
@@ -31,11 +31,23 @@ for (let g = 0; g < N; g++) {
   try {
     M = createMatch(cfg);
     const me = M.me || M.teams[0].on.find((q) => q.id === mine.p.id), mode = MODE === 'mix' ? (g % 2 ? 'bot' : 'idle') : MODE;
-    let gkSeen = null, gkAt = 0, gkPk = false, holdT = null;
+    let gkSeen = null, gkAt = 0, gkPk = false, holdT = null, gkT = null;
     let next = 0, stickT = 0, stick = null;
     const act = (c) => { const r = humanAct(M, c); tot.acts[c.type + ':' + r] = (tot.acts[c.type + ':' + r] || 0) + 1; return r; };
     let lastX = me.x, lastZ = me.z, idleFrom = null, follow = null;
+    let lastCross = null, crossW = null;
     while (M.phase !== 'end') {
+      if (M.pass && M.pass.kind === 'cross' && M.pass.to === me && M.pass !== lastCross) { lastCross = M.pass; tot.hd.cross++; crossW = { ev: M.events.length, y: M.ball.y }; }
+      if (crossW) {
+        if (M.pass === lastCross && !lastCross.done) { crossW.y = M.ball.y; if (process.env.XDBG && M.ball.y < 2.4) { const d = Math.hypot(M.ball.x - me.x, M.ball.z - me.z); if (d < (crossW.md ?? 99)) { crossW.md = d; crossW.my = M.ball.y; } } }
+        else {
+          const evs = M.events.slice(crossW.ev), hd = evs.find((e) => e.id === me.id && (e.type === 'header' || (e.type === 'shot' && e.header)));
+          const k = hd ? 'head' : M.ball.owner === me || evs.some((e) => e.type === 'shot' && e.id === me.id) ? (crossW.y < 0.75 ? 'foot' : crossW.y < 1.45 ? 'chest' : 'high') : 'other';
+          tot.hd[k] = (tot.hd[k] || 0) + 1;
+          if (process.env.XDBG && k === 'other') console.log('other', (crossW.md ?? 99).toFixed(2), 'y', crossW.my?.toFixed(2), 'task', me.task, evs.slice(0, 3).map((e) => e.type + (e.id === me.id ? '*' : '') + (e.kind ? ':' + e.kind : '')).join(' '));
+          crossW = null;
+        }
+      }
       if (mode === 'easy' && M.phase === 'play' && me.on && M.t >= next) {
         next = M.t + 0.25;
         const b = M.ball, T = M.teams[0], O = M.teams[1], H = M.hin, dg = Math.hypot(me.x, me.z + HZ);
@@ -84,6 +96,11 @@ for (let g = 0; g < N; g++) {
         const b = M.ball, T = M.teams[0], O = M.teams[1], P = me.gkPlan;
         if (penWait(M, me) && !gkPk) { gkPk = true; const r = M.r(); if (r < 0.8) act({ type: 'gkDive', dx: (r < 0.4 ? -1 : 1) * (2.3 + M.r() * 0.8), y: 0.5 + M.r() * 1.2 }); }
         if (!penWait(M, me)) gkPk = false;
+        if (M.phase === 'dead' && M.restart?.ready && M.restart.taker === me && M.restart.type === 'goalkick') {   // ゴールキック：少し待って、空いた近くの味方か前線へ
+          gkT ??= M.t + 0.5 + M.r() * 1.5;
+          if (M.t > gkT) { gkT = null; gk.gks++; const mates = T.on.filter((m) => m !== me).map((m) => ({ m, d: Math.hypot(m.x - me.x, m.z - me.z), f: O.on.reduce((x, o) => Math.min(x, Math.hypot(o.x - m.x, o.z - m.z)), 99) })).filter((x) => x.f > 6);
+            const near = mates.filter((x) => x.d > 11 && x.d < 30).sort((a, c) => c.f - a.f)[0]; if (near && M.r() < 0.45) act({ type: 'pass', to: near.m }); else { const fw = T.on.filter((m) => ['CF', 'WG', 'AM'].includes(m.role.g))[0] || mates[0]?.m; if (fw) act({ type: 'pass', to: fw, loft: true }); } }
+        } else gkT = null;
         if (M.phase === 'play') {
           if (P?.human && gkSeen !== P.pathT) { gkSeen = P.pathT; gkAt = M.t + 0.1 + M.r() * 0.1; }   // 気づいて弾くまで（画面は 0.3倍なので、ゲームの時間では短い）
           if (P?.human && gkSeen === P.pathT && gkAt && M.t >= gkAt && me.state !== 'dive') {
@@ -146,12 +163,14 @@ for (let g = 0; g < N; g++) {
     tot.me.rating += mp?.rating || 0;
     for (const k of ['onT', 'offside', 'crosses', 'air', 'airLost', 'intc', 'lost', 'save']) ex[k] += st[k] || 0;
     ex.sta += me.sta; ex.oppShots += M.teams[1].stats.shots; ex.tp = (ex.tp || 0) + M.teams[0].stats.passes; ex.tpo = (ex.tpo || 0) + M.teams[0].stats.passOk; ex.myShots = (ex.myShots || 0) + M.teams[0].stats.shots;
+    for (const e of M.events) { if (e.id === me.id && e.type === 'header') tot.hd.n++; if (e.id === me.id && e.type === 'shot' && e.header) tot.hd.shot++; }
     for (const e of M.events) { if (e.type === 'skill') ex.skill[e.skill] = (ex.skill[e.skill] || 0) + 1; if (e.type === 'tackle' && e.on === me.id) ex.oppTkl++; }
     for (const o of M.teams[1].on.concat(M.teams[1].gone || [])) ex.oppTklAtt += o.stats?.tklAtt || 0;
     tot.anom += (M.anom || []).length;
     if (POS === 'GK') {
+      gk.gkAll += M.teams[0].stats.gks || 0;
       gk.saves += me.stats.save || 0; gk.conceded += M.teams[1].score; gk.onT += M.teams[1].stats.onT || 0;
-      for (const e of M.events) { if (e.type === 'gkDive') gk.dives++; if (e.type === 'gkRush') gk.rush++; if (e.type === 'claim' && e.id === me.id) gk.claim++; if (e.type === 'tackle' && e.id === me.id) gk.smother++; if (e.type === 'kick' && e.id === me.id) { if (e.kind === 'throw') gk.throws++; else if (e.kind === 'loft') gk.punts++; } if (e.type === 'shot' && e.pen && M.teams[1].on.concat(M.teams[1].gone || []).some((q) => q.id === e.id)) gk.pk++; }
+      for (const e of M.events) { if (e.type === 'gkDive') gk.dives++; if (e.type === 'gkRush') gk.rush++; if (e.type === 'claim' && e.id === me.id) gk.claim++; if (e.type === 'tackle' && e.id === me.id) gk.smother++; if (e.type === 'kick' && e.id === me.id && !e.restart) { if (e.kind === 'throw') gk.throws++; else if (e.kind === 'loft') gk.punts++; } if (e.type === 'shot' && e.pen && M.teams[1].on.concat(M.teams[1].gone || []).some((q) => q.id === e.id)) gk.pk++; }
       for (let i = 0; i < M.events.length; i++) { const e = M.events[i]; if (e.type === 'shot' && e.pen && e.id && !M.teams[0].on.some((q) => q.id === e.id)) { const nx = M.events.slice(i + 1).find((x) => x.type === 'save' || x.type === 'goal' || x.type === 'out'); if (nx?.type === 'save') gk.pkSaved++; } }
     }
   } catch (e) { tot.err++; console.log('エラー', g, e.stack.split('\n').slice(0, 3).join(' / ')); }
@@ -167,6 +186,7 @@ if (DIFF || WX || MY_SKILLS) {
   if (MY_SKILLS) console.log('スキルが効いた回数：', Object.entries(ex.skill).sort().map(([k, v]) => `${k} ${v}`).join('、') || 'なし');
 }
 if (MODE === 'easy') console.log(`かんたん：走った距離 ${(tot.dist / n).toFixed(0)}m/試合、なぞった道 ${tot.path.n}本（終わりまで着いた ${Math.round(100 * tot.path.done / Math.max(1, tot.path.n))}%・道からのずれ 平均 ${(tot.path.dev / Math.max(1, tot.path.n)).toFixed(2)}m）、操作していないのに自分で動いた距離 最大 ${tot.drift.toFixed(2)}m`);
-if (POS === 'GK') console.log(`GK（1試合あたり）：失点 ${f(gk.conceded)}、相手の枠内 ${f(gk.onT)}、セーブ ${f(gk.saves)}（止めた割合 ${Math.round(100 * gk.saves / Math.max(1, gk.saves + gk.conceded))}%）、跳んだ ${f(gk.dives)}、飛び出し ${f(gk.rush)}・キャッチ ${f(gk.claim)}・押さえた ${f(gk.smother)}、投げた ${f(gk.throws)}・蹴った ${f(gk.punts)}、相手の PK ${gk.pk}本（止めた ${gk.pkSaved}）`);
+if (POS === 'GK') console.log(`GK（1試合あたり）：失点 ${f(gk.conceded)}、相手の枠内 ${f(gk.onT)}、セーブ ${f(gk.saves)}（止めた割合 ${Math.round(100 * gk.saves / Math.max(1, gk.saves + gk.conceded))}%）、跳んだ ${f(gk.dives)}、飛び出し ${f(gk.rush)}・キャッチ ${f(gk.claim)}・押さえた ${f(gk.smother)}、投げた ${f(gk.throws)}・蹴った ${f(gk.punts)}、相手の PK ${gk.pk}本（止めた ${gk.pkSaved}）、ゴールキック ${f(gk.gkAll)}（ボットが蹴った ${f(gk.gks)}）`);
+if (POS !== 'GK') console.log(`クロス（自分あて）${f(tot.hd.cross)}：頭 ${tot.hd.head || 0}・胸 ${tot.hd.chest || 0}・足 ${tot.hd.foot || 0}・ほか ${tot.hd.other || 0}。ヘディング ${f(tot.hd.n + tot.hd.shot)}（シュート ${f(tot.hd.shot)}）`);
 console.log(`止まり ${tot.anom}、エラー ${tot.err}`);
 process.exit(tot.err ? 1 : 0);

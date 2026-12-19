@@ -1,6 +1,6 @@
 # 自分が GK の「試合をする」を、指の動きを送って試して撮る：python3 tests/gk.py [機種 ...]（se・15・max。既定は 15）
 # タイトルで GK を選ぶ → キックオフ（GK のカメラ・案内）→ 枠へのシュート（0.3倍・「跳べ！」）→ 弾いて横っ飛び → クロス（落ちる所の白い輪）→ 輪をタップで飛び出す
-# → 取ったら味方へなぞって投げる → 相手の PK（蹴る前に山をはる・助走から 0.3倍）。tests/out/gk_機種_*.png、gk_sheet_機種.jpg
+# → 取ったら味方へなぞって投げる → 相手の PK（蹴る前に山をはる・助走から 0.3倍）→ ゴールキックを自分で蹴る。tests/out/gk_機種_*.png、gk_sheet_機種.jpg
 import os, sys, subprocess, time
 from playwright.sync_api import sync_playwright
 from PIL import Image, ImageDraw
@@ -146,6 +146,29 @@ try:
             r = step(20); snap('pk_after'); r = step(40)
             res = [e[0] for e in pg.evaluate(EVS, ev0) if e[0] in ('save', 'goal', 'post', 'gkDive')]
             print(f'  PK の結果：{res}')
+            # 5. ゴールキック：自分で蹴る（案内「ゴールキック」→ 前の味方へなぞる）。PK の出来事の帯が消えてから
+            r = step(150)
+            pg.evaluate("() => { const L = window.__play; L.E.testSetPiece(L.s.M, 'goalkick', 5, 52.5 - 5.5, { team: 0 }); }")
+            r = step(10)
+            for _ in range(40):
+                if r['ph'] == 'dead' and r['hint'] == 'ゴールキック': break
+                r = step(3)
+            r = step(20)   # カメラが落ち着くまで
+            snap('gk_ready')
+            print(f'  ゴールキックの待ち：案内「{r["hint"]}」')
+            if r['hint'] != 'ゴールキック': print('  NG：ゴールキックの案内が出ない'); ok = False
+            bp = pg.evaluate(PROJ, [r['b'][0], 0.11, r['b'][2]])
+            if not (bp[2] and 0 <= bp[0] <= W and 60 <= bp[1] <= H - 40): print('  NG：ボールが画面の外', [round(bp[0]), round(bp[1])]); ok = False
+            mate = pg.evaluate("(() => { const M = window.__play.s.M, me = M.me; const m = M.teams[0].on.filter((q) => q !== me && q.z < me.z - 18 && q.z > me.z - 34).sort((a, c) => a.z - c.z)[0] || M.teams[0].on.filter((q) => q !== me).sort((a, c) => a.z - c.z)[0]; return [m.x, 1, m.z]; })()")
+            z = pg.evaluate(PROJ, mate)
+            ev0 = r['ev']
+            pg.mouse.move(bp[0], bp[1] - 6); pg.mouse.down()
+            for i in range(1, 9): pg.mouse.move(bp[0] + (z[0] - bp[0]) * i / 8, bp[1] - 6 + (z[1] - bp[1] + 6) * i / 8); pg.wait_for_timeout(40)
+            pg.mouse.up(); r = step(12); snap('gk_kick')
+            kicked = [e for e in pg.evaluate(EVS, ev0) if e[0] == 'kick' and e[1]]
+            print(f'  ゴールキックをなぞって蹴った：{kicked[:1]}')
+            if not kicked: print('  NG：ゴールキックを蹴らない'); ok = False
+            r = step(30); snap('gk_after')
             if errs: print('  エラー', errs[:4]); ok = False
             sh = Image.new('RGB', (W * len(shots) // 2 + 10 * len(shots), H // 2 + 28), (12, 20, 36)); d = ImageDraw.Draw(sh)
             for i, (nm, path) in enumerate(shots):

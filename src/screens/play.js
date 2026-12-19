@@ -83,6 +83,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
     fk: ['FK', 'なぞってパス。<wbr>味方をタップでもよい'],
     penalty: ['PK', 'ゴールへなぞって<wbr>コースを決める。<wbr>速くなぞると強い'],
     throw: ['スローイン', '味方をタップか、<wbr>なぞって投げる'],
+    goalkick: ['ゴールキック', '味方をタップか、<wbr>なぞって蹴る。<wbr>遠くへは浮き球'],
   };
   // GK の案内（gk の hook）
   const GKH = {

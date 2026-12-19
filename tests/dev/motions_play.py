@@ -43,28 +43,28 @@ try:
         # トラップ：右前 14m の味方から、足もとへのグラウンダー
         pg.evaluate(PREP, {'x': 8, 'z': 22, 'act': {'type': 'pass', 'to': None, 'kind': 'short', 'P': {'x': 0, 'z': 10}}})
         pg.evaluate("(() => { const M = window.__play.s.M; const m = M.teams[0].on.filter((q) => q !== M.me && q.role.g !== 'GK')[0]; m.kick.to = M.me; })()")
-        film('trap', 3, 10)
-        # 胸トラップ：浮き球
-        pg.evaluate(PREP, {'x': -6, 'z': 36, 'act': {'type': 'pass', 'kind': 'loft', 'P': {'x': 0, 'z': 10}}})
+        film('trap', 3, 14)
+        # 胸トラップ：近くからの浮き球（遠くからの浮き球は、頭の高さで届いてヘディングになる）
+        pg.evaluate(PREP, {'x': -4, 'z': 22, 'act': {'type': 'pass', 'kind': 'loft', 'P': {'x': 0, 'z': 10}}})
         pg.evaluate("(() => { const M = window.__play.s.M; const m = M.teams[0].on.filter((q) => q !== M.me && q.role.g !== 'GK')[0]; m.kick.to = M.me; })()")
         film('chest', 5, 8)
         # ヘディング：サイドからのクロス（自分は相手ゴール前）
         pg.evaluate("""(() => { const L = window.__play, M = L.s.M, me = M.me; M.phase = 'play'; M.restart = null; me.x = 0; me.z = -44; me.vx = me.vz = 0; me.fx = 0; me.fz = -1; me.state = 'run';
           for (const T of M.teams) for (const q of T.on) if (q !== me && q.role.g !== 'GK' && Math.hypot(q.x - me.x, q.z - me.z) < 10) q.x += q.x > 0 ? 9 : -9;
           const m = M.teams[0].on.filter((q) => q !== me && q.role.g !== 'GK')[0]; m.x = -27; m.z = -44; m.vx = m.vz = 0; m.fx = 1; m.fz = 0;
-          L.E.testKick(M, m, { type: 'pass', kind: 'cross', P: { x: 0, z: -44 }, to: me }); })()""")
-        film('header', 4, 8)
+          L.E.testKick(M, m, { type: 'pass', kind: 'cross', P: { x: 0, z: -44 }, to: me }); const d = M.teams[1].on.find((q) => q.role.g === 'CB'); if (d) { d.x = 9; d.z = -46.5; } })()""")   # オフサイドにならないよう、相手の CB を自分より奥に
+        film('header', 3, 18)
         # スライディング：相手が持って前へ運ぶ → 自分から弾く
         pg.evaluate("""(() => { const L = window.__play, M = L.s.M, me = M.me, b = M.ball; M.phase = 'play'; M.restart = null; me.x = 0; me.z = -10; me.vx = me.vz = 0; me.state = 'run';
           const f = M.teams[1].on.filter((q) => q.role.g !== 'GK')[0]; f.x = 1.5; f.z = -7; f.vx = 0; f.vz = 3; f.state = 'run'; f.kick = null; b.owner = f; b.held = false; b.pin = null; b.x = f.x; b.z = f.z + 0.5; M.poss = 1;
           const dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz); L.E.humanAct(M, { type: 'slide', dir: { x: dx / d, z: dz / d } }); })()""")
         film('slide', 3, 8)
         # ゴールのあと喜ぶ：自分が 6m からがら空きのゴールへ
-        pg.evaluate("""(() => { const L = window.__play, M = L.s.M, me = M.me; me.x = 0; me.z = -46; me.fx = 0; me.fz = -1; me.vx = me.vz = 0;
+        pg.evaluate("""(() => { const L = window.__play, M = L.s.M, me = M.me; M.phase = 'play'; M.restart = null; me.x = 0; me.z = -46; me.fx = 0; me.fz = -1; me.vx = me.vz = 0;
           const gk = M.teams[1].on.find((q) => q.role.g === 'GK'); gk.x = 24; gk.z = -40; for (const q of M.teams[1].on) if (q !== gk && Math.hypot(q.x - me.x, q.z - me.z) < 12) q.x += 14;
           L.E.testKick(M, me, { type: 'shot', human: { tx: -2, ty: 0.5, power: 0.6 } }); })()""")
         film('celebrate', 8, 10)
-        print('出来事', pg.evaluate("window.__play.s.M.events.slice(-8).map((e) => e.type + (e.id === window.__play.s.M.me.id ? '*' : ''))"))
+        print('出来事', pg.evaluate("(() => { const M = window.__play.s.M; return [M.phase, M.ball.x.toFixed(1), M.ball.y.toFixed(1), M.ball.z.toFixed(1), M.events.slice(-12).map((e) => e.type + (e.id === M.me.id ? '*' : '') + (e.kind ? ':' + e.kind : ''))]; })()"))
         if errs: print('エラー', errs[:3])
         b.close()
 finally:
