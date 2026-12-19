@@ -86,12 +86,12 @@ export function teamAI(M, T) {
 }
 
 // ボールの道すじの上で、この選手がいちばん早く届く点（届かなければ止まる点）
-export function intercept(M, p, react = TUNE.reaction * (M.dif?.[p.team]?.react ?? 1)) {   // 難易度：相手の反応の遅れ
+export function intercept(M, p, react = TUNE.reaction * (M.dif?.[p.team]?.react ?? 1), maxY = 2.6) {   // 難易度：相手の反応の遅れ。maxY：これより高い所は受けられない（人の選手は頭の届く高さ）
   const b = M.ball, path = b.path, t0 = M.t - b.pathT;
   if (!path || Math.hypot(b.vx, b.vy, b.vz) < 0.8) return { x: b.x, z: b.z, t: reachT(p, b.x, b.z, react) };
   for (const s of path) {
     if (s.t < t0) continue;
-    if (s.y > 2.6) continue;
+    if (s.y > maxY) continue;
     if (reachT(p, s.x, s.z, react) <= s.t - t0) return { x: s.x, z: s.z, t: s.t - t0 };
   }
   const e = path[path.length - 1]; return { x: e.x, z: e.z, t: e.t - t0 };

@@ -226,12 +226,13 @@ export function matchScene(quality, cfg, hooks = {}) {
     const p = P.to, o = objs.get(p); if (!o || o.userData.mo || o.userData.moFor === b.pathT) return;
     if (Math.hypot(p.vx, p.vz) > MO_SLOW || p.state !== 'run') return;
     const now = M.t - b.pathT, tx = p.task === 'recv' ? p.tx : p.x, tz = p.task === 'recv' ? p.tz : p.z;
-    let s = null; for (const q of b.path) { if (q.t < now) continue; if (q.t - now > 0.7) break; if (Math.hypot(q.x - tx, q.z - tz) < 1.0) { s = q; break; } }
-    if (!s) return;
+    // さわる所：エンジンがさわるのはボールが体の 0.55〜0.9m に来たとき（engine.js の contacts）なので、0.75m に入った所の高さで決める（なければ 1.0m）
+    let s = null, s1 = null; for (const q of b.path) { if (q.t < now) continue; if (q.t - now > 0.7) break; const d = Math.hypot(q.x - tx, q.z - tz); if (d < 1.0 && !s1) s1 = q; if (d < 0.75) { s = q; break; } }
+    s = s || s1; if (!s) return;
     const eta = s.t - now, y = s.y;
     let id, at;
-    if (y > 1.55 && y < 2.7) { id = 'header'; at = 0.833; }
-    else if (y > 0.8) { id = 'trap_chest'; at = 0.43; }
+    if (y >= 1.45 && y < 2.7) { id = 'header'; at = 0.833; }   // 高さの区切りはエンジンと同じ（足 0.75 未満・胸 1.45 未満・頭）
+    else if (y >= 0.75) { id = 'trap_chest'; at = 0.43; }
     else { const sd = _side(o, s.x, s.z); id = sd > 0.08 ? 'trap_r' : sd < -0.08 ? 'trap_l' : p.foot === 'L' ? 'trap_l' : 'trap_r'; at = 0.4; }
     if (eta > (id === 'header' ? 0.6 : at) + 0.02) return;
     o.userData.moFor = b.pathT;
@@ -288,7 +289,7 @@ export function matchScene(quality, cfg, hooks = {}) {
   function setPieceCam() {
     const R = M.restart, me = M.me, b = M.ball;
     if (M.phase === 'dead' && R && R.taker === me && HUMAN_SET.has(R.type)) sp = { type: R.type, x: b.x, z: b.z, until: Infinity };
-    else if (sp && sp.until === Infinity) sp.until = me.state === 'kick' && me.kick?.setp ? Infinity : M.t + ({ corner: 5, penalty: 1.8, fk: 1.5 }[sp.type] ?? 0.5);   // 蹴ったボールの行き先を見せてから、切り替える
+    else if (sp && sp.until === Infinity) sp.until = me.state === 'kick' && me.kick?.setp ? Infinity : M.t + ({ corner: 5, penalty: 1.8, fk: 1.5, goalkick: 1.2 }[sp.type] ?? 0.5);   // 蹴ったボールの行き先を見せてから、切り替える
     if (!sp) return null;
     // CK のあとは、ボールがゴール前（相手のゴールから 30m 以内）にあって、キッカーがまだコーナーの近くにいるあいだ（5 秒まで）CK のカメラのまま
     if (sp.type === 'corner' && sp.until !== Infinity && (b.z > -HZ + 30 || Math.hypot(me.x - sp.x, me.z - sp.z) > 8)) sp.until = Math.min(sp.until, M.t);
@@ -298,9 +299,11 @@ export function matchScene(quality, cfg, hooks = {}) {
     if (sp.type === 'penalty') { look = new THREE.Vector3(0, 1.0, -HZ); back = 7.4; up = 2.3; fov = 58; }
     else if (sp.type === 'fk') { const d = Math.hypot(bx, bz + HZ); look = d < 40 ? new THREE.Vector3(0, 1.1, -HZ) : new THREE.Vector3(bx * 0.4, 0, Math.max(-HZ + 8, bz - 30)); back = 7; up = 3.0; fov = d < 40 ? 60 : 66; }
     else if (sp.type === 'corner') { look = new THREE.Vector3(Math.sign(bx) * 2.5, 0.4, -HZ + 5); back = 7; up = 2.7; fov = 64; }   // 後ろは広告の板まで（下で止める）。低めから、ボールとゴール前が入るように
+    else if (sp.type === 'goalkick') { look = new THREE.Vector3(bx * 0.3, 0, bz - 16); back = 7.5; up = 5.2; fov = 68; }   // 自分が GK のゴールキック：ボールの後ろの高めから、前の味方まで（ボールは画面の下 4 分の 1 に）
     else { look = new THREE.Vector3(bx * 0.45, 0, Math.max(-HZ + 6, bz - 13)); back = 6.5; up = 3.0; }
     const [ux, uz] = unit(look.x - bx, look.z - bz);
-    const pos = new THREE.Vector3(Math.max(-HX - 4, Math.min(HX + 4, bx - ux * back)), up, Math.max(-HZ - 4.8, Math.min(HZ + 5, bz - uz * back)));
+    const side = sp.type === 'goalkick' ? (Math.sign(bx) || 1) * 1.4 : 0;   // ゴールキック：ボールの後ろに立つ GK でボールが隠れないよう、外へ少しずらす
+    const pos = new THREE.Vector3(Math.max(-HX - 4, Math.min(HX + 4, bx - ux * back - uz * side)), up, Math.max(-HZ - 4.8, Math.min(HZ + 5, bz - uz * back + ux * side)));
     return { pos, look, fov };
   }
 
