@@ -17,8 +17,9 @@ export { kitFor, teamKits, clubKit };
 
 const aspect = () => { const { w, h } = appSize(); return w / h; };
 // public/motions の動き（anim.play）：GK の横っ飛びと起き上がり（練習のセービングと同じ）、トラップ（足・胸）、ヘディング、スライディング、ゴールのあとの喜び。
+// 走り（run_jog）は anim.js がゆっくり走るときに手で作る走りへ重ねる（RUN_MO）。
 // 読めなければ、前の描き方（GK は横に倒れる、ほかは走りと蹴りだけ）
-const MOTIONS = ['gk_dive_r', 'gk_dive_l', 'gk_getup', 'gk_getup_l', 'trap_r', 'trap_l', 'trap_chest', 'header', 'slide_r', 'slide_l', 'celebrate'];
+const MOTIONS = ['gk_dive_r', 'gk_dive_l', 'gk_getup', 'gk_getup_l', 'trap_r', 'trap_l', 'trap_chest', 'header', 'slide_r', 'slide_l', 'celebrate', 'run_jog'];
 let gkClips = null;
 const loadGkClips = () => gkClips || (gkClips = preloadMotions(MOTIONS).then((c) => (gkClips = c)));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

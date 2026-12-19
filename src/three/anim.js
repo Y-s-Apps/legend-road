@@ -3,7 +3,7 @@
 // 使い方：毎フレーム anim.update(dt, 速さ m/s)。向きと位置は呼ぶ側が root に入れる。蹴るときは anim.kick({ type, foot, power })
 //   anim.play('gk_dive_r', { from, rate, blendIn, blendOut, hold, rootScale, root, lock, onEvent })：動きを再生（読み終わっていなければ null。先に preloadMotions）。
 //   再生中は anim.update が進める。腰の前後左右の動き（root）は root の位置に足すので、呼ぶ側は毎コマ root の位置を入れなおしてから update を呼ぶ
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3, Quaternion } from 'three';
 import { playClip, tickAuto, stopClips, fadeClips, isClipPlaying, clipNow, preloadClips } from './clip.js';
 export { preloadClips as preloadMotions };
 const M = new Matrix4(), V = new Vector3();
@@ -140,6 +140,31 @@ const KICKS = {
 
 const SOLE = [[0, -0.08, 0.066], [0, -0.08, -0.11], [0, -0.058, -0.196]];   // 足の骨から見た、かかと・母指球・つま先の裏
 
+// ---- モーションキャプチャの走り（public/motions/run_jog.json。CMU の 35_17）----
+// 手で作る走りの位相（this.phase）に合わせて、CMU のジョグの姿勢を重ねる。足の運び（1周期で進む長さ）は手で作る走りのまま（stride）。
+// 位相 0（左のももがいちばん前）＝ CMU の 19 コマめ（左のももがいちばん前）。速さ 1.2〜2.0 m/s で入り、4.5〜5.1 m/s で手で作る速い走りへ戻す（混ぜている間は足がすべりやすいので、短く）
+// （CMU の全力疾走 run_sprint は 1周期 11 コマで歩幅が短く、足がすべるので使わない）。
+// mocap のコマごとのぶれ（ひざ・足首で 1 コマ 20〜35°）は、読みこんだときに前後のコマと混ぜてならす（ループなので先頭と最後もつなぐ）
+export const RUN_MO = { id: 'run_jog', t0: 19 / 30, in: [1.2, 2.0], out: [4.5, 5.1], on: true };
+const _qa = new Quaternion(), _qb = new Quaternion(), _qr = new Quaternion();
+function runCycle() {
+  const c = clipNow(RUN_MO.id); if (!c) return null;
+  if (c._sm) return c._sm;
+  const n = c.frames, sm = {};
+  for (const [bn, arr] of Object.entries(c.rot)) {
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = arr[(i - 1 + n) % n], b = arr[i], d = arr[(i + 1) % n];
+      // 3 つの重みつき平均（0.25・0.5・0.25）。向きの逆な四元数は符号をそろえてから
+      const sa = a.dot(b) < 0 ? -1 : 1, sd = d.dot(b) < 0 ? -1 : 1;
+      const q = new Quaternion(0.25 * sa * a.x + 0.5 * b.x + 0.25 * sd * d.x, 0.25 * sa * a.y + 0.5 * b.y + 0.25 * sd * d.y, 0.25 * sa * a.z + 0.5 * b.z + 0.25 * sd * d.z, 0.25 * sa * a.w + 0.5 * b.w + 0.25 * sd * d.w);
+      out[i] = q.normalize();
+    }
+    sm[bn] = out;
+  }
+  return (c._sm = { rot: sm, n, fps: c.fps, dur: n / c.fps, names: Object.keys(sm) });
+}
+
 export class Anim {
   constructor(root, bones) {
     this.root = root; this.B = bones; this.p = new Float32Array(N); this.q = new Float32Array(N); this.g = {};
@@ -147,7 +172,7 @@ export class Anim {
     // 骨の長さは、渡された骨から読む（手作りの体と、MPFB2 から作った体で、腰の高さや脚の長さがちがう）
     const hy = bones.hips.position.y, L0 = -bones.legL.position.y, L1 = -bones.shinL.position.y, L2 = -bones.footL.position.y;
     this.dim = { hy, L1, L2, base: hy - L0 - L1 - L2 + L0 };   // base＝足首の高さ＋腰から股関節までの下がり
-    this.mode = 'move'; this.jw = 0; this.gw = 0; this.k = null; this.onKick = null; this.y = hy; this.yT = hy;
+    this.mode = 'move'; this.jw = 0; this.gw = 0; this.k = null; this.kw = 0; this.kc = 0; this.wc = 0; this.runMo = RUN_MO.on; this.onKick = null; this.y = hy; this.yT = hy;
     this._slide = new Vector3(); this.lock = null; this.yA = hy;
     for (const n of ['armL', 'armR', 'legL', 'legR']) bones[n].rotation.order = 'XZY';   // ひねり → 開き → 振り
     bones.hips.rotation.order = 'YXZ';
@@ -248,10 +273,11 @@ export class Anim {
     }
 
     // --- 蹴る ---
+    this.kw = 0;
     if (this.k && (this.k.t += dt) > 0) {
       const k = this.k, d = k.d, q = this.q;
       if (!k.done && k.t >= d.hit) { k.done = true; this.onKick?.(k); }
-      const w = smooth(0, 0.09, k.t) * (1 - smooth(d.dur - 0.2, d.dur, k.t));
+      const w = smooth(0, 0.09, k.t) * (1 - smooth(d.dur - 0.2, d.dur, k.t)); this.kw = w;
       for (let i = 0; i < N; i++) q[i] = p[i];
       for (const n in d.k) q[I[n]] = key(k.t, d.k[n]);
       if (k.left) { for (const [a, b] of SWAP) { const x = q[I[a]]; q[I[a]] = q[I[b]]; q[I[b]] = x; } for (const n of NEG) q[I[n]] = -q[I[n]]; }
@@ -274,6 +300,20 @@ export class Anim {
     // 足首：地面に着いているあいだは足の裏を水平に保つ
     B.footL.rotation.x = p[I.flatL] * (p[I.shinL] - p[I.legLx] - p[I.hipsRx]) + p[I.footL];
     B.footR.rotation.x = p[I.flatR] * (p[I.shinR] - p[I.legRx] - p[I.hipsRx]) + p[I.footR];
+    // モーションキャプチャの走りを重ねる（構え・蹴るあいだは、その重みのぶん弱く）
+    // 蹴るときは、蹴る動きより少し早く（蹴り始めを待つあいだから 0.15 秒で）ジョグの姿勢を消す（前かがみから蹴る姿勢へ急に変わらないように）
+    const kt = this.k ? (this.k.t < this.k.d.dur - 0.2 ? 1 : 1 - smooth(this.k.d.dur - 0.2, this.k.d.dur, this.k.t)) : 0;
+    this.kc = kt > this.kc ? Math.min(kt, this.kc + dt / 0.15) : kt;
+    const wc = this.runMo ? smooth(RUN_MO.in[0], RUN_MO.in[1], s) * (1 - smooth(RUN_MO.out[0], RUN_MO.out[1], s)) * (1 - st) * (1 - Math.max(this.kw, this.kc)) : 0;
+    this.wc = wc;
+    if (wc > 0.002) {
+      const C = runCycle();
+      if (C) {
+        const u = (((ph % TAU) + TAU) % TAU) / TAU, f = ((RUN_MO.t0 + u * C.dur) * C.fps) % C.n, i0 = Math.floor(f), i1 = (i0 + 1) % C.n, a = f - i0;
+        for (const bn of C.names) { const b = B[bn]; if (!b) continue; _qa.copy(C.rot[bn][i0]).slerp(C.rot[bn][i1], a); b.quaternion.slerp(_qa, wc); }
+        if (roll) { _qr.setFromAxisAngle(V.set(0, 0, 1), roll * wc); B.hips.quaternion.multiply(_qr); }   // 曲がるときの内への傾きは残す
+      } else this.wc = 0;
+    }
     // 腰の高さ：足が着いているあいだは足の裏から決める。両足が浮いているあいだは、離れた高さから次に着く高さへ山なりにつなぐ
     const yp = this.plant(); let y = yp;
     this._slide.set(0, 0, 0);
@@ -294,7 +334,7 @@ export class Anim {
       return;
     }
     this.lock = null;
-    const uL = wrap2(ph), uR = wrap2(ph + Math.PI), fly = wl > 0.5 && st < 0.5 && !(this.k && this.k.t > 0) && !inStance(uL, g) && !inStance(uR, g);
+    const uL = wrap2(ph), uR = wrap2(ph + Math.PI), fly = this.wc < 0.5 && wl > 0.5 && st < 0.5 && !(this.k && this.k.t > 0) && !inStance(uL, g) && !inStance(uR, g);   // モーションキャプチャの走りは、低いほうの足の裏で決める
     if (fly) {
       const uA = uL > g.ft && uL < 1 + g.fs ? uL : uR, uf = clamp((uA - g.ft) / (1 + g.fs - g.ft), 0, 1);
       const ths = g.thO + g.thA * Math.cos(Math.PI * g.fs) + p[I.hipsRx], ys = this.dim.base + this.dim.L1 * Math.cos(ths) + this.dim.L2 * Math.cos(ths - 0.5 * g.knT);

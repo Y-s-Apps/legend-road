@@ -49,6 +49,8 @@ export function labScene() {
       camera.position.set(px + a[0] * d, h + d * 0.08, pz + a[1] * d); camera.lookAt(px, h, pz);
       camera.aspect = aspect(); camera.updateProjectionMatrix();
     },
+    // public/motions の動きを先に読む（モーションキャプチャの走り run_jog・蹴る shot_r など。読むまでは手で作る動き）
+    async motions(ids) { const { preloadMotions } = await import('./anim.js'); return preloadMotions(ids); },
     // 画像を読む（顔の画像を o.face などに渡すため）
     img(url) { return new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = url; }); },
     // 外部で作った GLB を読んで出す（src は URL か ArrayBuffer）
