@@ -1,7 +1,7 @@
 // 選手作成：名前 → ポジション → 見た目 → 能力 → かくにん。画面の上は3Dの選手（タイトルの場面のカメラを寄せる）
 import { h, ui, $, toast } from '../ui.js';
 import { POSITIONS, makeAttrs, overall, shownAttrs, JA, weightOf } from '../career/attrs.js';
-import { ORIGIN, FREE_POINTS, FREE_MAX } from '../career/career.js';
+import { ORIGIN, FREE_MAX, BOTH_COST, freePoints, footName } from '../career/career.js';
 import { HAIR_STYLES, HAIR_COLORS, FACES, SKINS, RACES, EYE_COLORS } from '../three/looks.js';
 import './career.css';
 
@@ -24,7 +24,7 @@ export function showCreate({ scene, onDone, onBack, draft }) {
   const sync3d = () => {
     const top = $('.mk-top', el).getBoundingClientRect(), H = el.getBoundingClientRect().height || innerHeight;
     scene.view(feet ? 'feet' : faceView ? 'face' : 'body', { top: top.top / H, bottom: top.bottom / H });
-    scene.setMe({ ...p.look, height: p.height / 100, name: p.back || null, num: null });
+    scene.setMe({ ...p.look, height: p.height / 100, num: null });
     $('#cam', el).textContent = faceView && !feet ? '全身' : '顔';
   };
   $('#cam', el).addEventListener('click', () => { faceView = feet ? true : !faceView; feet = false; sync3d(); });
@@ -57,21 +57,16 @@ export function showCreate({ scene, onDone, onBack, draft }) {
     () => {
       const last = h(`<input class="inp" maxlength="6" placeholder="例：山田" autocomplete="off" value="${esc(p.last)}" aria-label="姓">`);
       const first = h(`<input class="inp" maxlength="6" placeholder="例：太郎" autocomplete="off" value="${esc(p.first)}" aria-label="名">`);
-      const back = h(`<input class="inp" maxlength="12" placeholder="例：YAMADA" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" lang="en" value="${esc(p.back)}" aria-label="背中の表記">`);
       last.addEventListener('input', () => { p.last = last.value.trim(); });
       first.addEventListener('input', () => { p.first = first.value.trim(); });
-      // 日本語の入力（変換中）に value を書きかえると、iPhone では確定のたびに文字が増える → 変換中はさわらず、確定してから英字だけにする
-      const fixBack = () => { const v = back.value.replace(/[Ａ-Ｚａ-ｚ．－　]/g, (c) => (c === '　' ? ' ' : String.fromCharCode(c.charCodeAt(0) - 0xfee0))).toUpperCase().replace(/[^A-Z .\-]/g, '').slice(0, 12); if (v !== back.value) back.value = v; p.back = v.trim(); sync3d(); };
-      back.addEventListener('input', (e) => { if (e.isComposing) return; fixBack(); });
-      back.addEventListener('compositionend', () => setTimeout(fixBack, 0));
-      back.addEventListener('blur', fixBack);
       const two = h('<div class="two"></div>'); two.append(field('姓', last), field('名', first));
-      body.append(two, field('背中の表記', back, 'ユニフォームの背中に入る名前です。英字で12文字まで。'));
+      body.append(two);   // 背中の名前は出さない（2026-12-18、ゆうてぃー「統一して欲しい」。全員に出すときは公式の英語表記で全員を確かめてから）
     },
     // 2. ポジション・利き足・身長・出身
     () => {
       body.append(field('ポジション', chips('', POSITIONS.map((x) => ({ id: x.id, label: `${x.id}<small>${x.name}</small>` })), p.pos, (v) => { p.pos = v; p.bonus = {}; })));
-      body.append(field('利き足', chips('', [{ id: 'R', label: '右足' }, { id: 'L', label: '左足' }], p.foot, (v) => { p.foot = v; })));
+      body.append(field('利き足', chips('c3', [{ id: 'R', label: '右足' }, { id: 'L', label: '左足' }, { id: 'B', label: `両足<small>能力 −${BOTH_COST}</small>` }], p.foot, (v) => { p.foot = v; if (used() > freePoints(p.foot)) p.bonus = {}; }),
+        `両足は、逆の足で蹴ってもずれが増えません。そのかわり能力に振れるポイントが${BOTH_COST}減ります。`));
       const hl = h(`<p class="l">身長 <b>${p.height}cm</b></p>`), rg = h(`<input type="range" min="165" max="195" step="1" value="${p.height}" aria-label="身長">`);
       rg.addEventListener('input', () => { p.height = +rg.value; $('b', hl).textContent = `${p.height}cm`; p.bonus = {}; sync3d(); });
       const f = h('<div class="fl"></div>'); f.append(hl, rg, h('<p class="note">高いほどヘディングとジャンプに強く、低いほど速く動けます。</p>')); body.append(f);
@@ -95,15 +90,15 @@ export function showCreate({ scene, onDone, onBack, draft }) {
       faceView = false; sync3d();
       const left = h('<div class="pts-left"><p>振れるポイント</p><p><span class="v"></span> <span class="muted">／ 総合 <b class="num" id="ovr"></b></span></p></div>');
       const list = h('<div class="attrs card pad"></div>');
-      body.append(h(`<p class="note muted" style="font-size:12px;line-height:1.6">ポジションの型に、好きな能力へ${FREE_POINTS}ポイントを足せます（1つの能力に${FREE_MAX}まで）。</p>`), left, list);
+      body.append(h(`<p class="note muted" style="font-size:12px;line-height:1.6">ポジションの型に、好きな能力へ${freePoints(p.foot)}ポイントを足せます（1つの能力に${FREE_MAX}まで${p.foot === 'B' ? `。両足のぶん${BOTH_COST}少ない` : ''}）。</p>`), left, list);
       const draw = () => {
-        const a = attrsNow(); $('.v', left).textContent = FREE_POINTS - used(); $('#ovr', left).textContent = overall(a, p.pos);
+        const a = attrsNow(); $('.v', left).textContent = freePoints(p.foot) - used(); $('#ovr', left).textContent = overall(a, p.pos);
         list.innerHTML = '';
         const top = shownAttrs(p.pos).map((k) => [k, weightOf(k, p.pos)]).sort((x, y) => y[1] - x[1]).slice(0, 5).map((x) => x[0]);
         for (const k of shownAttrs(p.pos)) {
           const bv = p.bonus[k] || 0;
           const row = h(`<div class="attr"><p class="n">${JA[k]}${top.includes(k) ? '<small>総合力によく効く</small>' : ''}</p><p class="v">${a[k]}</p>
-            <div class="step"><button aria-label="${JA[k]}を下げる" ${bv ? '' : 'disabled'}>−</button><span>${bv ? '+' + bv : ''}</span><button aria-label="${JA[k]}を上げる" ${bv < FREE_MAX && used() < FREE_POINTS ? '' : 'disabled'}>＋</button></div></div>`);
+            <div class="step"><button aria-label="${JA[k]}を下げる" ${bv ? '' : 'disabled'}>−</button><span>${bv ? '+' + bv : ''}</span><button aria-label="${JA[k]}を上げる" ${bv < FREE_MAX && used() < freePoints(p.foot) ? '' : 'disabled'}>＋</button></div></div>`);
           const [dn, up] = row.querySelectorAll('button');
           dn.addEventListener('click', () => { p.bonus[k] = bv - 1; if (!p.bonus[k]) delete p.bonus[k]; draw(); });
           up.addEventListener('click', () => { p.bonus[k] = bv + 1; draw(); });
@@ -117,14 +112,14 @@ export function showCreate({ scene, onDone, onBack, draft }) {
       const a = attrsNow(), pos = POSITIONS.find((x) => x.id === p.pos), o = ORIGIN[p.origin];
       const hs = HAIR_STYLES.find((x) => x.id === p.look.hairStyle)?.name, fc = FACES.find((x) => x.id === p.look.faceShape)?.name, rc = RACES.find((x) => x.id === (p.look.race || 'as'))?.name;
       body.append(h(`<dl class="confirm card pad">
-        <dt>名前</dt><dd>${esc(p.last)} ${esc(p.first)}（${esc(p.back)}）</dd>
+        <dt>名前</dt><dd>${esc(p.last)} ${esc(p.first)}</dd>
         <dt>ポジション</dt><dd>${pos.id}・${pos.name}</dd>
-        <dt>利き足</dt><dd>${p.foot === 'L' ? '左足' : '右足'}</dd>
+        <dt>利き足</dt><dd>${footName(p.foot)}</dd>
         <dt>身長</dt><dd>${p.height}cm</dd>
         <dt>出身</dt><dd>${o.name}・${o.age}歳</dd>
         <dt>見た目</dt><dd>${hs}・${fc}・${rc}</dd>
         <dt>総合力</dt><dd class="num" style="font-size:20px">${overall(a, p.pos)}</dd></dl>`));
-      if (used() < FREE_POINTS) body.append(h(`<p class="note" style="font-size:12px;color:var(--gold)">能力のポイントが ${FREE_POINTS - used()} 残っています。</p>`));
+      if (used() < freePoints(p.foot)) body.append(h(`<p class="note" style="font-size:12px;color:var(--gold)">能力のポイントが ${freePoints(p.foot) - used()} 残っています。</p>`));
       body.append(h('<p class="note muted" style="font-size:12px;line-height:1.6">このあと、J1の3クラブからオファーが届きます。</p>'));
     },
   ];
@@ -132,7 +127,6 @@ export function showCreate({ scene, onDone, onBack, draft }) {
   const valid = () => {
     if (step === 0) {
       if (!p.last || !p.first) return '姓と名を入れてください';
-      if (!/[A-Z]/.test(p.back)) return '背中の表記を英字で入れてください';
     }
     return null;
   };

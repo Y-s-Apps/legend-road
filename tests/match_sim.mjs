@@ -26,12 +26,12 @@ if (mode === 'one') {
   const evs = {}; for (const e of S.events) evs[e.type] = (evs[e.type] || 0) + 1; console.log(evs);
 }
 if (mode === 'many' || mode === 'strength' || mode === 'rating') {
-  const n = +(args[0] || 50), ids = D.clubs.map((c) => c.id), tot = { g: 0, sh: 0, on: 0, pa: 0, pok: 0, w: 0, d: 0, l: 0, fouls: 0, y: 0, r: 0, of: 0, ck: 0, xg: 0, pen: 0 };
+  const n = +(args[0] || 50), off = +(process.env.OFF || 0), ids = D.clubs.map((c) => c.id), tot = { g: 0, sh: 0, on: 0, pa: 0, pok: 0, w: 0, d: 0, l: 0, fouls: 0, y: 0, r: 0, of: 0, ck: 0, xg: 0, pen: 0 };
   const rat = []; const t0 = Date.now(); let sw = { s: 0, d: 0, w: 0 };
   for (let i = 0; i < n; i++) {
     let h = ids[(i * 7) % 20], a = ids[(i * 13 + 5) % 20]; if (h === a) a = ids[(i * 13 + 6) % 20];
     if (mode === 'strength') { const s = [...D.clubs].sort((x, y) => y.strength - x.strength); h = s[i % 3].id; a = s[17 + (i % 3)].id; if (i % 2) [h, a] = [a, h]; }
-    const S = summary(simulate(cfgFor(h, a, 1000 + i)));
+    const S = summary(simulate(cfgFor(h, a, 1000 + off + i)));
     const [A, B] = S.teams; tot.g += S.score[0] + S.score[1]; tot.sh += A.shots + B.shots; tot.on += A.onT + B.onT; tot.pa += A.passes + B.passes; tot.pok += A.passOk + B.passOk;
     tot.fouls += A.fouls + B.fouls; tot.y += A.yellow + B.yellow; tot.r += A.red + B.red; tot.of += A.offsides + B.offsides; tot.ck += A.corners + B.corners; tot.xg += A.xg + B.xg;
     tot.w += S.score[0] > S.score[1]; tot.d += S.score[0] === S.score[1]; tot.l += S.score[0] < S.score[1];

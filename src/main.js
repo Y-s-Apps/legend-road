@@ -82,7 +82,8 @@ async function playPractice(menu, s) {
   const [P, { clubKit }, { club }] = await Promise.all([import('./practice/index.js'), import('./three/kits.js'), import('./career/data.js')]);
   const me = s.me, c = me.club ? club(me.club) : null;
   return runPracticeWith(P, menu, {
-    me: { pos: me.pos, foot: me.foot || 'R', attrs: { ...me.attrs }, ovr: me.ovr, cond: me.cond, age: me.age, look: me.look, num: me.num, name: [me.last, me.first].filter(Boolean).join(' ') },
+    // foot：練習のメニューは右か左で作ってあるので、両足（B）は右で。背中の名前はだれにも出さない（背番号だけ）
+    me: { pos: me.pos, foot: me.foot === 'L' ? 'L' : 'R', attrs: { ...me.attrs }, ovr: me.ovr, cond: me.cond, age: me.age, look: me.look, num: me.num, name: [me.last, me.first].filter(Boolean).join(' ') },
     kit: { field: clubKit(c ? { club: c.id, colors: c.colors } : ['#c8ff2e', '#0a1406'], false), gk: { shirt: '#e3c21a', trim: '#1a1a1e', shorts: '#1a1a1e', socks: '#e3c21a', sockTrim: '#1a1a1e', ink: '#1a1a1e', gk: 1 } },
     seed: (s.rng ^ (s.wk || 0) * 7919) >>> 0, audio,
   });

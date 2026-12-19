@@ -22,9 +22,13 @@ function withRng(s, fn) { const r = makeRng(s.rng); const out = fn(r); s.rng = r
 export const withRngPublic = withRng;
 
 // ---- 選手作成 ----
-// profile：{ last, first, back, pos, foot('R'|'L'), height, origin('hs'|'univ'), look:{...}, bonus:{能力:+n}（自由に振る10ポイント） }
+// profile：{ last, first, back, pos, foot('R'|'L'|'B'＝両足), height, origin('hs'|'univ'), look:{...}, bonus:{能力:+n}（自由に振る10ポイント） }
 export const ORIGIN = { hs: { age: 18, base: 52, name: '高卒' }, univ: { age: 22, base: 60, name: '大卒' } };
 export const FREE_POINTS = 10, FREE_MAX = 4;     // 1つの能力に振れるのは +4 まで
+// 両足（逆足がない）を選ぶと、自由に振れるポイントが3減る
+export const BOTH_COST = 3;
+export const freePoints = (foot) => FREE_POINTS - (foot === 'B' ? BOTH_COST : 0);
+export const footName = (foot) => (foot === 'L' ? '左足' : foot === 'B' ? '両足' : '右足');
 
 export function newCareer(profile, seed = Date.now() >>> 0) {
   applyWorld(null);   // ほかの選手は 26/27 の姿から
