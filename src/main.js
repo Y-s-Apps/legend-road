@@ -12,7 +12,7 @@ import * as BODY from './three/body.js';
 import { showTitle } from './screens/title.js';
 import { showCameraTest } from './screens/camtest.js';
 import { initPWA } from './pwa.js';
-import { h, toast, sheets } from './ui.js';
+import { h, toast, sheets, sheet, ask } from './ui.js';
 import { audio } from './audio.js';
 import { pickSlot } from './screens/slots.js';
 import { latestSlot } from './career/save.js';
@@ -36,7 +36,7 @@ function goTitle() {
   stage.paused = false;
   title = titleScene(quality());
   stage.show(title.scene, title.camera, title.update);
-  showTitle({ onCameraTest: goWatch, onPlay: goPlay, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null) });
+  showTitle({ onCameraTest: goWatch, onPlay: goPlay, onTutorial: goTutorialFromTitle, onNew: goNew, onContinue: goContinue, latest: latestSlot().catch(() => null) });
 }
 
 // ---- キャリア（選手データが重いので、使うときに読みこむ） ----
@@ -145,16 +145,28 @@ async function goWatch() {
 }
 
 // 3Dの試合（自分を操作する）を始める。cfg：createMatch に渡すもの（cfg.me あり）。ends：試合終了のボタン。onEnd(summary)：終わったとき
-async function startLive({ cfg, meInfo, name, ends, tag, wx, onBack, onAgain, onEnd }) {
+// 右上のメニュー：続ける・操作方法・quit（onBack。quit はその文字）。mode：操作の型（なければ設定）。tut：チュートリアル（src/screens/tutorial.js が L.onFrame・L.paused を使う）
+async function startLive({ cfg, meInfo, name, ends, tag, wx, onBack, onAgain, onEnd, quit = 'タイトルに戻る', mode: modeIn, tut = false }) {
   const [{ matchScene, teamKits }, { showPlay }, { createControls }, { makeOverlay }, { toScreen }, E, { setEar }] = await Promise.all([
     import('./three/matchview.js'), import('./screens/play.js'), import('./play/controls.js'), import('./play/overlay.js'), import('./play/ground.js'), import('./match/engine.js'), import('./screens/msound.js'),
   ]);
   const kits = teamKits(cfg.teams[0], cfg.teams[1]);
   cfg.teams.forEach((t, i) => { t.kit = kits[i]; });
   cfg.difficulty ??= settings.get('difficulty');   // 難易度（設定。相手の反応と寄せ。engine.js）
-  const mode = settings.get('control') === 'easy' ? 'easy' : 'standard';   // 操作の型（設定。スタンダード／かんたん）
+  const mode = modeIn || (settings.get('control') === 'easy' ? 'easy' : 'standard');   // 操作の型（設定。スタンダード／かんたん）
   const gkMe = cfg.teams[0].xi.some((x) => x.p.id === cfg.me && x.role.g === 'GK') || meInfo.pos === 'GK';   // 自分が GK（操作はスタンダードと同じ。案内と記録を GK 用に）
-  const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onAgain, ends, tag, wx, easy: mode === 'easy' && !gkMe, gk: gkMe });
+  // メニュー（試合は止まる）：続ける・操作方法・やめる
+  const openMenu = () => {
+    if (sheets.open > 0 || L.paused) return;
+    const body = h(`<div class="pmenu"><button class="btn primary" data-k="go">続ける</button><button class="btn" data-k="man">操作方法を見る</button><button class="btn" data-k="quit">${quit}</button></div>`);
+    let pick = null;
+    body.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => { pick = b.dataset.k; close(); }));
+    const close = sheet(tut ? 'チュートリアル' : 'メニュー', body, () => {
+      if (pick === 'man') import('./screens/manual.js').then((m) => m.openManual({ tab: gkMe ? 'gk' : mode }));
+      if (pick === 'quit') onBack?.();
+    });
+  };
+  const P = showPlay({ teams: cfg.teams, me: meInfo, name, onBack, onMenu: openMenu, onAgain, ends, tag, wx, easy: mode === 'easy' && !gkMe, gk: gkMe, tut });
   const s = matchScene(quality(), cfg, P.hooks), ov = makeOverlay(s.scene);
   setEar(s.camera);   // 観客の声（アウェイ席）の左右の向きはカメラから
   const ctl = createControls(P.pad, s, ov, { mode, act: P.act, slow: P.slow, stick: P.stick, duel: P.duel, duelHit: P.duelHit, duelResult: P.duelResult, duelNext: P.duelNext, setpiece: P.setpiece, stickCenter: P.stickCenter, gk: P.gk });
@@ -162,27 +174,66 @@ async function startLive({ cfg, meInfo, name, ends, tag, wx, onBack, onAgain, on
   // ベンチから：出番までは画面なしで進める（そのあいだの出来事は出さない）
   if (s.M.me && !s.M.me.on) { while (!s.M.me.on && s.M.phase !== 'end') E.step(s.M, 1 / 30); s.skipEvents(); }
   let done = false, alive = true;
+  const L = {
+    s, ctl, ov, P, E,
+    paused: false,     // チュートリアルのカードが出ているあいだ（試合を止める）
+    onFrame: null,     // 毎フレーム (dt, k)：チュートリアル
+    // 残りを画面なしで最後まで進めて、結果を返す（途中でやめたとき）
+    finish() { s.M.drill = null; while (s.M.phase !== 'end') { E.humanInput(s.M, { stick: null }); E.step(s.M, 1 / 30); } return E.summary(s.M); },
+    stop() { alive = false; ctl.destroy(); },
+  };
   stage.paused = false;
   stage.show(s.scene, s.camera, (dt) => {
-    if (!alive || sheets.open > 0) return;   // 「試合をやめますか？」が出ているあいだは試合を止める
-    s.setSlow(ctl.frame(dt)); s.update(dt);
+    if (!alive || sheets.open > 0 || L.paused) return;   // メニュー・「試合をやめますか？」・チュートリアルのカードが出ているあいだは試合を止める
+    const k = ctl.frame(dt); s.setSlow(k); s.update(dt);
+    L.onFrame?.(dt, k);
     const b = s.ball.position; P.ball(toScreen(s.camera, P.pad, b.x, b.y, b.z));
     if (s.M.phase === 'end' && !done) { done = true; const sum = E.summary(s.M); P.result(sum, s.M.me); onEnd?.(sum); }
   });
-  const L = {
-    s, ctl, ov, P, E,
-    // 残りを画面なしで最後まで進めて、結果を返す（途中でやめたとき）
-    finish() { while (s.M.phase !== 'end') { E.humanInput(s.M, { stick: null }); E.step(s.M, 1 / 30); } return E.summary(s.M); },
-    stop() { alive = false; ctl.destroy(); },
-  };
   window.__play = L;
   return L;
 }
 
+// ---- チュートリアル（はじめて試合をするとき。src/play/tutorial.js・src/screens/tutorial.js） ----
+// track：'standard'｜'easy'｜'gk'。自分が GK なら gk、ほかは設定の操作の型
+const trackOf = (gk) => (gk ? 'gk' : settings.get('control') === 'easy' ? 'easy' : 'standard');
+// チュートリアルを遊ぶ。next：終わりのカードの「次へ」の文字。戻り値 'next'｜'quit'
+async function goTutorial(track, { next } = {}) {
+  const [{ exhibition }, clubsJ, playersJ, ED, T] = await Promise.all([import('./match/setup.js'), import('./data/clubs.json'), import('./data/players.json'), import('./edit.js'), import('./screens/tutorial.js')]);
+  const clubs = ED.editClubs(clubsJ.default), players = ED.editPlayers(playersJ.default);
+  const ids = clubs.map((c) => c.id), hm = ids[Math.floor(Math.random() * ids.length)]; let aw = hm; while (aw === hm) aw = ids[Math.floor(Math.random() * ids.length)];
+  const cfg = exhibition(clubs, players, hm, aw, { halfMin: 4, seed: 4242 });
+  Object.assign(cfg, { weather: 'sun', night: false, difficulty: 'normal' });   // 見やすい昼の晴れ。相手の強さはふつう
+  const xi = cfg.teams[0].xi, mine = track === 'gk' ? xi.find((x) => x.role.g === 'GK') : xi.find((x) => x.role.g === 'CF') || xi.find((x) => x.role.g === 'AM') || xi[10];
+  cfg.me = mine.p.id; cfg.meSet = 'all';
+  const tut = settings.get('tutorial') || {}; settings.set('tutorial', { ...tut, [track]: true });   // やった（はじめての試合の前に、もう聞かない）
+  const name = (id) => players.find((p) => p.id === id)?.name ?? '';
+  return new Promise((resolve) => {
+    let L = null, out = false;
+    const done = (v) => { if (out) return; out = true; L?.stop(); audio.quiet(); resolve(v); };
+    startLive({ cfg, name, meInfo: { name: mine.p.name, num: mine.p.num, pos: mine.p.pos_detail || mine.p.pos }, mode: track === 'easy' ? 'easy' : 'standard', tut: true,
+      quit: 'チュートリアルをやめる', onBack: () => L?.quitTutorial?.() })
+      .then((x) => { L = x; T.runTutorial(L, track, { next, onDone: done }); });
+  });
+}
+// はじめて試合をするとき（その操作の型で）：チュートリアルをするか聞く。1回だけ。テスト（navigator.webdriver）では聞かない（window.__tutorialTest で聞く）
+async function firstTutorial(track) {
+  if ((settings.get('tutorial') || {})[track] || (navigator.webdriver && !window.__tutorialTest)) return;
+  const tut = settings.get('tutorial') || {}; settings.set('tutorial', { ...tut, [track]: true });
+  const yes = await ask('はじめての試合', `まずは 操作の<b>チュートリアル</b>を<wbr>やってみますか？（約${track === 'gk' ? 1 : 2}分）<br><small style="color:var(--sub)">あとからでも、<wbr>タイトルの「試合をする」で できます。<wbr>操作方法は 試合の右上のメニューで いつでも見られます</small>`, 'やってみる', false, 'とばす');
+  if (yes) await goTutorial(track, { next: '試合をはじめる' });
+}
+// タイトルの「試合をする」→「操作を練習する」：終わったら そのまま練習試合へ（やめたらタイトル）
+async function goTutorialFromTitle(pos) {
+  const r = await goTutorial(trackOf(pos === 'GK'), { next: '試合をはじめる' });
+  if (r === 'next') goPlay(pos, { skipFirst: true }); else goTitle();
+}
+
 // 試合をする（試作）：自分の選手（ホームの CF か GK。タイトルで選ぶ）を操作する練習試合。クラブは毎回ちがう組み合わせ
 // テストでは window.__playTeams（[ホーム, アウェイ]）・__playSeed・__playPos（'GK'）で決められる。window.__play に場面と操作
-async function goPlay(pos) {
+async function goPlay(pos, { skipFirst = false } = {}) {
   pos = window.__playPos ?? (pos === 'GK' ? 'GK' : 'CF');
+  if (!skipFirst) await firstTutorial(trackOf(pos === 'GK'));
   const [{ exhibition }, clubsJ, playersJ, ED] = await Promise.all([import('./match/setup.js'), import('./data/clubs.json'), import('./data/players.json'), import('./edit.js')]);
   const clubs = ED.editClubs(clubsJ.default), players = ED.editPlayers(playersJ.default);
   let L = null;
@@ -210,13 +261,14 @@ async function playCareerMatch(s) {
   const synth = new Map(); for (const t of cfg.teams) for (const x of [...t.xi.map((y) => y.p), ...t.bench]) synth.set(x.id, x.name);
   const name = (id) => (id === 'me' ? meName : player(id)?.name ?? synth.get(id) ?? '');
   const m = s.week.cur, label = m.comp === 'j1' ? `J1 第${m.r}節` : `${{ levain: 'ルヴァンカップ', emperor: '天皇杯' }[m.comp]} ${m.stage || ''}`;
+  await firstTutorial(trackOf(me.pos === 'GK'));   // はじめての 3D の試合：チュートリアルをするか聞く
   return new Promise((resolve) => {
     let L = null, out = false;
     const done = (sum) => { if (out) return; out = true; L?.stop(); audio.quiet(); stage.paused = true; resolve(Lv.liveResult(s, sum, info)); };
     startLive({
       cfg, name, meInfo: { name: meName, num: me.num, pos: me.pos },
       tag: `${label}・${info.home ? 'ホーム' : 'アウェイ'}${info.subAt ? `・${info.subAt}分から出場` : ''}`, wx: info.wx,
-      ends: [{ label: '試合結果へ', primary: true, on: () => done(L.finish()) }],
+      ends: [{ label: '試合結果へ', primary: true, on: () => done(L.finish()) }], quit: '試合をやめる',
       onBack: async () => { if (await ask('試合をやめますか？', '残りの時間は自動で進めて、<wbr>結果を決めます。', '試合をやめる', false, '続ける')) done(L.finish()); },
     }).then((x) => { L = x; });
   });
@@ -240,7 +292,7 @@ const boot = h('<p class="boot" role="status">読み込み中…</p>'); document
 Promise.race([loadModels().catch((e) => console.warn('選手のモデルを読めなかった', e)), new Promise((r) => setTimeout(r, 8000))]).then(() => { boot.remove(); goTitle(); });
 // テスト用（tests/*.py から使う）。lab() は動きの確認用の場面を開き、描画を手動に切り替える
 window.__LR = {
-  stage, goTitle, goCameraTest, goWatch, goPlay, goPractice, audio,
+  stage, goTitle, goCameraTest, goWatch, goPlay, goPractice, goTutorial, audio,
   career: () => K,   // キャリアの中身（tests/career_ui.py が週を早送りするのに使う）
   spec: { SKELETON: BODY.SKELETON, PALETTE: BODY.PALETTE, SHIRT_Y: BODY.SHIRT_Y, HEAD_Y: BODY.HEAD_Y },   // 3Dモデルの仕様書づくり（scripts/model_spec）用
   // 見た目のばらつきの確かめ用：randomLook を n 人ぶん（tests/variety.py mix）

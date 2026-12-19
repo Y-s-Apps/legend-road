@@ -7,7 +7,7 @@ import { pwa, installHint, closeInstallHint, isStandalone } from '../pwa.js';
 const ICON_SOUND = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
 const ICON_MUTE = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
 
-export function showTitle({ onCameraTest, onPlay, onNew, onContinue, latest }) {
+export function showTitle({ onCameraTest, onPlay, onTutorial, onNew, onContinue, latest }) {
   const root = ui(); root.innerHTML = '';
   const el = h(`<section class="screen title" aria-label="タイトル">
     <div class="title-shade" aria-hidden="true"></div>
@@ -55,12 +55,16 @@ export function showTitle({ onCameraTest, onPlay, onNew, onContinue, latest }) {
   });
   cont.addEventListener('click', () => onContinue());
   $('#cam', el).addEventListener('click', () => onCameraTest());
-  // 試合をする：ポジションを選ぶ（FW＝点を取る／GK＝ゴールを守る）
+  // 試合をする：ポジションを選ぶ（FW＝点を取る／GK＝ゴールを守る）。下に「操作を練習する」（チュートリアル）と「操作方法」
   $('#play', el).addEventListener('click', () => {
-    const body = h(`<div><p style="margin:0;font-size:14px;line-height:1.7;word-break:keep-all">練習試合で、<wbr>操作する選手を選ぶ</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn primary" data-pos="CF">FW<span>点を取る</span></button><button class="btn" data-pos="GK">GK<span>ゴールを守る</span></button></div></div>`);
-    let pick = null;
+    const body = h(`<div><p style="margin:0;font-size:14px;line-height:1.7;word-break:keep-all">練習試合で、<wbr>操作する選手を選ぶ</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn primary" data-pos="CF">FW<span>点を取る</span></button><button class="btn" data-pos="GK">GK<span>ゴールを守る</span></button></div>
+      <p class="set-label" style="margin:20px 0 8px">操作を練習する（チュートリアル）</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn small" data-tut="CF">FW の操作</button><button class="btn small" data-tut="GK">GK の操作</button></div>
+      <button class="btn small" data-man style="width:100%;margin-top:10px">操作方法を見る</button></div>`);
+    let pick = null, tut = null;
     body.querySelectorAll('[data-pos]').forEach((b) => b.addEventListener('click', () => { pick = b.dataset.pos; close(); }));
-    const close = sheet('試合をする', body, () => { if (pick) onPlay?.(pick); });
+    body.querySelectorAll('[data-tut]').forEach((b) => b.addEventListener('click', () => { tut = b.dataset.tut; close(); }));
+    body.querySelector('[data-man]').addEventListener('click', () => import('./manual.js').then((m) => m.openManual()));
+    const close = sheet('試合をする', body, () => { if (pick) onPlay?.(pick); else if (tut) onTutorial?.(tut); });
   });
   $('#set', el).addEventListener('click', () => openSettings());
   $('#hall', el).addEventListener('click', () => import('./hall.js').then((m) => m.openHall()));
@@ -103,6 +107,9 @@ export function openSettings() {
   const how = h('<button class="btn small" style="width:100%">遊び方を見る</button>');
   how.addEventListener('click', () => import('./howto.js').then((m) => m.openHowto()));
   row('遊び方', how);
+  const man = h('<button class="btn small" style="width:100%">操作方法を見る</button>');
+  man.addEventListener('click', () => import('./manual.js').then((m) => m.openManual()));
+  row('試合の操作', man, 'チュートリアルは、<wbr>タイトルの「試合をする」から<wbr>もう一度できます');
   const again = h('<button class="btn small">ホーム画面への追加の案内をもう一度出す</button>');
   again.addEventListener('click', () => { settings.set('installHintClosed', false); toast('タイトルに戻ると表示されます'); });
   row('ホーム画面に追加', again);

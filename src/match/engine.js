@@ -98,7 +98,7 @@ function tick(M) {
   // 3D がコマのあいだをなめらかにつなぐための、1コマ前の位置
   for (const T of M.teams) for (const p of T.on) { p.px = p.x; p.pz = p.z; }
   { const b = M.ball; b.px = b.x; b.py = b.y; b.pz = b.z; }
-  clockTick(M);
+  if (!M.drill) clockTick(M);   // チュートリアル（drill）のあいだは時計を止める
   if (M.phase === 'half' || M.phase === 'end') return;
   for (const T of M.teams) for (const p of T.on) {
     p.mult = (0.88 + 0.12 * p.sta) * (1 + (p.cond - 3) * 0.015) * (T.home ? 1 + TUNE.homeAdv : 1) * (p.inj ? 0.85 : 1);
@@ -418,6 +418,12 @@ function ownerTick(M) {
   const b = M.ball, c = b.owner;
   if (!c || c.state === 'kick' || c.state === 'feint') return;
   if (c.state === 'stun' || c.state === 'down') return;
+  const D = M.drill;
+  if (D && D.hold === c) {                                      // チュートリアル：ボールを持ったまま待つ。人が「パスをちょうだい」と呼んだら出す（call）
+    c.tx = c.x; c.tz = c.z; c.run = 0.5;
+    if (D.call && M.me?.on && c !== M.me && c.team === M.me.team && M.hin.call > M.t) { const a = passTo(M, c, M.me); if (a) { M.hin.call = 0; D.hold = null; b.held = false; return startKick(M, c, a); } }
+    return;
+  }
   const T = M.teams[c.team];
   if (b.held) {                                                 // GK がボールを手に持っている
     c.tx = c.x; c.tz = c.z; c.run = 0.5;
@@ -585,6 +591,7 @@ function launch(M, p, vx, vy, vz, spin, info) {
 }
 // オフサイドの位置にいる味方を覚える（パスが出た瞬間）
 function offsideSnap(M, p) {
+  if (M.drill) { M.offside = null; M.offSaved = null; return; }   // チュートリアル：オフサイドはなし（ほかの選手を遠くに置くため）
   const T = M.teams[p.team], line = Math.min(offLine(M, T), 0), bz = T.k * M.ball.z, ids = new Set(), saved = new Set();
   for (const m of T.on) {
     if (m === p) continue;
@@ -1236,6 +1243,38 @@ export function testKick(M, p, act) {
   b.pin = null; b.frozen = false; b.owner = p; b.held = false; b.x = p.x; b.z = p.z; b.y = BALL_R; b.vx = b.vy = b.vz = 0; M.poss = p.team;
   p.state = 'run'; p.kick = null; startKick(M, p, act);
 }
+// ---- チュートリアル（src/screens/tutorial.js）：決めた場面にする ----
+// M.drill があるあいだは、時計が止まり、オフサイドはなく、still の選手は動かない（向きだけボールへ）。hold の選手はボールを持ったまま待つ（call なら、人が呼ぶと出す）
+// spec：{ place: [[p, x, z]]（置く選手。ほかは遠くに並べる）, ball: p（持たせる）| { x, z }（置く）, held（GK が手に持つ）, hold: p, call, wake: [p]（自分で動く選手）, parkZ（並べる z。既定 34）}
+// spec が null ならおしまい（ふつうの試合に戻す）
+export function drill(M, spec) {
+  if (!spec) { M.drill = null; return; }
+  const b = M.ball, placed = new Map((spec.place || []).map(([p, x, z]) => [p, { x, z }]));
+  M.phase = 'play'; M.restart = null; M.pass = null; M.shot = null; M.offside = null; M.offSaved = null; M.fkWall = null; M.penSave = null; M.penDive = null; M.duelHold = 0;
+  if (M.hin) Object.assign(M.hin, { stick: null, moveTo: null, press: null, chase: null, call: 0, queue: null, gkOff: null, gkRush: null, gkPre: null });
+  const pz = spec.parkZ ?? 34;
+  for (const T of M.teams) {
+    T.lossBy = null;
+    const park = T.on.filter((p) => !placed.has(p) && p.role.g !== 'GK');
+    park.forEach((p, i) => placed.set(p, { x: -27 + (54 * i) / Math.max(1, park.length - 1), z: pz + T.i * 5 }));
+    for (const p of T.on) if (!placed.has(p)) placed.set(p, { x: 0, z: T.k * (HZ - 1.2) });   // GK はゴールに
+  }
+  for (const T of M.teams) for (const p of T.on) {
+    const q = placed.get(p);
+    Object.assign(p, { x: q.x, z: q.z, px: q.x, pz: q.z, tx: q.x, tz: q.z, vx: 0, vz: 0, fx: 0, fz: -T.k, state: 'run', st: 0, kick: null, carry: null, duel: null, feint: null, feintDuel: null,
+      gkPlan: null, gkDive: null, running: false, wallUntil: 0, cdB: 0, cdT: 0, nextDecide: M.t + 0.4, holdUntil: 0 });
+  }
+  Object.assign(b, { y: BALL_R, vx: 0, vy: 0, vz: 0, spin: 0, top: 0, owner: null, held: false, frozen: false, path: null, pin: null, kind: null });
+  const o = spec.ball && spec.ball.team != null ? spec.ball : null;
+  if (o) {
+    setOwner(M, o); b.held = !!spec.held; b.x = o.x + o.fx * 0.35; b.z = o.z + o.fz * 0.35;
+    if (b.held) { b.y = 1.0; o.holdUntil = M.t + 1e5; }
+  } else { const q = spec.ball || { x: 0, z: 0 }; b.x = q.x; b.z = q.z; M.poss = -1; }
+  b.px = b.x; b.py = b.y; b.pz = b.z;
+  const wake = new Set(spec.wake || []); if (M.me) wake.add(M.me);
+  M.drill = { still: new Set(M.teams.flatMap((T) => T.on.filter((p) => !wake.has(p)))), hold: spec.hold || null, call: !!spec.call };
+  M.act = M.t; M.lastOwner = null;
+}
 function sendOff(M, p) {
   const T = M.teams[p.team]; p.on = false; p.offAt = M.clock; T.on = T.on.filter((q) => q !== p); T.gone.push(p);
   if (M.ball.owner === p) { M.ball.owner = null; }
@@ -1273,6 +1312,11 @@ const groupOf = (pos) => GROUPS[pos];
 const CALM = new Set(['shape', 'mark', 'support', 'cover', 'gk']);
 function move(M, p) {
   const b = M.ball;
+  if (M.drill?.still.has(p) && p.state !== 'kick') {          // チュートリアル：動かない選手（向きだけボールへ）
+    p.vx = p.vz = 0; const bx = b.x - p.x, bz = b.z - p.z, bd = Math.hypot(bx, bz);
+    if (bd > 0.5) { const k = Math.min(1, DT * 8); p.fx += (bx / bd - p.fx) * k; p.fz += (bz / bd - p.fz) * k; const fn = Math.hypot(p.fx, p.fz) || 1; p.fx /= fn; p.fz /= fn; }
+    return;
+  }
   if (p.state === 'dive' && p.gkDive && p === M.me) return gkDiveMove(M, p);   // 人の GK の横っ飛び
   if (p.state === 'down' || (p.state === 'dive' && !p.gkPlan)) { p.vx *= 0.8; p.vz *= 0.8; p.x += p.vx * DT; p.z += p.vz * DT; return; }
   if (p.wallUntil > M.t) { if (M.ball.owner && M.ball.owner.team === p.team) p.wallUntil = 0; else { p.vx = p.vz = 0; return; } }   // FK の壁：蹴るまで（長くて 1.4 秒）その場

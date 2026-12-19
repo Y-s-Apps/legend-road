@@ -193,3 +193,58 @@ body.slowfx-soft #stage { filter: saturate(0.82); }
 .play .end .row .btn { flex: 1; width: auto; }
 .play .end .num { font-family: var(--num); font-size: 22px; color: var(--lime); }
 .play .ff { position: absolute; left: 12px; bottom: calc(var(--sb) + 24px); z-index: 2; min-height: 48px; padding: 0 16px; }
+
+/* 試合のメニュー（右上。続ける・操作方法・やめる） */
+.pmenu { display: flex; flex-direction: column; gap: 10px; }
+.play .back.menu svg { display: block; }
+
+/* 操作方法のページ（src/screens/manual.js） */
+.manual .man-tabs { position: sticky; top: -8px; z-index: 1; padding: 8px 0 10px; margin-top: -8px; background: var(--panel, #0e1524); }   /* シートの上の余白（8px）ぶん上に貼りつく（下の文字がのぞかないように） */
+.manual .man-tabs .seg button { padding: 6px 4px; }
+.manual section { padding: 12px 0 6px; border-bottom: 1px solid #1e2a40; }
+.manual section:last-child { border-bottom: 0; }
+.manual h3 { margin: 0 0 6px; font-size: 15px; font-weight: 900; color: var(--lime); }
+.manual .man-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 4px; margin-bottom: 6px; border-radius: 12px; background: rgba(255,255,255,0.04); }
+.manual .man-row .gi { flex: none; }
+.manual .man-row p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--sub); word-break: keep-all; overflow-wrap: anywhere; }
+.manual .man-row b { color: var(--text); }
+.manual .man-note { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); word-break: keep-all; }
+.manual .man-note b { color: var(--sub); }
+
+/* チュートリアル（src/screens/tutorial.js）：スコア・時計・ミニマップ・名前・出来事の帯・キックオフの案内は出さない */
+.play.tut .score, .play.tut .minimap, .play.tut .nameplate, .play.tut .howto, .play.tut .banner { display: none; }
+.play.tut .setp { top: calc(var(--st) + 148px); }
+.play .tutc { position: absolute; left: 12px; right: 64px; top: calc(var(--st) + 12px); z-index: 3; padding: 8px 10px 10px; border-radius: 14px; background: rgba(7,11,20,0.9); border: 1px solid rgba(200,255,46,0.35); pointer-events: none; transition: opacity .2s, border-color .2s; overflow: hidden; }
+.play .tutc.off { opacity: 0; }
+.play .tutc.done { border-color: var(--lime); }
+.play .tutc-h { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.play .tutc-n { font-family: var(--num); font-size: 13px; font-weight: 700; color: var(--sub); letter-spacing: 1px; }
+.play .tutc-ti { flex: 1; font-size: 15px; font-weight: 900; color: var(--lime); }
+.play .tutc-skip { pointer-events: auto; display: flex; align-items: center; gap: 2px; min-height: 32px; margin: -4px 0; padding: 0 8px; border: 0; border-radius: 8px; background: rgba(255,255,255,0.08); color: var(--sub); font-size: 12px; font-weight: 700; }
+.play .tutc.off .tutc-skip { pointer-events: none; }
+.play .tutc-b { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.play .tutc-gi { flex: none; width: 48px; height: 48px; }
+.play .tutc-gi svg { display: block; }
+.play .tutc-t { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.45; color: #f2f5fa; word-break: keep-all; overflow-wrap: anywhere; }
+.play .tutc-t b { color: var(--lime); }
+.play .tutc-s { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--sub); word-break: keep-all; overflow-wrap: anywhere; }
+.play .tutc-s:empty { display: none; }
+.play .tutc-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.08); }
+.play .tutc-bar i { position: absolute; inset: 0; background: var(--lime); transform: scaleX(0); transform-origin: left center; transition: transform .4s; }
+.play .tutfb { position: absolute; left: 50%; top: 36%; z-index: 3; max-width: calc(100% - 40px); margin: 0; padding: 10px 20px; border-radius: 14px; background: rgba(7,11,20,0.9); font-size: 22px; font-weight: 900; line-height: 1.35; text-align: center; word-break: keep-all; color: var(--lime); pointer-events: none; opacity: 0; transform: translate(-50%, 8px) scale(0.94); transition: opacity .18s, transform .18s; }
+.play .tutfb.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.play .tutfb.retry { color: #f2f5fa; font-size: 16px; border: 1px solid rgba(255,255,255,0.25); }
+.play .tutm { position: absolute; left: 0; top: 0; width: 100%; height: var(--app-h, 100%); z-index: 4; display: flex; align-items: center; justify-content: center; padding: 0 20px; box-sizing: border-box; background: rgba(5,8,15,0.55); }
+.play .tutm[hidden] { display: none; }
+.play .tutm-c { width: 100%; max-width: 380px; padding: 18px 18px 16px; border-radius: 18px; background: #0e1524; border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(0,0,0,0.5); text-align: center; }
+.play .tutm-k { margin: 0; font-size: 12px; font-weight: 700; color: var(--sub); letter-spacing: 1px; }
+.play .tutm-k span { margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: rgba(200,255,46,0.16); color: var(--lime); }
+.play .tutm-t { margin: 10px 0 0; font-size: 20px; font-weight: 900; line-height: 1.4; word-break: keep-all; }
+.play .tutm-d { margin: 8px 0 0; font-size: 13px; line-height: 1.65; color: var(--sub); word-break: keep-all; overflow-wrap: anywhere; }
+.play .tutm-d.small { font-size: 12px; color: var(--muted); }
+.play .tutm-d b { color: var(--text); }
+.play .tutm-gi { display: flex; justify-content: center; gap: 14px; margin-top: 12px; }
+.play .tutm-l { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.play .tutm-l li { padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.05); font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.play .tutm-row { display: flex; gap: 10px; margin-top: 16px; }
+.play .tutm-row .btn { flex: 1; width: auto; }
