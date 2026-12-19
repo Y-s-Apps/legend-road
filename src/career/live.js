@@ -7,6 +7,7 @@ import { club, roster, isJ1 } from './data.js';
 import { makeAttrs } from './attrs.js';
 import { autoLineup } from '../match/team.js';
 import { EVEN } from '../match/setup.js';
+import { matchInfo } from './info.js';
 
 const GROUP = { GK: 'GK', CB: 'CB', SB: 'SB', DMF: 'CM', CMF: 'CM', OMF: 'AM', SS: 'AM', WG: 'WG', CF: 'CF' };
 const NEAR = { CF: ['CF', 'AM', 'WG'], WG: ['WG', 'AM', 'SB', 'CF'], AM: ['AM', 'CM', 'WG', 'CF'], CM: ['CM', 'AM', 'CB'], CB: ['CB', 'CM', 'SB'], SB: ['SB', 'WG', 'CB'], GK: ['GK'] };
@@ -52,8 +53,11 @@ export function liveSetup(s, o = {}) {
     if (!chance(r, p)) return { cfg: null, info: { noEntry: true, myId, oppId, home } };
     subAt = me.pos === 'GK' ? randInt(r, 30, 80) : randInt(r, 56, 82);
   }
-  const cfg = { teams: [side(myId, true), side(oppId, false)], even: o.even ?? EVEN, halfMin: o.halfMin ?? 4, seed: o.seed ?? (r.state ? r.state() : Date.now() >>> 0), me: 'me', meSubAt: subAt, meLook: me.look || null, meTrust: me.trust ?? 50 };   // meTrust：セットプレーのキッカーに選ばれやすさ（能力＋信頼度）
-  return { cfg, info: { myId, oppId, home, subAt, role: m.role, label: m.comp } };
+  // 天気とナイター（メンバー発表の画面と同じ。info.js）、自分のスキル。難易度は設定から（main.js が入れる）
+  const mi = matchInfo(s, m);
+  const cfg = { teams: [side(myId, true), side(oppId, false)], even: o.even ?? EVEN, halfMin: o.halfMin ?? 4, seed: o.seed ?? (r.state ? r.state() : Date.now() >>> 0), me: 'me', meSubAt: subAt, meLook: me.look || null, meTrust: me.trust ?? 50,   // meTrust：セットプレーのキッカーに選ばれやすさ（能力＋信頼度）
+    weather: mi.weather, night: mi.night, meSkills: [...(me.skills || [])], difficulty: o.difficulty };
+  return { cfg, info: { myId, oppId, home, subAt, role: m.role, label: m.comp, weather: mi.weather, night: mi.night, wx: `${mi.weatherName}${mi.night ? '・ナイター' : ''}` } };
 }
 
 // エンジンの summary から、キャリアの結果（playOwnMatch と同じ形）を作る

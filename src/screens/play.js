@@ -3,12 +3,14 @@
 import { h, ui, $ } from '../ui.js';
 import { audio } from '../audio.js';
 import { matchSound, createCrowd } from './msound.js';
+import { skillOf } from '../career/skills.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // teams：[{ short, kit, colors }]、me：{ name, num, pos }、name(id)。戻り値：hooks（matchScene へ）と、操作の画面の部品
 // ends：試合終了のボタン [{ label, primary, on }]（なければ「タイトルへ」「もう1試合」）。tag：右上の案内の1行目（なければ「試作」）。easy：かんたん操作（スティックなし・案内を変える）
-export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = false }) {
+// wx：天気とナイター（「雨・ナイター」。案内の1行目のあと）
+export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = false, wx = '' }) {
   const root = ui(); root.innerHTML = '';
   const [A, B] = teams, c0 = A.kit?.field.shirt ?? A.colors[0], c1 = B.kit?.field.shirt ?? B.colors[0];
   const HOWTO = easy
@@ -29,7 +31,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
     <div class="duel" aria-live="polite"><p class="dz"><span>× 0.25</span><i></i></p><p class="dl line"><b>縦へ突破</b><span>抜いてクロス</span></p><p class="dl in"><b>中へカットイン</b><span>切り込んでシュート</span></p><p class="dq"><b>どっちで勝負する？</b><span>行きたい方をタップか弾く。<wbr>なぞればパス・シュート</span></p></div>
     <div class="dnext" aria-live="polite"><b></b><span></span></div>
     <div class="setp" aria-live="polite"><p class="dq"><b></b><span></span></p></div>
-    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}</p>${HOWTO}</div>
+    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}${wx ? `<span class="nb">・${esc(wx)}</span>` : ''}</p>${HOWTO}</div>
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"></div></div>
   </section>`);
   root.append(el);
@@ -107,6 +109,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
         matchSound(type, e, M, M.me?.on ? M.me : null);
         (crowd ??= createCrowd(M)).event(type, e);
         if (type === 'post') say('ポスト！');
+        if (type === 'skill' && mine) { const s = skillOf(e.skill); if (s) { pill.textContent = `★ ${s.name}`; pill.classList.add('gold', 'on'); clearTimeout(pillT); pillT = setTimeout(() => pill.classList.remove('on'), 1600); } }   // スキルが効いた
         if (type === 'goal') { say(`ゴール！<wbr> <b>${e.min + 1}'</b> <span class="nb">${esc(e.og ? 'オウンゴール' : name(e.id))}</span>（${teamName(e.team)}）`, true); }
         if (type === 'tackle' && mine) audio.react('cheer', 0.45);   // 自分が奪った：拍手
         if (type === 'yellow') say(`警告 <span class="nb">${esc(name(e.id))}</span>`);

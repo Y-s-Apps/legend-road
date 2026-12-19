@@ -56,6 +56,10 @@ export function offLine(M, T) {
 // ---- チームの AI（0.1 秒ごと）----
 export function teamAI(M, T) {
   const ball = M.ball, O = M.teams[1 - T.i];
+  // 難易度（やさしい）：相手が蹴ったボールの道すじが変わってから lag 秒は、守りの AI が気づかない（前の目標へ動き続ける）
+  const D = M.dif?.[T.i];
+  if (D?.lag && T.aiAt != null && !ball.owner && ball.lastTeam !== T.i && M.t - (ball.pathT ?? -9) < D.lag) return;
+  T.aiAt = M.t;
   const att = M.poss === T.i;
   const bp = tf(T, ball.owner ? ball.owner : ball);
   const off = Math.min(offLine(M, T), 0, bp.z);
@@ -82,7 +86,7 @@ export function teamAI(M, T) {
 }
 
 // ボールの道すじの上で、この選手がいちばん早く届く点（届かなければ止まる点）
-export function intercept(M, p, react = TUNE.reaction) {
+export function intercept(M, p, react = TUNE.reaction * (M.dif?.[p.team]?.react ?? 1)) {   // 難易度：相手の反応の遅れ
   const b = M.ball, path = b.path, t0 = M.t - b.pathT;
   if (!path || Math.hypot(b.vx, b.vy, b.vz) < 0.8) return { x: b.x, z: b.z, t: reachT(p, b.x, b.z, react) };
   for (const s of path) {
@@ -111,15 +115,17 @@ function defendAI(M, T, c) {
   const order = field.map((p) => ({ p, t: reachT(p, gsW.x, gsW.z) - (p === T.pressP ? 0.35 : p === T.coverP ? 0.2 : 0) })).sort((a, b) => a.t - b.t);
   T.pressP = T.coverP = null;
   // 寄せるかどうか：相手が深い（相手のゴール前）なら、近い選手だけ
-  const deep = cp.z < -18, pressOK = !deep || order[0]?.t < 1.1 * st.press || st.press > 1.2;
+  // 難易度：寄せの強さ（press）・寄せる選手の近さ（near）・2人目の距離（cover）
+  const D = M.dif?.[T.i], press = st.press * (D?.press ?? 1);
+  const deep = cp.z < -18, pressOK = !deep || order[0]?.t < 1.1 * press || press > 1.2;
   const used = new Set();
   if (order[0] && pressOK) {
     const p = order[0].p, d = Math.hypot(p.x - c.x, p.z - c.z);
-    const k = d > 3 ? 1.6 : 0.7, g = toG(cp, k), w = W(T, g.x, g.z);
-    p.tx = w.x; p.tz = w.z; p.run = d > 2 ? 2 : 1; p.task = 'press'; used.add(p); T.pressP = p;
+    const k = (d > 3 ? 1.6 : 0.7) * (D?.near ?? 1), g = toG(cp, k), w = W(T, g.x, g.z);
+    p.tx = w.x; p.tz = w.z; p.run = d > 2 ? (D && D.press < 1 && d > 6 ? 1.5 : 2) : 1; p.task = 'press'; used.add(p); T.pressP = p;
   }
   if (order[1]) {
-    const p = order[1].p, g = toG(cp, 6.5), w = W(T, g.x * 0.85, g.z);
+    const p = order[1].p, g = toG(cp, 6.5 * (D?.cover ?? 1)), w = W(T, g.x * 0.85, g.z);
     if (Math.hypot(p.x - w.x, p.z - w.z) < 25) { p.tx = w.x; p.tz = w.z; p.run = 1.6; p.task = 'cover'; used.add(p); T.coverP = p; }
   }
   // マーク：自分の持ち場（形の目安）の近くの、いちばん危ない相手
@@ -137,7 +143,7 @@ function defendAI(M, T, c) {
     if (p.role.g === 'CB' || p.role.g === 'SB') { if (best.q.z > home.z + 7) continue; }
     taken.add(best.o);
     // 自分のゴール前はぴったり、中盤はゆるく（持ち場に半分残る）
-    const nearBox = best.q.z > HZ - 30, tight = nearBox ? 1.3 : 3.5, g = toG(best.q, tight), k = nearBox ? 0.8 : 0.5, mx = k * g.x + (1 - k) * home.x, mz = k * g.z + (1 - k) * home.z, w = W(T, mx, mz);
+    const nearBox = best.q.z > HZ - 30, tight = (nearBox ? 1.3 : 3.5) * (D?.mark ?? 1), g = toG(best.q, tight), k = (nearBox ? 0.8 : 0.5) * Math.min(1.2, 1 / (D?.mark ?? 1)), mx = k * g.x + (1 - k) * home.x, mz = k * g.z + (1 - k) * home.z, w = W(T, mx, mz);
     p.tx = w.x; p.tz = w.z; p.task = 'mark'; p.run = 1.4;
   }
 }

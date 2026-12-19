@@ -4,9 +4,11 @@
 //   state：run（ふつう）／kick（蹴る構え。kick.at が当たる時刻）／rec（蹴った後）／feint（1対1の仕掛け）／stun（抜かれた・取られた）／down（倒れた）／dive（GK）
 //   events：kickStart（at に当たる）・kick・shot・save・goal・tackle・beat・foul・yellow・red・offside・restart・sub・block・post・halftime・fulltime など
 // 操作：cfg.me（チーム0の選手の id）があると、その選手は人が動かす（下の「操作」。humanInput・humanAct）。ほかは AI
+// 難易度 cfg.difficulty（'easy'|'normal'|'hard'。人の試合の相手チームだけ。const.js の DIFFICULTY）、天気 cfg.weather（'sun'|'cloud'|'rain'|'snow'。WEATHER_FX）、
+//   自分のスキル cfg.meSkills（career/skills.js の id。下の「スキル」）。ナイター cfg.night は見た目だけ（matchview.js）
 import { makeRng, normal } from '../career/rng.js';
-import { HX, HZ, GOAL_HW, GOAL_H, POST_R, BOX_D, BOX_HW, SIX_D, SPOT, CIRCLE, BALL_R, DT, TUNE, BALLP } from './const.js';
-import { makeBall, stepBall, predict, groundV0, groundT, loftV0, loftFor, aim } from './ball.js';
+import { HX, HZ, GOAL_HW, GOAL_H, POST_R, BOX_D, BOX_HW, SIX_D, SPOT, CIRCLE, BALL_R, DT, TUNE, BALLP, DIFFICULTY, WEATHER_FX } from './const.js';
+import { makeBall, stepBall, predict, groundV0, groundT, loftV0, loftFor, aim, setSurface } from './ball.js';
 // セットプレーで人が蹴るもの（キックオフ・ゴールキックは AI のまま）
 export const HUMAN_SET = new Set(['corner', 'fk', 'penalty', 'throw']);
 import { FORMATIONS, styleOf, shapeTarget, autoLineup } from './team.js';
@@ -23,7 +25,9 @@ export function createMatch(cfg) {
     r: makeRng(cfg.seed ?? 1), t: 0, n: 0, half: 1, clock: 0, halfStart: 0, halfLen: (cfg.halfMin ?? 4) * 60, at: [null, null], stop: [0, 0],
     phase: 'dead', restart: null, ball: makeBall(), teams: [], events: [], pass: null, poss: -1, possT: 0, offside: null, shot: null,
     focus: cfg.focus ?? null, trace: cfg.trace ? [] : null, cfg, goals: [], plog: cfg.plog ? [] : null, dlog: cfg.plog ? [] : null, slog: cfg.plog ? [] : null,
+    dif: [null, cfg.me != null ? DIFFICULTY[cfg.difficulty] || null : null], wx: WEATHER_FX[cfg.weather] || null,   // 難易度（チームごと。ふつうは null）と天気（晴れ・くもりは null）
   };
+  setSurface(M.wx);
   cfg.teams.forEach((c, i) => {
     const T = { i, k: i === 0 ? 1 : -1, club: c.club, name: c.name ?? c.club, formation: c.formation, st: styleOf(c.style), on: [], bench: [], subs: 0, windows: 0, score: 0, home: !!c.home, stats: tstats(), lossBy: null, gone: [] };
     for (const { p, role } of c.xi) T.on.push(mkPlayer(M, T, p, role));
@@ -36,6 +40,7 @@ export function createMatch(cfg) {
     M.me = M.teams[0].on.find((p) => p.id === cfg.me) || M.teams[0].bench.find((p) => p.id === cfg.me) || null;
     // 操作の状態：stick（向きと強さ）・moveTo（かんたん操作の行き先）・last（最後に操作した時刻）・press・chase・call・queue（ダイレクトの予約）・assist（自動の位置どり）
     M.hin = { stick: null, moveTo: null, last: -9, press: null, chase: null, call: 0, queue: null, assist: cfg.assist === true };   // 自動の位置どりは既定で切る（ゆうてぃー「操作してないのに勝手に歩かなくていい」）
+    if (M.me && cfg.meSkills?.length) M.me.skills = new Set(cfg.meSkills);
   }
   setRestart(M, 'kickoff', kt, 0, 0);
   placeKickoff(M);
@@ -58,6 +63,11 @@ function evenOut(M, even, meId) {
   });
   M.even = { even, before: m.map((x) => +x.toFixed(1)) };
 }
+// ---- スキル（career/skills.js の 15。自分の選手だけが持つ：cfg.meSkills → p.skills）----
+// 効き目は控えめ（能力の 5〜10 ぶんほど）。効いたときに出来事 'skill'（画面に「★ スキルの名前」。同じスキルは 8 秒に1回まで、よく出るトラップ・スルーパス・フィードは 25 秒に1回）
+const has = (p, id) => !!p?.skills?.has(id);
+const SKILL_GAP = { trap: 25, through: 25, feed: 25 };
+function skillEv(M, p, id) { const T = (p.skillT ||= {}); if (M.t - (T[id] ?? -99) < (SKILL_GAP[id] ?? 8)) return; T[id] = M.t; ev(M, 'skill', { id: p.id, skill: id }); }
 // 利き足：'R'（右）・'L'（左）・'B'（両足。逆足がない）。データは「右」「左」「両」か R・L・B
 export const footOf = (f) => (f === '左' || f === 'L' ? 'L' : f === '両' || f === 'B' ? 'B' : 'R');
 function mkPlayer(M, T, d, role) {
@@ -71,12 +81,14 @@ function mkPlayer(M, T, d, role) {
 
 // ---- 進める ----
 export function step(M, dt) {
+  setSurface(M.wx);   // 芝の状態はボールの式（ball.js）が持つので、試合ごとに入れなおす
   M.acc = (M.acc || 0) + dt;
   while (M.acc >= DT && M.phase !== 'end') { M.acc -= DT; tick(M); }
 }
 export function simulate(cfg) {
   const M = createMatch(cfg);
   let guard = 0;
+  setSurface(M.wx);
   while (M.phase !== 'end' && guard++ < 200000) tick(M);
   return M;
 }
@@ -97,6 +109,7 @@ function tick(M) {
   else {
     if (M.n % 3 === 0) teamAI(M, M.teams[0]);
     if (M.n % 3 === 1) teamAI(M, M.teams[1]);
+    else if (M.dif[1]?.quick && !M.ball.owner && M.ball.lastTeam === 0 && M.ball.pathT > (M.teams[1].aiAt ?? -9)) teamAI(M, M.teams[1]);   // 難易度（むずかしい）：蹴られたらすぐ動きなおす
     ownerTick(M);
     if (M.me) humanTick(M);
   }
@@ -417,7 +430,7 @@ function ownerTick(M) {
   if (c === M.me) return;                                        // 人が持っている：動きは humanTick、蹴るのは humanAct
   if (M.t >= c.nextDecide) {
     const pr = pressure(M, c);
-    c.nextDecide = M.t + TUNE.decide * (0.7 + 0.6 * M.r()) / (pr > 0.5 ? 1.6 : 1);
+    c.nextDecide = M.t + TUNE.decide * (0.7 + 0.6 * M.r()) / (pr > 0.5 ? 1.6 : 1) * (M.dif[c.team]?.decide ?? 1);
     let act = decide(M, c);
     // 人が「パスをちょうだい」と呼んだ：通る見込みがあれば出す
     if (M.me && M.me.on && c.team === M.me.team && M.hin.call > M.t && act.type !== 'shot') { const a2 = passTo(M, c, M.me); if (a2 && a2.ps > 0.42) { act = a2; M.hin.call = 0; } }
@@ -437,9 +450,10 @@ function resolveTakeOn(M, c) {
   c.state = 'run';
   const d = c.feint, D = c.feintDuel; c.feint = null; c.feintDuel = null;
   if (M.ball.owner !== c || !d || Math.hypot(d.x - c.x, d.z - c.z) > (D ? 4.5 : 2.8) || d.state !== 'run') { c.stats.drbOk++; if (D && M.ball.owner === c) duelGo(M, c, D, d, true); return; }
-  const p = Math.min(0.88, Math.max(0.12, beatP(c, d) + (c.feintBonus || 0))), hd = c.feintDir; c.feintDir = null; c.feintBonus = 0;
+  const p = Math.min(0.88, Math.max(0.12, beatP(c, d) + (c.feintBonus || 0))), hd = c.feintDir, fs = c.feintSkill; c.feintDir = null; c.feintBonus = 0; c.feintSkill = null;
   if (M.r() < p) {
     c.stats.drbOk++; d.state = 'stun'; d.st = 0.8; d.cdT = 1.2;
+    if (fs) skillEv(M, c, fs);
     if (D) return duelGo(M, c, D, d);
     const T = M.teams[c.team], side = Math.sign(tf(T, c).x - tf(T, d).x) || (M.r() < 0.5 ? 1 : -1);
     const dir = hd || { x: T.k * side * 0.55, z: -T.k * 0.84 }; c.vx += dir.x * 1.6; c.vz += dir.z * 1.6; if (!hd) c.carry = { dx: dir.x, dz: dir.z }; c.nextDecide = M.t + 0.35;
@@ -514,7 +528,10 @@ function doKick(M, p) {
   const lead = k.to ? Math.max(0.3, Math.min(1.3, Math.hypot(k.to.x - p.x, k.to.z - p.z) / 13 + 0.2)) : 0;
   const P = k.to && k.kind !== 'through' && k.kind !== 'loft' && !k.setPiece && !k.long ? { x: k.to.x + k.to.vx * lead, z: k.to.z + k.to.vz * lead } : k.P;
   p.weak = !!k.weak;   // 逆足（蹴りはじめに pickFoot で決めた足）
-  const sig = passSigma(p, k.kind === 'throw' ? 'pass' : k.kind, pr) * (k.kind === 'throw' ? 1.4 : 1);
+  // スキル：一本のスルーパス・ピンポイントクロス・正確なフィード（GK のゴールキック・スロー・パント）はずれが小さい
+  const sks = k.kind === 'through' && has(p, 'through') ? 'through' : k.kind === 'cross' && has(p, 'cross') ? 'cross' : p.role?.g === 'GK' && has(p, 'feed') && (k.kind === 'loft' || k.kind === 'throw' || k.long || k.punt) ? 'feed' : null;
+  const sig = passSigma(p, k.kind === 'throw' ? 'pass' : k.kind, pr) * (k.kind === 'throw' ? 1.4 : 1) * (sks ? (sks === 'through' ? 0.6 : 0.55) : 1);
+  if (sks) skillEv(M, p, sks);
   const dx0 = P.x - b.x, dz0 = P.z - b.z, d = Math.max(1, Math.hypot(dx0, dz0));
   const yaw = normal(r) * sig * (k.kind === 'loft' || k.kind === 'cross' ? 1.4 : 1), cs = Math.cos(yaw), sn = Math.sin(yaw);
   const ux = (dx0 * cs - dz0 * sn) / d, uz = (dx0 * sn + dz0 * cs) / d;
@@ -566,8 +583,14 @@ function launch(M, p, vx, vy, vz, spin, info) {
 }
 // オフサイドの位置にいる味方を覚える（パスが出た瞬間）
 function offsideSnap(M, p) {
-  const T = M.teams[p.team], line = Math.min(offLine(M, T), 0), bz = T.k * M.ball.z, ids = new Set();
-  for (const m of T.on) { if (m === p) continue; const z = T.k * m.z; if (z < line - 0.15 && z < bz - 0.15) ids.add(m.id); }
+  const T = M.teams[p.team], line = Math.min(offLine(M, T), 0), bz = T.k * M.ball.z, ids = new Set(), saved = new Set();
+  for (const m of T.on) {
+    if (m === p) continue;
+    const z = T.k * m.z, tol = has(m, 'runner') ? 0.6 : 0;   // スキル「裏への抜け出し」：線を 0.6m までこえていても、飛び出すタイミングがよい（オフサイドにならない）
+    if (z < line - 0.15 - tol && z < bz - 0.15) ids.add(m.id);
+    else if (tol && z < line - 0.15 && z < bz - 0.15) saved.add(m.id);   // 受けたら「★ 裏への抜け出し」（touch）
+  }
+  M.offSaved = saved.size ? saved : null;
   if (ids.size) M.offside = { team: p.team, ids };
 }
 
@@ -585,7 +608,9 @@ function shoot(M, p, k, pr) {
   const dist = Math.hypot(me.x - tx, me.z + HZ), finesse = !H && !header && dist < 24 && sk(p, 'crv') > 0.7 && r() < 0.35;
   // FK：人はなぞる速さ（power）で 20〜27 m/s。AI は 23 m/s 前後
   // 速さ：ふつうのシュートは 24〜30 m/s（キック力 50→80。前は 21〜26 で、遠くからは山なりのループに見えた）。巻いてねらうシュートは 5 m/s 遅い
-  const sv = SHOT_V + 0.2 * (ab(p, 'pow') - 50);
+  // スキル：ミドルシュート（エリアの外から 2.5 m/s 速く、ずれ 0.7 倍）・コントロールショット（巻いたシュートのずれ 0.6 倍）・冷静なフィニッシュ（決定機であわてない。ずれ 0.75 倍）
+  const mid = !header && !fk && !k.pen && dist > BOX_D + 2 && has(p, 'middle');
+  const sv = SHOT_V + 0.2 * (ab(p, 'pow') - 50) + (mid ? 2.5 : 0);
   let v = H && fk ? 20 + 7 * (H.power ?? 0.5) + 0.06 * (ab(p, 'pow') - 50) : H ? sv * (0.8 + 0.25 * (H.power ?? 0.8)) : header ? 10 + 0.08 * (ab(p, 'hed') - 50) : fk ? 23 + 0.06 * (ab(p, 'pow') - 50) : sv - (finesse ? 5 : 0);
   const spin = H ? Math.max(-4.5, Math.min(4.5, (H.spin || 0) * (0.6 + 0.6 * sk(p, 'crv')))) * T.k : fk ? (me.x > 0 ? 1 : -1) * 0.5 * sk(p, 'crv') : finesse ? s2 * -0.55 * T.k : 0;
   let sol, top = 0;
@@ -601,14 +626,18 @@ function shoot(M, p, k, pr) {
   // ずれ：シュート力・落ち着き・寄せ・利き足
   const xg = xgEst(me.x, me.z) * (header ? 0.55 : 1) * (1 - 0.25 * Math.min(1, pr));
   const big = xg > 0.28;
+  const curl = !header && !k.pen && (finesse || Math.abs(H?.spin || 0) >= 0.3 || (fk && !H)) && has(p, 'curl'), fin = big && !header && has(p, 'finish');
+  const skm = (curl ? 0.6 : 1) * (mid ? 0.7 : 1) * (fin ? 0.75 : 1);
   p.weak = !header && !!k.weak;   // 逆足（蹴りはじめに pickFoot で決めた足）
   // ずれ。FK は技術（カーブ・シュート）で決まる止まったボールなので、ふつうのシュートより小さい。人の PK は強く蹴るほど大きい
   const fkTech = (sk(p, 'crv') + sk(p, 'sht')) / 2, pw = H?.power ?? 0.6;
   const sig = k.pen && H ? 0.008 + 0.022 * (1 - sk(p, 'sht')) + 0.012 * (1 - sk(p, 'cmp')) + 0.02 * Math.max(0, pw - 0.55) / 0.45
     : fk ? (H ? 0.012 : 0.02) + 0.035 * (1 - fkTech) * (p.weak ? 1.3 : 1)
-    : ((H ? (H.chip ? 0.045 : 0.032) : header ? 0.1 : 0.05) + 0.09 * (1 - sk(p, header ? 'hed' : 'sht')) * (1 + 0.8 * Math.min(1, pr)) * (p.weak ? 1.35 : 1) * (big ? 1 + 0.6 * (1 - sk(p, 'cmp')) : 1)) * (H ? 1 : TUNE.shotErr);   // AI のシュートのずれ（人の操作のシュートはそのまま）
+    : ((H ? (H.chip ? 0.045 : 0.032) : header ? 0.1 : 0.05) + 0.09 * (1 - sk(p, header ? 'hed' : 'sht')) * (1 + 0.8 * Math.min(1, pr)) * (p.weak ? 1.35 : 1) * (big && !fin ? 1 + 0.6 * (1 - sk(p, 'cmp')) : 1)) * (H ? 1 : TUNE.shotErr);   // AI のシュートのずれ（人の操作のシュートはそのまま）
+  const sigS = sig * skm;
+  if (skm < 1) skillEv(M, p, fin ? 'finish' : mid ? 'middle' : 'curl');
   const still = k.pen && !H;   // AI の PK は結果を先に決めてある（penalty）
-  const yaw = still ? 0 : normal(r) * sig, el = still ? 0 : normal(r) * sig * 0.8 + (ty > 1.2 && !fk ? 0.01 : 0), vv = 1 + normal(r) * (fk || k.pen ? 0.025 : 0.04);
+  const yaw = still ? 0 : normal(r) * sigS, el = still ? 0 : normal(r) * sigS * 0.8 + (ty > 1.2 && !fk ? 0.01 : 0), vv = 1 + normal(r) * (fk || k.pen ? 0.025 : 0.04);
   const hs = Math.hypot(sol.vx, sol.vz), cy = Math.cos(yaw), sy = Math.sin(yaw), e0 = Math.atan2(sol.vy, hs) + el, hv = Math.hypot(sol.vx, sol.vy, sol.vz) * vv;
   const ux = (sol.vx * cy - sol.vz * sy) / hs, uz = (sol.vx * sy + sol.vz * cy) / hs;
   const fv = [ux * hv * Math.cos(e0), hv * Math.sin(e0), uz * hv * Math.cos(e0)];
@@ -619,7 +648,7 @@ function shoot(M, p, k, pr) {
     M.penSave = res.save; M.penDive = T.k * res.dive;
   }
   p.stats.shots++; T.stats.shots++; p.stats.xg += xg; T.stats.xg += xg;
-  M.shot = { by: p, team: p.team, xg, t: M.t, big, onT: false, done: false, header, fk, pen: !!k.pen, human: !!H, wall: !!wall?.length };
+  M.shot = { by: p, team: p.team, xg, t: M.t, big, onT: false, done: false, header, fk, pen: !!k.pen, human: !!H, wall: !!wall?.length, x: b.x, z: b.z };
   if (p.recvFrom && M.t - p.recvT < 6 && xg >= 0.07) { p.recvFrom.stats.key++; M.shot.keyBy = p.recvFrom; }
   // テスト用の記録（tests/match_sim.mjs shots）：場所（チームの向き）・どこから来たか・結果
   if (M.slog) { const sp = M.lastSP && M.lastSP.team === p.team && M.t - M.lastSP.t < 8 ? M.lastSP.type : null; M.slog.push(M.shot.log = { x: me.x, z: me.z, xg, header, fk, pen: !!k.pen, one: !!k.oneTouch, sp, from: p.recvFrom && p.recvFrom.team === p.team && M.t - p.recvT < 6 ? p.recvKind : null, role: p.role.g, how: null }); }
@@ -727,11 +756,12 @@ function gkPlan(M) {
   const gzT = T.k * g.z;
   let at = path.find((s) => T.k * s.z >= gzT - 0.2) || cr;
   const t = at.t, dx = at.x - g.x, y = at.y;
-  const react = (0.31 - 0.0026 * (ab(g, 'gkr') - 50)) * (M.diffMul?.[T.i] ?? 1) + (b.kind !== 'shot' ? 0.12 : 0) + (M.shot?.wall && b.kind === 'shot' ? FK_REACT : 0);   // FK は壁でボールが見えるのが少し遅れる
+  const near = !!M.shot && !M.shot.done && Math.hypot(M.shot.x - g.x, M.shot.z - g.z) < 14, rfx = has(g, 'reflex') && near;   // 反応セーブ：14m より近いシュートに速く反応して、手が少し遠くまで届く
+  const react = (0.31 - 0.0026 * (ab(g, 'gkr') - 50)) * (M.dif[T.i]?.gk ?? 1) - (rfx ? 0.06 : 0) + (b.kind !== 'shot' ? 0.12 : 0) + (M.shot?.wall && b.kind === 'shot' ? FK_REACT : 0);   // FK は壁でボールが見えるのが少し遅れる
   const tau = t - react;
   let req = Math.abs(dx); if (y > 1.85) req += (y - 1.85) * 0.9; if (y < 0.35 && Math.abs(dx) > 1) req += 0.25;
   // 届く範囲：立ったまま 0.75m、時間があれば横へ動いてから飛ぶ（最大 3.6m）
-  const reach = TUNE.gkReach + Math.min(3.5, (4.1 + 0.03 * (ab(g, "gkr") - 50)) * Math.max(0, tau));
+  const reach = TUNE.gkReach + (rfx ? 0.35 : 0) + Math.min(3.5, (4.1 + 0.03 * (ab(g, "gkr") - 50)) * Math.max(0, tau));
   let ps = 1 / (1 + Math.exp(-(reach - req) / 0.33));
   if (Math.abs(dx) < 0.55 && y < 2.0) ps = Math.max(ps, 0.9);
   ps *= 0.9 + 0.002 * (ab(g, "gkr") - 60);
@@ -740,8 +770,8 @@ function gkPlan(M) {
   let px = at.x;
   if (M.penSave != null && b.kind === 'shot') { save = M.penSave; M.penSave = null; if (M.penDive != null && !save) px = M.penDive; M.penDive = null; }   // PK：読みがはずれたら、はった向きへ飛ぶ
   const speed = Math.hypot(b.vx, b.vy, b.vz);
-  const catchP = Math.max(0.1, Math.min(0.9, 0.8 - 0.035 * Math.max(0, speed - 12) + 0.006 * (ab(g, 'gkc') - 60) - (req > 1.2 ? 0.35 : 0)));
-  g.gkPlan = { t: M.t + t, save: save && (onFrame || M.r() < 0.5), catch: M.r() < catchP, x: px, y, z: at.z, onFrame, req, pathT: b.pathT, diveAt: M.t + Math.max(0, t - 0.45) };
+  const catchP = Math.max(0.1, Math.min(0.9, 0.8 - 0.035 * Math.max(0, speed - 12) + 0.006 * (ab(g, 'gkc') - 60) - (req > 1.2 ? 0.35 : 0) - (M.wx?.catch ?? 0)));   // 雨・雪：ぬれたボールははじきやすい
+  g.gkPlan = { t: M.t + t, save: save && (onFrame || M.r() < 0.5), catch: M.r() < catchP, x: px, y, z: at.z, onFrame, req, pathT: b.pathT, diveAt: M.t + Math.max(0, t - 0.45), rfx };
   g.tx = px; g.tz = g.z; g.run = 2;
 }
 function gkPlanTick(M) {
@@ -759,6 +789,7 @@ function gkPlanTick(M) {
     if (!P.save) { if (Math.abs(b.x - g.x) < 3 && M.shot && !M.shot.done) ev(M, 'beaten', { id: g.id }); continue; }
     const s = M.shot;
     g.stats.save++; T.stats.saves++; if (s && s.xg >= 0.25) g.stats.bigSave++;
+    if (P.rfx) skillEv(M, g, 'reflex');
     finishShot(M, 'saved');
     if (P.catch) { b.x = g.x; b.z = g.z - T.k * 0.4; b.y = 1.0; setOwner(M, g); b.held = true; g.holdUntil = M.t + 1.4 + M.r(); g.state = 'run'; ev(M, 'save', { id: g.id, catch: true }); }
     else {
@@ -883,7 +914,7 @@ function passDone(M, p) {
 }
 
 // ============ ボールにさわる ============
-function jumpH(p) { return 0.25 + 0.5 * sk(p, 'jmp') + (p.height - 178) * 0.006; }
+function jumpH(p) { return 0.25 + 0.5 * sk(p, 'jmp') + (p.height - 178) * 0.006 + (has(p, 'header') ? 0.12 : 0); }   // スキル「打点の高いヘッド」：12cm 高く跳ぶ
 function contacts(M) {
   const b = M.ball; if (b.owner || b.frozen) return;
   const cands = [];
@@ -893,14 +924,17 @@ function contacts(M) {
     const isGK = p.role.g === 'GK', q = tf(T, p), inBox = isGK && q.z > HZ - BOX_D && Math.abs(q.x) < BOX_HW;
     const back = b.lastTeam === p.team && M.pass && !M.pass.done && M.pass.by !== p;    // 味方からのパス：手は使えない
     let rr, kind;
-    if (inBox && !back && b.y < 2.7) { rr = 1.15; kind = 'hands'; }
+    if (inBox && !back && b.y < 2.7) { rr = 1.15 + (b.y > 1.2 && has(p, 'high') ? 0.3 : 0); kind = 'hands'; }   // スキル「ハイボールに強い」：高いボールに 30cm 遠くまで手が届く
     else if (b.y < 0.75) { rr = 0.72; kind = 'foot'; }
     else if (b.y < 1.45) { rr = 0.55; kind = 'chest'; }
     else if (b.y < 1.8 + jumpH(p)) { rr = 0.62; kind = 'head'; }
     else continue;
     // 速いボール（シュート・強いクロス）に、ねらわれていない選手が足・体を出すとき：反応が間に合うぶんだけ（14 m/s から狭くなり、26 m/s で 0.45m）
     if (kind !== 'hands' && !(M.pass && M.pass.to === p)) { const sp = Math.hypot(b.vx, b.vy, b.vz); if (sp > 14) rr = Math.min(rr, Math.max(0.45, rr - (sp - 14) * 0.022)); }
-    if (dh < rr) cands.push({ p, kind, dh });
+    // スキル：相手の「一本のスルーパス」は足を出しても届きにくい。自分の「読みの鋭い守備」は相手のパスに 25cm 遠くまで足が届く
+    const oppPass = M.pass && !M.pass.done && M.pass.team !== p.team ? M.pass : null;
+    if (oppPass && kind === 'foot') { if (oppPass.kind === 'through' && has(oppPass.by, 'through')) rr *= 0.75; if (has(p, 'read')) rr += 0.25; }
+    if (dh < rr) cands.push({ p, kind, dh, read: !!oppPass && kind === 'foot' && has(p, 'read') });
   }
   if (!cands.length) return;
   let w = cands[0];
@@ -908,14 +942,17 @@ function contacts(M) {
     const wt = (c) => {
       const p = c.p, same = p.team === b.lastTeam;
       const s = c.kind === 'head' ? ab(p, 'jmp') * 0.5 + ab(p, 'hed') * 0.3 + (p.height - 178) * 0.8 : c.kind === 'hands' ? 85 : same ? ab(p, 'ctl') : (ab(p, 'tkl') + ab(p, 'def')) / 2;
-      return (1 / (0.25 + c.dh)) * Math.exp(0.045 * (s - 60) * TUNE.abil) * (M.pass && M.pass.to === p ? 1.3 : 1) * (c.kind === 'hands' ? 2.2 : 1);
+      // スキル：打点の高いヘッド（競り合いに強い）・ピンポイントクロス（味方の頭に合いやすい）
+      const skw = (c.kind === 'head' && has(p, 'header') ? 1.5 : 1) * (c.kind === 'head' && same && M.pass?.kind === 'cross' && !M.pass.done && has(M.pass.by, 'cross') ? 1.6 : 1) * (c.read ? 1.5 : 1);
+      return (1 / (0.25 + c.dh)) * Math.exp(0.045 * (s - 60) * TUNE.abil) * (M.pass && M.pass.to === p ? 1.3 : 1) * (c.kind === 'hands' ? 2.2 : 1) * skw;
     };
     let sum = 0; const ws = cands.map((c) => { const v = wt(c); sum += v; return v; });
     let x = M.r() * sum; for (let i = 0; i < cands.length; i++) { x -= ws[i]; if (x <= 0) { w = cands[i]; break; } }
     for (const c of cands) if (c !== w) { c.p.cdB = 0.3; if (c.kind === 'head') { c.p.stats.airLost++; w.p.stats.air += 0; } }
     const duel = cands.find((c) => c !== w && c.kind === 'head' && c.p.team !== w.p.team);
-    if (w.kind === 'head' && duel) { w.p.stats.air++; if (M.r() < 0.05) return foul(M, duel.p, w.p, false); }
+    if (w.kind === 'head' && duel) { w.p.stats.air++; if (has(w.p, 'header')) skillEv(M, w.p, 'header'); if (M.r() < 0.05) return foul(M, duel.p, w.p, false); }
   }
+  if (w.read) skillEv(M, w.p, 'read');
   touch(M, w.p, w.kind);
 }
 function touch(M, p, kind) {
@@ -929,6 +966,7 @@ function touch(M, p, kind) {
     return setRestart(M, 'fk', 1 - p.team, p.x, p.z);
   }
   M.offside = null;
+  if (M.offSaved) { if (M.offSaved.has(p.id)) skillEv(M, p, 'runner'); M.offSaved = null; }
   if (M.pass && !M.pass.done) passDone(M, p);
   if (M.shot && !M.shot.done && p.team !== M.shot.team && kind !== 'hands') finishShot(M, M.shot.onT ? 'blocked' : 'out');
   const speed = Math.hypot(b.vx, b.vy, b.vz), rel = Math.hypot(b.vx - p.vx, b.vz - p.vz), pr = pressure(M, p);
@@ -942,8 +980,8 @@ function touch(M, p, kind) {
     ev(M, 'block', { id: p.id, x: b.x, y: b.y, z: b.z }); return;
   }
   if (kind === 'hands') {
-    const cp = Math.max(0.2, Math.min(0.97, 0.9 - 0.025 * Math.max(0, speed - 12) + 0.006 * (ab(p, 'gkc') - 60)));
-    if (M.r() < cp) { setOwner(M, p); b.held = true; p.holdUntil = M.t + 1.2 + M.r() * 0.8; ev(M, 'claim', { id: p.id }); return; }
+    const hi = b.y > 1.2 && has(p, 'high'), cp = Math.max(0.2, Math.min(0.97, 0.9 - 0.025 * Math.max(0, speed - 12) + 0.006 * (ab(p, 'gkc') - 60) - 0.6 * (M.wx?.catch ?? 0) + (hi ? 0.12 : 0)));
+    if (M.r() < cp) { setOwner(M, p); b.held = true; p.holdUntil = M.t + 1.2 + M.r() * 0.8; ev(M, 'claim', { id: p.id }); if (hi) skillEv(M, p, 'high'); return; }
     return deflect(M, p, 0.4);
   }
   // 人がボールが来る前に線を描いていた（ダイレクト）：届いた瞬間に蹴る
@@ -954,8 +992,10 @@ function touch(M, p, kind) {
   if (kind !== 'head' && p !== M.me && q.z < -HZ + 16 && Math.abs(q.x) < 14 && p.role.g !== 'GK' && (b.y > 0.3 || rel > 9) && M.r() < 0.45) {
     setOwner(M, p); return startKick(M, p, { type: 'shot', oneTouch: true });
   }
-  const pc = Math.max(0.3, Math.min(0.985, 0.955 + 0.003 * (ab(p, 'ctl') - 60) - 0.01 * Math.max(0, rel - 12) - (kind === 'chest' ? 0.1 : 0) - 0.06 * Math.min(1, pr)));
-  if (M.r() < pc) { setOwner(M, p); return; }
+  // 止める：ボールコントロール・速さ・胸・寄せ。雨・雪は少し難しい。スキル「吸いつくトラップ」は速いボール・胸・天気の難しさを小さく
+  const tr = has(p, 'trap'), hard = rel > 12 || kind === 'chest';
+  const pc = Math.max(0.3, Math.min(0.985, 0.955 + 0.003 * (ab(p, 'ctl') - 60) - 0.01 * Math.max(0, rel - 12) * (tr ? 0.4 : 1) - (kind === 'chest' ? (tr ? 0.04 : 0.1) : 0) - 0.06 * Math.min(1, pr) - (M.wx?.ctl ?? 0) * (tr ? 0.4 : 1) + (tr ? 0.015 : 0)));
+  if (M.r() < pc) { setOwner(M, p); if (tr && hard) skillEv(M, p, 'trap'); return; }
   p.stats.lost++; if (b.lastTeam !== p.team || M.poss === p.team) lossMark(M, p);
   deflect(M, p, 0.3);
 }
@@ -1011,7 +1051,7 @@ function tackles(M) {
     if (d.cdT > 0 || d.state !== 'run') continue;
     const dist = Math.hypot(d.x - b.x, d.z - b.z); if (dist > 1.3) continue;
     if (d.task !== 'press' && d.task !== 'chase' && dist > 0.9) continue;
-    if (M.r() > 0.3 / (M.diffMul?.[d.team] ?? 1)) continue;         // すぐには出さない
+    if (M.r() > 0.3 * (M.dif[d.team]?.tackle ?? 1)) continue;         // すぐには出さない（難易度：むずかしいほど足を出す）
     d.cdT = 0.95; d.stats.tklAtt++;
     // 後ろから？（持っている選手の向きに対して）
     const bx = d.x - c.x, bz = d.z - c.z, bd = Math.hypot(bx, bz) || 1, behind = (bx * c.fx + bz * c.fz) / bd < -0.35;
@@ -1107,7 +1147,7 @@ function move(M, p) {
   if (p.state === 'down' || (p.state === 'dive' && !p.gkPlan)) { p.vx *= 0.8; p.vz *= 0.8; p.x += p.vx * DT; p.z += p.vz * DT; return; }
   if (p.wallUntil > M.t) { if (M.ball.owner && M.ball.owner.team === p.team) p.wallUntil = 0; else { p.vx = p.vz = 0; return; } }   // FK の壁：蹴るまで（長くて 1.4 秒）その場
   if (p.state === 'slide') { p.vx *= 0.9; p.vz *= 0.9; p.x += p.vx * DT; p.z += p.vz * DT; p.x = Math.max(-HX - 3, Math.min(HX + 3, p.x)); p.z = Math.max(-HZ - 3, Math.min(HZ + 3, p.z)); return; }
-  const vm = vmax(p), a = accel(p);
+  const vm = vmax(p) * (M.wx?.speed ?? 1), a = accel(p);   // 雪は足が少し遅い
   let cap = p.run >= 2 ? vm : p.run >= 1.5 ? vm * 0.85 : p.run >= 1 ? vm * 0.62 : p.run >= 0.5 ? 2.0 : 1.2;
   if (p.state === 'kick' && !p.kick?.runup) cap = Math.min(cap, Math.max(1.5, Math.hypot(p.vx, p.vz) * 0.85));
   if (p.state === 'stun') cap = 1.0;
@@ -1137,7 +1177,7 @@ function move(M, p) {
   p.fx += (fx - p.fx) * turn; p.fz += (fz - p.fz) * turn; const fn = Math.hypot(p.fx, p.fz) || 1; p.fx /= fn; p.fz /= fn;
   // スタミナ（実時間 360 秒で 90 分。全力は多く減る）
   const sprint = s > vm * 0.78 ? 1 : 0;
-  p.sta = Math.max(0.2, p.sta - DT * (0.00075 + sprint * 0.0024) * (1.3 - 0.6 * (p.a.sta ?? 60) / 100) * (180 / M.halfLen));
+  p.sta = Math.max(0.2, p.sta - DT * (0.00075 + sprint * 0.0024) * (1.3 - 0.6 * (p.a.sta ?? 60) / 100) * (180 / M.halfLen) * (has(p, 'engine') ? 0.65 : 1));   // スキル「無尽蔵のスタミナ」：減り方 0.65 倍
 }
 function separate(M) {
   const all = M.teams[0].on.concat(M.teams[1].on);
@@ -1208,7 +1248,8 @@ export function humanAct(M, c) {
   if (!own || p.state !== 'run') return 'no';
   if (c.type === 'duel') {                        // 決断スローで選んだ向き：DF に寄っていって、近づいたら仕掛ける（humanTick）。DF が 4.5m より離れていれば勝負なしで抜ける
     const l = Math.hypot(c.dir?.x || 0, c.dir?.z || 0); if (!l || !c.def?.on) return 'no';
-    p.duel = { def: c.def, dir: { x: c.dir.x / l, z: c.dir.z / l }, side: c.side, bonus: c.bonus || 0, until: M.t + 1.2 };
+    const cut = c.side === 'in' && has(p, 'cut');   // スキル「キレのある切り返し」：中へ切り返す勝負に +8%
+    p.duel = { def: c.def, dir: { x: c.dir.x / l, z: c.dir.z / l }, side: c.side, bonus: (c.bonus || 0) + (cut ? 0.08 : 0), until: M.t + 1.2, skill: cut ? 'cut' : null };
     H.moveTo = null; H.press = null; H.chase = null;
     ev(M, 'duel', { id: p.id, side: c.side });
     return 'ok';
@@ -1231,7 +1272,8 @@ export function humanAct(M, c) {
   for (const o of O.on) { if (o.state !== 'run' || o.role.g === 'GK') continue; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < dd) { dd = d; def = o; } }
   const sp = Math.hypot(p.vx, p.vz), keep = c.type === 'cut' ? 0.25 : 0.5;
   p.vx = p.vx * keep + dir.x * (2.2 + sp * 0.3); p.vz = p.vz * keep + dir.z * (2.2 + sp * 0.3); p.fx = dir.x; p.fz = dir.z; p.carry = null;
-  if (def) { p.state = 'feint'; p.st = 0.25; p.feint = def; p.feintDir = dir; p.feintBonus = c.type === 'cut' ? 0.06 : 0.03; p.stats.drb++; }
+  const cut = c.type === 'cut' && has(p, 'cut');   // スキル「キレのある切り返し」：切り返しの勝負 +6% → +14%
+  if (def) { p.state = 'feint'; p.st = 0.25; p.feint = def; p.feintDir = dir; p.feintBonus = c.type === 'cut' ? (cut ? 0.14 : 0.06) : 0.03; p.feintSkill = cut ? 'cut' : null; p.stats.drb++; }
   ev(M, c.type, { id: p.id });
   return 'ok';
 }
@@ -1337,7 +1379,7 @@ function humanTick(M) {
     else {
       const dist = Math.hypot(d.x - p.x, d.z - p.z);
       if (dist < 2.3 || M.t > D.until || d.state !== 'run') {
-        p.duel = null; p.state = 'feint'; p.st = 0.22; p.feint = d; p.feintDir = D.dir; p.feintBonus = D.bonus; p.feintDuel = D; p.carry = null; p.stats.drb++;
+        p.duel = null; p.state = 'feint'; p.st = 0.22; p.feint = d; p.feintDir = D.dir; p.feintBonus = D.bonus; p.feintSkill = D.skill; p.feintDuel = D; p.carry = null; p.stats.drb++;
         const sp = Math.hypot(p.vx, p.vz); p.vx = p.vx * 0.5 + D.dir.x * (1.6 + sp * 0.3); p.vz = p.vz * 0.5 + D.dir.z * (1.6 + sp * 0.3); p.fx = D.dir.x; p.fz = D.dir.z;
         return;
       }
@@ -1377,8 +1419,8 @@ function humanTick(M) {
 // スライディング：滑りながらボールにさわれば奪う（後ろからは反則になりやすい）
 function slideStart(M, p, dir) {
   const dl = Math.hypot(dir?.x || 0, dir?.z || 0); if (!dl || M.ball.owner === p) return 'no';
-  const ux = dir.x / dl, uz = dir.z / dl, v = Math.max(6.5, Math.hypot(p.vx, p.vz) + 2);
-  p.state = 'slide'; p.st = 0.55; p.vx = ux * v; p.vz = uz * v; p.fx = ux; p.fz = uz; p.slideHit = false; p.stats.tklAtt++;
+  const ss = has(p, 'slide'), ux = dir.x / dl, uz = dir.z / dl, v = Math.max(6.5, Math.hypot(p.vx, p.vz) + 2) + (ss ? 0.8 : 0);   // スキル「スライディング」：遠くまで滑る
+  p.state = 'slide'; p.st = ss ? 0.65 : 0.55; p.vx = ux * v; p.vz = uz * v; p.fx = ux; p.fz = uz; p.slideHit = false; p.stats.tklAtt++;
   M.hin.press = null; M.hin.moveTo = null; M.hin.chase = null;
   ev(M, 'slide', { id: p.id });
   return 'ok';
@@ -1386,14 +1428,15 @@ function slideStart(M, p, dir) {
 function slideTick(M, p) {
   if (p.slideHit) return;
   const b = M.ball, c = b.owner;
-  if (Math.hypot(b.x - p.x - p.fx * 0.5, b.z - p.z - p.fz * 0.5) > 1.1 || b.y > 0.6 || b.held) return;
+  const ss = has(p, 'slide');
+  if (Math.hypot(b.x - p.x - p.fx * 0.5, b.z - p.z - p.fz * 0.5) > (ss ? 1.4 : 1.1) || b.y > 0.6 || b.held) return;
   p.slideHit = true;
   const poke = (sp) => { const a = Math.atan2(p.fx, p.fz) + (M.r() - 0.5) * 0.9; b.owner = null; b.vx = Math.sin(a) * sp; b.vz = Math.cos(a) * sp; b.vy = 0.3; b.spin = 0; b.top = 0; b.last = p; b.lastTeam = p.team; b.kind = 'touch'; b.path = predict(b, 4); b.pathT = M.t; M.pass = null; M.poss = -1; gkPlan(M); p.stats.touches++; };
   if (!c) { if (M.pass && !M.pass.done) passDone(M, p); poke(4 + M.r() * 3); ev(M, 'tackle', { id: p.id, slide: true }); return; }
   if (c.team === p.team) return;
   const bx = p.x - c.x, bz = p.z - c.z, bd = Math.hypot(bx, bz) || 1, behind = (bx * c.fx + bz * c.fz) / bd < -0.35;
   const atk = ab(c, 'drb') * 0.6 + ab(c, 'phy') * 0.4, def = ab(p, 'tkl') * 0.8 + ab(p, 'def') * 0.2;
-  const pw = Math.max(0.3, Math.min(0.85, 0.6 + 0.012 * (def - atk) * TUNE.abil)), pf = 0.1 + (behind ? 0.45 : 0) + (ab(p, 'tkl') < 55 ? 0.05 : 0);
+  const pw = Math.max(0.3, Math.min(0.85, 0.6 + 0.012 * (def - atk) * TUNE.abil)), pf = (ss ? 0.06 : 0.1) + (behind ? (ss ? 0.25 : 0.45) : 0) + (ab(p, 'tkl') < 55 ? 0.05 : 0);   // スキル：ファウルになりにくい
   const x = M.r();
   if (x < pf) return foul(M, p, c, behind);
   if (x < pf + pw) {
@@ -1401,6 +1444,7 @@ function slideTick(M, p) {
     if (c.state === 'kick') { c.state = 'run'; c.kick = null; }
     c.state = 'stun'; c.st = 0.5; poke(4 + M.r() * 3);
     ev(M, 'tackle', { id: p.id, on: c.id, slide: true });
+    if (ss) skillEv(M, p, 'slide');
   }
 }
 

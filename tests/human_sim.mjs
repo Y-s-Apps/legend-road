@@ -1,12 +1,17 @@
 // 人の操作（humanInput・humanAct）を、画面なしのボットで試す：node tests/human_sim.mjs [回数] [idle|bot|easy|mix] [ポジション]
 // idle＝何もしない、bot＝人らしく操作する（スタンダード：スティック＋なぞる）、easy＝かんたん操作（スティックなし：タップで移動 move・なぞった道 path・長押しのダッシュ）、
 // mix＝idle と bot を半分ずつ。止まる・エラー・極端な点と、自分の選手の記録を見る。easy は「操作していないのに自分で動いた距離」も数える（0 のはず。§2）
+// 環境変数：DIFF=easy|normal|hard（難易度）、WX=sun|cloud|rain|snow（天気）、SKILLS=all か id,id（自分のスキル。career/skills.js）、HALF（前後半の分。既定 4）
 import { readFileSync } from 'fs';
 import { createMatch, step, humanInput, humanAct, summary } from '../src/match/engine.js';
 import { exhibition } from '../src/match/setup.js';
 import { HZ, GOAL_HW } from '../src/match/const.js';
+import { SKILLS as SKILL_LIST } from '../src/career/skills.js';
 
 const N = +(process.argv[2] || 20), MODE = process.argv[3] || 'bot', POS = process.argv[4] || 'CF';
+const DIFF = process.env.DIFF || null, WX = process.env.WX || null, HALF = +(process.env.HALF || 4);
+const MY_SKILLS = process.env.SKILLS === 'all' ? SKILL_LIST.map((s) => s.id) : process.env.SKILLS ? process.env.SKILLS.split(',') : null;
+const ex = { onT: 0, offside: 0, crosses: 0, air: 0, airLost: 0, intc: 0, lost: 0, save: 0, sta: 0, oppTkl: 0, oppTklAtt: 0, skill: {}, conceded: 0, oppShots: 0 };
 const clubs = JSON.parse(readFileSync(new URL('../src/data/clubs.json', import.meta.url))), players = JSON.parse(readFileSync(new URL('../src/data/players.json', import.meta.url)));
 const ids = clubs.map((c) => c.id);
 const GROUP = { CF: ['CF'], WG: ['WG'], AM: ['AM'], CM: ['CM'], SB: ['SB'], CB: ['CB'] }[POS] || ['CF'];
@@ -16,7 +21,8 @@ let tot = { goals: [0, 0], me: { touches: 0, passes: 0, passOk: 0, shots: 0, goa
 const pathAhead = (M, p, len, side) => { const pts = [{ x: p.x, z: p.z }]; for (let i = 1; i <= 6; i++) { const u = i / 6; pts.push({ x: p.x + side * Math.sin(Math.PI * u) * len * 0.18 + side * u * len * 0.1, z: p.z - u * len }); } return pts; };
 for (let g = 0; g < N; g++) {
   const h = ids[g % ids.length], a = ids[(g * 7 + 3) % ids.length] === h ? ids[(g + 1) % ids.length] : ids[(g * 7 + 3) % ids.length];
-  const cfg = exhibition(clubs, players, h, a, { seed: 1000 + g, halfMin: 4 });
+  const cfg = exhibition(clubs, players, h, a, { seed: 1000 + g, halfMin: HALF });
+  cfg.difficulty = DIFF; cfg.weather = WX; cfg.meSkills = MY_SKILLS;
   const mine = cfg.teams[0].xi.find((x) => GROUP.includes(x.role.g)) || cfg.teams[0].xi[9];
   cfg.me = mine.p.id;
   let M;
@@ -110,6 +116,10 @@ for (let g = 0; g < N; g++) {
     for (const k of ['touches', 'passes', 'passOk', 'shots', 'drb', 'drbOk', 'tkl']) tot.me[k] += st[k] || 0;
     tot.me.goals += S.goals.filter((x) => x.by === me.id).length; tot.me.ast += S.goals.filter((x) => x.assist === me.id).length;
     tot.me.rating += mp?.rating || 0;
+    for (const k of ['onT', 'offside', 'crosses', 'air', 'airLost', 'intc', 'lost', 'save']) ex[k] += st[k] || 0;
+    ex.sta += me.sta; ex.oppShots += M.teams[1].stats.shots; ex.tp = (ex.tp || 0) + M.teams[0].stats.passes; ex.tpo = (ex.tpo || 0) + M.teams[0].stats.passOk; ex.myShots = (ex.myShots || 0) + M.teams[0].stats.shots;
+    for (const e of M.events) { if (e.type === 'skill') ex.skill[e.skill] = (ex.skill[e.skill] || 0) + 1; if (e.type === 'tackle' && e.on === me.id) ex.oppTkl++; }
+    for (const o of M.teams[1].on.concat(M.teams[1].gone || [])) ex.oppTklAtt += o.stats?.tklAtt || 0;
     tot.anom += (M.anom || []).length;
   } catch (e) { tot.err++; console.log('エラー', g, e.stack.split('\n').slice(0, 3).join(' / ')); }
 }
@@ -117,6 +127,12 @@ const n = tot.n || 1, f = (v) => (v / n).toFixed(2);
 console.log(`${MODE}・${POS}・${n}試合：得点 ${f(tot.goals[0])} - ${f(tot.goals[1])}、勝ち ${(100 * tot.wins / n).toFixed(0)}%・分け ${(100 * tot.draws / n).toFixed(0)}%`);
 console.log(`自分（1試合あたり）：タッチ ${f(tot.me.touches)}、パス ${f(tot.me.passOk)}/${f(tot.me.passes)}、シュート ${f(tot.me.shots)}、ゴール ${f(tot.me.goals)}、アシスト ${f(tot.me.ast)}、仕掛け ${f(tot.me.drbOk)}/${f(tot.me.drb)}、タックル ${f(tot.me.tkl)}、評価点 ${f(tot.me.rating)}`);
 console.log('指示：', Object.entries(tot.acts).sort().map(([k, v]) => `${k} ${v}`).join('、'));
+if (DIFF || WX || MY_SKILLS) {
+  console.log(`条件：難易度 ${DIFF || 'ふつう'}・天気 ${({ rain: '雨', snow: '雪' })[WX] || '晴れ'}・スキル ${MY_SKILLS ? MY_SKILLS.length : 0}`);
+  console.log(`自分（くわしく）：枠内 ${f(ex.onT)}、オフサイド ${f(ex.offside)}、クロス ${f(ex.crosses)}、空中戦 ${f(ex.air)}勝/${f(ex.airLost)}負、パスカット ${f(ex.intc)}、失う ${f(ex.lost)}、相手に奪われた ${f(ex.oppTkl)}、終わりのスタミナ ${f(ex.sta)}`);
+  console.log(`相手：タックルの試み ${f(ex.oppTklAtt)}、シュート ${f(ex.oppShots)}。自分のチーム：シュート ${f(ex.myShots)}、パス成功 ${(100 * ex.tpo / Math.max(1, ex.tp)).toFixed(0)}%`);
+  if (MY_SKILLS) console.log('スキルが効いた回数：', Object.entries(ex.skill).sort().map(([k, v]) => `${k} ${v}`).join('、') || 'なし');
+}
 if (MODE === 'easy') console.log(`かんたん：走った距離 ${(tot.dist / n).toFixed(0)}m/試合、なぞった道 ${tot.path.n}本（終わりまで着いた ${Math.round(100 * tot.path.done / Math.max(1, tot.path.n))}%・道からのずれ 平均 ${(tot.path.dev / Math.max(1, tot.path.n)).toFixed(2)}m）、操作していないのに自分で動いた距離 最大 ${tot.drift.toFixed(2)}m`);
 console.log(`止まり ${tot.anom}、エラー ${tot.err}`);
 process.exit(tot.err ? 1 : 0);

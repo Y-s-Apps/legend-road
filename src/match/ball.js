@@ -2,7 +2,14 @@
 // パスの強さを決める式（グラウンダーは閉じた式、浮き球とシュートは数値で解く）もここ
 import { HX, HZ, GOAL_HW, GOAL_H, POST_R, BALL_R, G, SUB, BALLP } from './const.js';
 
-const { drag: KD, roll: KR, rest: REST, skid: SKID, curve: KC, spinDecay: SPD, postRest: PREST } = BALLP;
+const { drag: KD, curve: KC, spinDecay: SPD, postRest: PREST } = BALLP;
+// 芝の状態（天気。engine.js の step が試合ごとに setSurface で入れる）：転がりの抵抗・はねたときの縦の戻り・横の速さの残り
+let KR = BALLP.roll, REST = BALLP.rest, SKID = BALLP.skid, surf = null;
+export function setSurface(f) {
+  if (f === surf) return;
+  surf = f; KR = f?.roll ?? BALLP.roll; REST = f?.rest ?? BALLP.rest; SKID = f?.skid ?? BALLP.skid;
+  A = KR; SAB = Math.sqrt(A * B); RBA = Math.sqrt(B / A);
+}
 
 export function makeBall() {
   return { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, top: 0, owner: null, last: null, lastTeam: -1, held: false, frozen: false };
@@ -84,7 +91,8 @@ export function predict(b, T = 4, every = 0.05) {
 }
 
 // ---- グラウンダー（転がり：減速 = roll + drag·v²）。閉じた式 ----
-const A = KR, B = KD, SAB = Math.sqrt(A * B), RBA = Math.sqrt(B / A);
+const B = KD;
+let A = KR, SAB = Math.sqrt(A * B), RBA = Math.sqrt(B / A);
 // 距離 d で速さ va になる最初の速さ
 export const groundV0 = (d, va) => Math.sqrt(((A + B * va * va) * Math.exp(2 * B * d) - A) / B);
 // 最初の速さ v0 で距離 d まで転がったときの速さ（届かないときは 0）

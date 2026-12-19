@@ -1,22 +1,37 @@
-// スタジアム：ピッチ、ゴール、一周のスタンドと観客、屋根と照明、広告ボード、光
+// スタジアム：ピッチ、ゴール、一周のスタンドと観客、屋根と照明、広告ボード、光、空と天気（opt.night・opt.weather。試合の画面だけ。ほかはいつものナイター）
 // 座標：x が左右（−34〜34）、z が前後（−52.5〜52.5、攻撃方向は −z）、y が高さ（m）
 import * as THREE from 'three';
 import { rnd, canvas2d, canvasTex } from './util.js';
 
 export const PITCH = { W: 68, L: 105 };
 
+// 空と光（仕様書「晴れ・曇り・雨・雪。18時以降のキックオフはナイター」）：sky＝空の上・中・下の色、fog＝霧の色と始まり・終わり、hemi＝空と地面の照り返し、sun＝主な光（昼は太陽、夜は照明）、
+//   lamps＝屋根の照明の光り方（0＝消える。昼の雨・雪は試合の照明をつける）、wet＝ぬれた芝（つやと暗さ）
+const SKY = {
+  night: { sky: ['#0a1630', '#142a52', '#27406e'], fog: [0x0a1222, 90, 300], hemi: [0xcfe0ff, 0x24402c, 1.25], sun: [0xffffff, 2.1], fill: 0.7, lamps: 1 },
+  'night-cloud': { sky: ['#0b1220', '#18233a', '#2a3650'], fog: [0x0e1422, 80, 280], hemi: [0xcfdcf2, 0x24402c, 1.2], sun: [0xffffff, 2.0], fill: 0.7, lamps: 1 },
+  'night-rain': { sky: ['#070b14', '#101828', '#1e2a40'], fog: [0x141c2a, 45, 210], hemi: [0xc0cee6, 0x223a2a, 1.1], sun: [0xf4f7ff, 1.9], fill: 0.6, lamps: 1, wet: 1 },
+  'night-snow': { sky: ['#0d1322', '#1d2638', '#36415a'], fog: [0x2a3244, 40, 200], hemi: [0xdfe6f4, 0x3a4a44, 1.35], sun: [0xf4f7ff, 1.9], fill: 0.7, lamps: 1 },
+  sun: { sky: ['#2f6fc4', '#6ea6e4', '#c4dcf2'], fog: [0xb4cbe6, 140, 420], hemi: [0xe2eeff, 0x3c5a30, 1.15], sun: [0xfff0d8, 2.7], fill: 0.45, lamps: 0 },
+  cloud: { sky: ['#6f7b8a', '#9aa4b1', '#c3c9d1'], fog: [0xaab2bc, 110, 360], hemi: [0xe8edf3, 0x3c5034, 1.6], sun: [0xf2f4f8, 1.0], fill: 0.55, lamps: 0, soft: 1 },
+  rain: { sky: ['#465060', '#646e7c', '#868f9b'], fog: [0x6e7784, 50, 240], hemi: [0xd2dae6, 0x34482e, 1.45], sun: [0xeef2f8, 0.8], fill: 0.5, lamps: 0.55, soft: 1, wet: 1 },
+  snow: { sky: ['#8c96a3', '#b6bec8', '#dde1e6'], fog: [0xcdd2d9, 45, 220], hemi: [0xf0f3f8, 0x5a6a60, 1.7], sun: [0xf4f6fa, 0.9], fill: 0.55, lamps: 0.55, soft: 1 },
+};
+export const skyKey = (night, weather) => (night ? (weather && weather !== 'sun' ? `night-${weather}` : 'night') : weather && SKY[weather] ? weather : 'sun');
+
 export function buildStadium(scene, opt = {}) {
   const q = opt.quality || 'high';
+  const K = SKY[skyKey(opt.night !== false, opt.weather)] || SKY.night;
   const home = opt.homeColors || ['#d0111f', '#a80d18', '#e8323c'];
   const S = q === 'low' ? 10 : 20;
   const { W: PW, L: PL } = PITCH;
 
-  // 夜空
+  // 空（夜空・青空・くもり空）
   {
     const c = canvas2d(8, 512), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 512);
-    gr.addColorStop(0, '#0a1630'); gr.addColorStop(0.5, '#142a52'); gr.addColorStop(1, '#27406e');
+    gr.addColorStop(0, K.sky[0]); gr.addColorStop(0.5, K.sky[1]); gr.addColorStop(1, K.sky[2]);
     g.fillStyle = gr; g.fillRect(0, 0, 8, 512); scene.background = canvasTex(c);
-    scene.fog = new THREE.Fog(0x0a1222, 90, 300);
+    scene.fog = new THREE.Fog(K.fog[0], K.fog[1], K.fog[2]);
   }
 
   // ピッチ（芝の刈り目とライン）
@@ -45,13 +60,15 @@ export function buildStadium(scene, opt = {}) {
       spot(cx, Y(11));
       g.beginPath(); g.arc(cx, Y(11), 9.15 * S - h, top ? ARC : Math.PI + ARC, top ? Math.PI - ARC : -ARC); g.stroke();
     }
-    const pitch = new THREE.Mesh(new THREE.PlaneGeometry(PW, PL).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.92 }));
+    // ぬれた芝（雨）：少し暗く、つやを出す（照明・空が映ってにぶく光る）
+    const wet = K.wet ? { color: 0xc4cdc4, roughness: 0.5, metalness: 0.05 } : { roughness: 0.92 };
+    const pitch = new THREE.Mesh(new THREE.PlaneGeometry(PW, PL).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(c), ...wet }));
     pitch.position.y = 0.01; pitch.receiveShadow = true; scene.add(pitch);
 
     const c2 = canvas2d(256, 256), g2 = c2.getContext('2d'); g2.fillStyle = '#2a7f3d'; g2.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 4000; i++) { g2.fillStyle = rnd() < 0.5 ? 'rgba(255,255,220,0.05)' : 'rgba(0,30,0,0.08)'; g2.fillRect(rnd() * 256, rnd() * 256, 2, 4); }
     const t2 = canvasTex(c2, true); t2.repeat.set(14, 18);
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(84, 122).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t2, roughness: 0.95 }));
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(84, 122).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t2, ...(K.wet ? { color: 0xc4cdc4, roughness: 0.55 } : { roughness: 0.95 }) }));
     apron.receiveShadow = true; scene.add(apron);
 
     if (q !== 'low') { // 近くで見たときの芝の細かさ
@@ -127,13 +144,13 @@ export function buildStadium(scene, opt = {}) {
     lg.fillStyle = '#fff'; lg.font = 'bold 22px sans-serif';
     for (let i = 0; i < 4; i++) lg.fillText('LEGEND ROAD   ★   WE ARE ONE   ★', 20 + i * 520, 24);
     band(14.9, 11.2, 14.9, 12.6, new THREE.MeshBasicMaterial({ map: canvasTex(lc, true), side: THREE.DoubleSide }), 60, 1); // 帯状のLED
-    band(21, 39.7, 22.6, 39.5, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, fog: false }), 20, 1); // 屋根の照明
+    band(21, 39.7, 22.6, 39.5, new THREE.MeshBasicMaterial({ color: K.lamps ? 0xffffff : 0x9aa3b2, side: THREE.DoubleSide, fog: false }), 20, 1); // 屋根の照明（昼で消えているときは灰色）
     const gc = canvas2d(128, 128), gg = gc.getContext('2d'), rgr = gg.createRadialGradient(64, 64, 0, 64, 64, 64);
     rgr.addColorStop(0, 'rgba(255,255,255,1)'); rgr.addColorStop(0.2, 'rgba(225,235,255,0.55)'); rgr.addColorStop(1, 'rgba(200,220,255,0)');
     gg.fillStyle = rgr; gg.fillRect(0, 0, 128, 128); const gt = canvasTex(gc);
     const ring = ringPts(21.5);
-    for (let i = 0; i < ring.length - 1; i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.9 }));
+    for (let i = 0; i < ring.length - 1 && K.lamps; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.9 * K.lamps }));
       sp.position.set(ring[i][0], 39.3, ring[i][1]); sp.scale.setScalar(i % 2 ? 9 : 16); scene.add(sp);
     }
   }
@@ -152,18 +169,46 @@ export function buildStadium(scene, opt = {}) {
     board(60, 0, -PL / 2 - 5.5, 0); board(60, 0, PL / 2 + 5.5, Math.PI); board(100, -PW / 2 - 4.5, 0, Math.PI / 2); board(100, PW / 2 + 4.5, 0, -Math.PI / 2);
   }
 
-  // 光（ナイター）
-  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x24402c, 1.25));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+  // 光（ナイターは照明、昼は太陽。くもり・雨・雪は太陽が弱く、まわりの光が強い＝影がうすい）
+  scene.add(new THREE.HemisphereLight(K.hemi[0], K.hemi[1], K.hemi[2]));
+  const sun = new THREE.DirectionalLight(K.sun[0], K.sun[1]);
   sun.castShadow = q !== 'low';
   sun.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024);
   Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 200 });
-  sun.shadow.bias = -0.0005; sun.shadow.radius = 3;
+  sun.shadow.bias = -0.0005; sun.shadow.radius = K.soft ? 6 : 3;
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.7); fill.position.set(40, 50, -30); scene.add(fill);
-  const aimLight = (x, z) => { sun.position.set(x - 28, 70, z + 34); sun.target.position.set(x, 0, z); };
+  const fill = new THREE.DirectionalLight(0xdfe8ff, K.fill); fill.position.set(40, 50, -30); scene.add(fill);
+  // 昼の太陽はもっと高く、横から（夕方のように長い影にしない）
+  const aimLight = opt.night === false ? (x, z) => { sun.position.set(x - 22, 85, z + 18); sun.target.position.set(x, 0, z); } : (x, z) => { sun.position.set(x - 28, 70, z + 34); sun.target.position.set(x, 0, z); };
   aimLight(0, 0);
-  return { aimLight };
+  const fx = opt.weather === 'rain' || opt.weather === 'snow' ? makePrecip(scene, opt.weather, q, opt.night !== false) : null;
+  return { aimLight, fx: fx ? (dt, cam) => fx(dt, cam) : null };
+}
+
+// 雨・雪：カメラのまわり（横 ±R m・高さ 0〜H m）に粒を置き、落として、はみ出たら反対側へ戻す。粒は Points（1回の描画）。雨は縦長の筋の絵、雪は丸い粒
+function makePrecip(scene, kind, q, night) {
+  const rain = kind === 'rain', n = (rain ? { high: 2200, mid: 1400, low: 700 } : { high: 1600, mid: 1000, low: 500 })[q] || 1400, R = 24, H = 20;
+  const c = canvas2d(32, 64), g = c.getContext('2d');
+  if (rain) { const gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0.2)'); g.strokeStyle = gr; g.lineWidth = 2.2; g.beginPath(); g.moveTo(18, 0); g.lineTo(14, 64); g.stroke(); }
+  else { const gr = g.createRadialGradient(16, 32, 0, 16, 32, 12); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 64); }
+  const tex = canvasTex(c), pos = new Float32Array(n * 3), seed = new Float32Array(n);
+  for (let i = 0; i < n; i++) { pos[i * 3] = (rnd() * 2 - 1) * R; pos[i * 3 + 1] = rnd() * H; pos[i * 3 + 2] = (rnd() * 2 - 1) * R; seed[i] = rnd() * 6.28; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ map: tex, size: rain ? 0.55 : 0.3, sizeAttenuation: true, transparent: true, depthWrite: false, opacity: rain ? (night ? 0.58 : 0.5) : 0.95, color: rain ? (night ? 0xc8d6f0 : 0xdfe6ef) : 0xffffff });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+  const vy = rain ? 13 : 1.3, vx = rain ? 1.4 : 0.3;
+  let t = 0;
+  return (dt, cam) => {
+    t += dt; const cx = cam.position.x, cz = cam.position.z;
+    for (let i = 0; i < n; i++) {
+      const k = i * 3; let x = pos[k] + vx * dt + (rain ? 0 : Math.sin(t * 1.3 + seed[i]) * 0.5 * dt), y = pos[k + 1] - vy * dt * (rain ? 1 : 0.7 + 0.3 * Math.sin(seed[i])), z = pos[k + 2];
+      if (y < 0) y += H;
+      if (x - cx > R) x -= 2 * R; else if (x - cx < -R) x += 2 * R;
+      if (z - cz > R) z -= 2 * R; else if (z - cz < -R) z += 2 * R;
+      pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
+    }
+    geo.attributes.position.needsUpdate = true;
+  };
 }
 
 // 選手作成の画面（顔・全身のアップ）の光（2026-12-18、ゆうてぃー「のっぺり」）：スタジアムの太陽は選手の後ろにあるので、
