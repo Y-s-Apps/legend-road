@@ -111,7 +111,7 @@ try:
             click('#hall'); pg.wait_for_timeout(500); snap('hall')
             if errs: print('  エラー：', errs[:5]); ok = False
             # 一覧
-            f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 22)
+            f = next((ImageFont.truetype(x, 22) for x in ['/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'] if os.path.exists(x)), ImageFont.load_default())   # フォントのない環境でも一覧を作る
             hh = 760; ims = [(lab, Image.open(pth).convert('RGB')) for lab, pth in shots]; ims = [(lab, im.resize((round(im.width * hh / im.height), hh))) for lab, im in ims]
             per = 8; rows = [ims[i:i + per] for i in range(0, len(ims), per)]; cw = max(im.width for _, im in ims)
             sh = Image.new('RGB', ((cw + 12) * per, (hh + 40) * len(rows)), '#0b0f18'); d = ImageDraw.Draw(sh)
