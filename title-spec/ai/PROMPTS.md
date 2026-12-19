@@ -36,3 +36,8 @@ Gemini が書いた「F. 記録」（画像ごとの文）は返ってこなか�
 
 返ってきた絵：`deliverables_sheet.jpg`（A タイトル画面 375×667・B アイコン・C ロゴ・D タグラインの帯・E ボタン・F 375×667 の配置の数字。SVG のコードはなし）。
 ここから、ロゴ・アイコン・並びをソーイが描き直した（`scripts/title/build_title.py`、`src/screens/title.js`、`src/style.css`）。
+
+## 3回目：そのまま使える形で（2026-12-19、ゆうてぃー「タイトルは Gemini に出力形式を指定して出してもらって、それをこっちに送るとかはどう？」）
+
+打った文：`title-spec/PROMPT_APP2.md` のコードの枠の中。前と同じチャットに貼り、`shots/logo_sheet_vs_now.jpg`（シート C といまの形）をつける。
+ねらい：ロゴを SVG のコード（文字は Oswald の <text>、翼は左右対称の <path>）で、保険に翼だけの画像（マゼンタの背景）、3機種の配置の数字、title_mock.html、演出の表。
