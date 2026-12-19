@@ -68,6 +68,23 @@ export function matchScene(quality, cfg, hooks = {}) {
     const dx = _hL.x - _fL.x + _hR.x - _fR.x, dy = _hL.y - _fL.y + _hR.y - _fR.y, dz = _hL.z - _fL.z + _hR.z - _fR.z, n = Math.hypot(dx, dy, dz) || 1;
     return out.set((_hL.x + _hR.x) / 2 + (0.06 * dx) / n, (_hL.y + _hR.y) / 2 + (0.06 * dy) / n, (_hL.z + _hR.z) / 2 + (0.06 * dz) / n);
   }
+  // 横っ飛びの手をボールの来る所へ向ける（動きの腕を、肩を中心に回す。届かなければひじを伸ばす）。
+  // 体は地面より下へは寄せられない（settle）ので、低い球は腕で届かせる。回すのは 1 ラジアンまで
+  const _S = new THREE.Vector3(), _H = new THREE.Vector3(), _ua = new THREE.Vector3(), _ub = new THREE.Vector3(), _Qa = new THREE.Quaternion(), _Pq = new THREE.Quaternion();
+  function aimArms(o, tgt, w) {
+    const B = o.userData.bones; if (!B?.armL || w <= 0.001) return;
+    o.updateMatrixWorld(true);
+    B.armL.getWorldPosition(_S); B.armR.getWorldPosition(_ua); _S.add(_ua).multiplyScalar(0.5);   // 両肩の真ん中（palmPoint より先に。palmPoint は _hL などを書きかえる）
+    palmPoint(o, _H);
+    const over = tgt.distanceTo(_S) - _H.distanceTo(_S);
+    if (over > 0.02) { const k = clamp(over / 0.25, 0, 1) * w * 0.85; B.foreL.quaternion.slerp(_Q0, k); B.foreR.quaternion.slerp(_Q0, k); palmPoint(o, _H); }
+    _ua.subVectors(_H, _S).normalize(); _ub.subVectors(tgt, _S).normalize();
+    const ang = Math.acos(clamp(_ua.dot(_ub), -1, 1)); if (ang < 1e-3) return;
+    _Qa.setFromAxisAngle(_ua.cross(_ub).normalize(), Math.min(ang, 1) * w);
+    B.armL.parent.getWorldQuaternion(_Pq);   // 腕は胸の子：世界の回転 _Qa を、胸から見た回転にする
+    _Qa.premultiply(_Q.copy(_Pq).invert()).multiply(_Pq);
+    B.armL.quaternion.premultiply(_Qa); B.armR.quaternion.premultiply(_Qa);
+  }
   // 抱える腕へ w だけ寄せる
   function holdArms(o, w) {
     const B = o.userData.bones; if (!B?.armL || w <= 0.001) return;
@@ -164,7 +181,7 @@ export function matchScene(quality, cfg, hooks = {}) {
     let cx = tx - H.x, cz = tz - H.z; const ch = Math.hypot(cx, cz); if (ch > 1.2) { cx *= 1.2 / ch; cz *= 1.2 / ch; }
     const corr = { x: cx, y: clamp(ty - H.y, -0.9, 1.2), z: cz };
     const h = playClip(o, clip, { ...opts, from, rate, blendIn: from > 0.05 ? 0.12 : 0.16, blendOut: 0, hold: 0.45 });
-    U.gkd = { phase: 'dive', R, h, ax: o.position.x, az: o.position.z, yaw, t: 0, from, corr };
+    U.gkd = { phase: 'dive', R, h, ax: o.position.x, az: o.position.z, yaw, t: 0, from, corr, tgt: new THREE.Vector3(tx, ty, tz) };
     return true;
   }
   // 返り値 true：このコマは横っ飛びの動きで描いた（ふだんの位置・向き・傾きはしない）
@@ -192,6 +209,8 @@ export function matchScene(quality, cfg, hooks = {}) {
     gkHold(p, o, sdt);
     // 体を地面に合わせる（抱える腕にすると、寝た姿勢を支えていた腕がなくなって浮く）。着地の少し前から下ろしはじめる
     settle(o, sdt, D.phase === 'getup' ? 1 : sstep((D.h.t - (LAND - 0.12)) / 0.12));
+    // 手をボールの来る所へ（地面より下へ寄せられない低い球も、腕で届く）。取ったら抱える腕にゆずる
+    if (D.phase === 'dive') aimArms(o, D.tgt, cV * (1 - sstep(U.holdW || 0)));
     if (D.phase === 'dive' && D.h.t >= D.h.dur - 1e-3 && (D.hold = (D.hold || 0) + sdt) >= 0.25) {
       // 起き上がる：エンジンの GK がもう動いていれば速く
       // 取ったボールを持っているなら、エンジンの GK が投げる・蹴るまで（holdUntil）に起き上がる
@@ -221,6 +240,72 @@ export function matchScene(quality, cfg, hooks = {}) {
       return _bp.set(drop.from.x + (bx - drop.from.x) * e, drop.from.y + (by - drop.from.y) * e, drop.from.z + (bz - drop.from.z) * e);
     }
     return null;
+  }
+  // GK が止める球（取る・はじく）：エンジンは、ボールが GK の前後の位置の近くに来たとき（決めた時刻か、GK の 0.25m 手前）に止める。
+  // そのため描くボールは、手の 0.6m 手前で向きを変えたり、手を 1m 通りぬけてから戻ってきたりする（描くボールはエンジンの1コマ前から補間するので、なおさら）。
+  // ① 飛んでくるあいだ（bT）：手のひらの前 0.6m から手のひらへ寄せ、手のひらをこえない ② エンジンが止めたとき、まだ手の手前なら、そのままの速さで手まで運ぶ（bAp）
+  // ③ 手の所で止める（bHold。補間の1コマぶん、0.07 秒まで） ④ はなれたら、はじいた向きへ進みながら、エンジンのボールへ少しずつ戻す（bOff。瞬間移動させない）。取ったときは heldBall が手へ
+  const _bd = new THREE.Vector3(), _bc = new THREE.Vector3(), _bl = new THREE.Vector3();
+  let bT = null, bAp = null, bHold = null, bOff = null, bSkip = null, lastSave = null;
+  function gkTrack() {
+    for (const T of M.teams) for (const p of T.on) {
+      const P = p.gkPlan; if (!P?.save || P === bSkip) continue;
+      const o = objs.get(p); if (o?.visible && o.userData.bones?.handL) return { P, o, id: p.id };
+    }
+    return null;
+  }
+  function offTo(from, sdt0) {   // from（いま描いている所）から、エンジンのボールへ戻す
+    const b = M.ball, v = from.clone().sub(_bd), n = v.length(); if (n <= 0.02) return;
+    const vn = (b.vx * v.x + b.vy * v.y + b.vz * v.z) / n, sp = Math.hypot(b.vx, b.vy, b.vz);
+    bOff = { v, t: sdt0, T: vn > 0.5 ? clamp((2.2 * n) / vn, 0.15, 0.6) : clamp(n / (0.5 * sp + 1), 0.15, 0.45) };   // はじいた向きへ進む速さを、エンジンの 3 割より遅くしない
+  }
+  function drawnBall(sdt, bx, by, bz) {
+    const b = M.ball, free = !b.held && !b.owner, sp = Math.hypot(b.vx, b.vz);
+    _bd.set(bx, by, bz);
+    const g = free && !bAp && !bHold && sp > 3 ? gkTrack() : null;
+    if (g) {
+      if (!bT || bT.P !== g.P) bT = { P: g.P, o: g.o, id: g.id, t: 0, last: null };
+      if ((bT.t += sdt) > 1.5) { bSkip = g.P; bT = null; }   // 念のため
+      else {
+        palmPoint(g.o, _bc);
+        const ux = b.vx / sp, uz = b.vz / sp, s = (bx - _bc.x) * ux + (bz - _bc.z) * uz;   // 手のひらをどれだけ過ぎたか（ボールの進む向きで）
+        if (s > -0.6 && s < 3) {
+          const back = Math.max(0, s);
+          _bl.set(bx - ux * back, Math.max(0.11, by - (b.vy / sp) * back), bz - uz * back);
+          const d = _bl.distanceTo(_bc);
+          if (d <= 0.7) { if (d > 0.12) _bl.lerp(_bc, sstep((s + 0.6) / 0.6) * (1 - 0.12 / d)); _bd.copy(_bl); }   // 横・高さのずれを手のひらへ寄せる（遠ければ止めない球）
+        }
+        bT.spd = Math.hypot(b.vx, b.vy, b.vz); bT.ux = ux; bT.uz = uz; bT.last = _bd.clone();
+      }
+    } else if (bT) {   // 追っていた球が、止められた・それた
+      const T0 = bT; bT = null;
+      const saved = lastSave && lastSave.id === T0.id && M.t - lastSave.t < 0.2;
+      if (free && saved && T0.last) {
+        palmPoint(T0.o, _bc); const d = _bc.distanceTo(T0.last);
+        if (d > 0.05 && d < 2.5) bAp = { o: T0.o, pos: T0.last.clone(), spd: Math.max(8, T0.spd || 8), ux: T0.ux, uz: T0.uz };
+        else bHold = { pos: T0.last.clone(), t: 0, d: -Infinity, ux: T0.ux, uz: T0.uz };
+      } else if (free && T0.last) offTo(T0.last, 0);
+    }
+    if (bAp) {   // まだ手の手前で止められた：そのままの速さで手まで運ぶ
+      if (!free) bAp = null;
+      else {
+        palmPoint(bAp.o, _bc); const d = bAp.pos.distanceTo(_bc), step = bAp.spd * sdt;
+        if (d > step && sdt > 0) return _bd.copy(bAp.pos.lerp(_bc, step / d));
+        bHold = { pos: _bc.clone(), t: 0, d: -Infinity, ux: bAp.ux, uz: bAp.uz }; bAp = null;
+      }
+    }
+    if (bHold) {   // 手の所で止める：描くボール（1コマ遅れ）がまだ奥へ進んでいるあいだ（0.07 秒まで）
+      const d = (bx - bHold.pos.x) * bHold.ux + (bz - bHold.pos.z) * bHold.uz;
+      bHold.t += sdt;
+      if (free && (d > bHold.d || bHold.t <= sdt) && bHold.t <= 0.07) { bHold.d = Math.max(d, bHold.d); return _bd.copy(bHold.pos); }
+      const from = bHold.pos; bHold = null;
+      if (free) offTo(from, 0);
+    }
+    if (bOff) {
+      bOff.t += sdt; const e = sstep(bOff.t / bOff.T);
+      if (e >= 1 || !free) bOff = null; else { _bd.addScaledVector(bOff.v, 1 - e); _bd.y = Math.max(0.11, _bd.y); }
+    }
+    return _bd;
   }
   const cam = new THREE.PerspectiveCamera(M.me ? 70 : 60, aspect(), 0.3, 700);
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
@@ -257,6 +342,7 @@ export function matchScene(quality, cfg, hooks = {}) {
     // 出来事
     for (; ev < M.events.length; ev++) {
       const e = M.events[ev];
+      if (e.type === 'save') lastSave = e;   // GK が止めた（描くボールを手に合わせる。drawnBall）
       if (e.type === 'shot' && e.wall) for (const id of e.wall) { const o = objs.get(byId.get(id)); if (o) o.userData.jump = 0; }   // FK の壁：跳ぶ
       if (e.type === 'kickStart' && e.kind === 'throw') { hooks.event?.(e.type, e, M); continue; }   // スローインの動きはまだない（蹴る動きにはしない）
       if ((e.type === 'block' || e.type === 'touch') && byId.get(e.id)) reachTo(byId.get(e.id), e);   // 当てた・さわった選手：ボールのほうへ体を伸ばす
@@ -299,8 +385,9 @@ export function matchScene(quality, cfg, hooks = {}) {
     for (const o of objs.values()) if (!onSet.has(o)) o.visible = false;
     // ボール
     const b = M.ball, bx = (b.px ?? b.x) + (b.x - (b.px ?? b.x)) * a, by = (b.py ?? b.y) + (b.y - (b.py ?? b.y)) * a, bz = (b.pz ?? b.z) + (b.z - (b.pz ?? b.z)) * a;
-    const roll = Math.hypot(b.x - ball.position.x, b.z - ball.position.z);
-    { const hp = heldBall(sdt, bx, Math.max(0.11, by), bz); if (hp) ball.position.copy(hp); else ball.position.set(bx, Math.max(0.11, by), bz); }
+    const ox = ball.position.x, oz = ball.position.z;
+    { const q = drawnBall(sdt, bx, Math.max(0.11, by), bz), hp = heldBall(sdt, q.x, q.y, q.z); ball.position.copy(hp || q); }
+    const roll = Math.hypot(ball.position.x - ox, ball.position.z - oz);   // 描いたボールが動いたぶん転がす
     blob.position.set(ball.position.x, 0.015, ball.position.z); { const h = Math.max(0, ball.position.y - 0.11); blob.scale.setScalar(1 + h * 0.12); blob.material.opacity = 0.36 / (1 + h * 0.3); blob.visible = ball.visible !== false; }
     if (roll > 0.001 && roll < 3) { ball.rotation.x -= Math.sign(b.vz || 1) * roll / 0.11; ball.rotation.z += (b.vx * sdt) / 0.11; }
     // カメラ（自分の選手）：仕様書のビハインド。後ろ 6.5m・高さ 3.4m・視野 70°から、攻める向き（−z）を見る（カメラの試作と同じ）
