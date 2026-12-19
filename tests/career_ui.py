@@ -41,7 +41,7 @@ try:
             # タイトル → 枠を選ぶ
             click('#new'); pg.wait_for_selector('.slot'); snap('slots')
             click('.slot'); pg.wait_for_selector('.mk', timeout=60000); pg.wait_for_timeout(1500); snap('mk1_empty')
-            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎'); snap('mk1')
+            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎'); pg.fill('input[aria-label="背中の表記"]', 'yamada'); snap('mk1')
             primary(); snap('mk2')
             pg.click('.chips.c3 button:nth-child(3)'); pg.wait_for_timeout(200); snap('mk2_both'); pg.click('.chips.c3 button:nth-child(1)'); pg.wait_for_timeout(100)   # 利き足：両足（能力のポイント −3）を見て、右足に戻す
             primary(); pg.wait_for_timeout(1500); snap('mk3')
@@ -111,7 +111,7 @@ try:
             click('#hall'); pg.wait_for_timeout(500); snap('hall')
             if errs: print('  エラー：', errs[:5]); ok = False
             # 一覧
-            f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 22)
+            f = next((ImageFont.truetype(x, 22) for x in ['/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'] if os.path.exists(x)), ImageFont.load_default())   # フォントのない環境でも一覧を作る
             hh = 760; ims = [(lab, Image.open(pth).convert('RGB')) for lab, pth in shots]; ims = [(lab, im.resize((round(im.width * hh / im.height), hh))) for lab, im in ims]
             per = 8; rows = [ims[i:i + per] for i in range(0, len(ims), per)]; cw = max(im.width for _, im in ims)
             sh = Image.new('RGB', ((cw + 12) * per, (hh + 40) * len(rows)), '#0b0f18'); d = ImageDraw.Draw(sh)

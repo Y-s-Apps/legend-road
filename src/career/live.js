@@ -8,6 +8,8 @@ import { makeAttrs } from './attrs.js';
 import { autoLineup } from '../match/team.js';
 import { EVEN } from '../match/setup.js';
 import { matchInfo } from './info.js';
+import { fictName } from '../edit.js';
+import { backFromName, backOfMe, clubBacks } from '../backname.js';
 
 const GROUP = { GK: 'GK', CB: 'CB', SB: 'SB', DMF: 'CM', CMF: 'CM', OMF: 'AM', SS: 'AM', WG: 'WG', CF: 'CF' };
 const NEAR = { CF: ['CF', 'AM', 'WG'], WG: ['WG', 'AM', 'SB', 'CF'], AM: ['AM', 'CM', 'WG', 'CF'], CM: ['CM', 'AM', 'CB'], CB: ['CB', 'CM', 'SB'], SB: ['SB', 'WG', 'CB'], GK: ['GK'] };
@@ -17,11 +19,12 @@ const fullName = (me) => [me.last, me.first].filter(Boolean).join(' ');
 const SQUAD = ['GK', 'GK', 'CB', 'CB', 'CB', 'CB', 'SB', 'SB', 'SB', 'DMF', 'DMF', 'CMF', 'CMF', 'OMF', 'WG', 'WG', 'CF', 'CF'];
 function synthRoster(id) {
   const c = club(id), r = makeRng([...String(id)].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7)), base = Math.round((c?.strength ?? 62) - 6);
-  return SQUAD.map((pos, i) => {
+  return clubBacks(SQUAD.map((pos, i) => {
+    const b = backFromName(fictName(`${id}-${i + 1}`)) || { back: '', ini: '' };   // 背中の名前：架空の名字（エディットの「まとめて架空」と同じ表）
     const h = pos === 'GK' ? 185 + randInt(r, 0, 6) : pos === 'CB' ? 181 + randInt(r, 0, 7) : 170 + randInt(r, 0, 12);
     const attrs = makeAttrs(pos, base + randInt(r, -4, 4) - (i % 2 ? 2 : 0), h);
-    return { id: `${id}-${i + 1}`, club: id, num: i + 1, name: `${c?.short || c?.name || ''}の${i + 1}番`, pos_detail: pos, ovr: base + 6 - (i % 2 ? 2 : 0), attrs, foot: '右', height: h, share: i % 2 ? 0.35 : 0.75 };
-  });
+    return { id: `${id}-${i + 1}`, club: id, num: i + 1, name: `${c?.short || c?.name || ''}の${i + 1}番`, pos_detail: pos, ovr: base + 6 - (i % 2 ? 2 : 0), attrs, foot: '右', height: h, share: i % 2 ? 0.35 : 0.75, back0: b.back, ini: b.ini };
+  }));
 }
 const rosterOf = (id) => (isJ1(id) ? roster(id).map((p) => ({ ...p, share: p.share ?? 0.5 })) : synthRoster(id));
 
@@ -31,7 +34,7 @@ export function liveSetup(s, o = {}) {
   const myId = me.club, oppId = m.h === myId ? m.a : m.h, home = m.h === myId;
   const cupSt = m.comp === 'j1' ? null : s.cups[m.comp].stages[m.si], neutral = !!cupSt?.final;
   const r = makeRng((s.rng ^ 0x5bd1e995 ^ (m.r || m.si * 7 + m.li)) >>> 0);
-  const meP = { id: 'me', name: fullName(me), num: me.num, pos_detail: me.pos, ovr: me.ovr, attrs: { ...me.attrs }, foot: me.foot === 'L' || me.foot === 'B' ? me.foot : 'R', height: me.height, cond: me.cond, share: 1 };
+  const meP = { id: 'me', name: fullName(me), num: me.num, pos_detail: me.pos, ovr: me.ovr, attrs: { ...me.attrs }, foot: me.foot === 'L' || me.foot === 'B' ? me.foot : 'R', height: me.height, cond: me.cond, share: 1, back: backOfMe(me) };
   const side = (id, mine) => {
     const c = club(id), formation = c.formation || '4-4-2', list = rosterOf(id);
     const L = autoLineup(list, formation);
@@ -55,7 +58,7 @@ export function liveSetup(s, o = {}) {
   }
   // 天気とナイター（メンバー発表の画面と同じ。info.js）、自分のスキル。難易度は設定から（main.js が入れる）
   const mi = matchInfo(s, m);
-  const cfg = { teams: [side(myId, true), side(oppId, false)], even: o.even ?? EVEN, halfMin: o.halfMin ?? 4, seed: o.seed ?? (r.state ? r.state() : Date.now() >>> 0), me: 'me', meSubAt: subAt, meLook: me.look || null, meTrust: me.trust ?? 50,   // meTrust：セットプレーのキッカーに選ばれやすさ（能力＋信頼度）
+  const cfg = { teams: [side(myId, true), side(oppId, false)], even: o.even ?? EVEN, halfMin: o.halfMin ?? 4, seed: o.seed ?? (r.state ? r.state() : Date.now() >>> 0), me: 'me', meSubAt: subAt, meLook: me.look || null, meBack: backOfMe(me), meTrust: me.trust ?? 50,   // meTrust：セットプレーのキッカーに選ばれやすさ（能力＋信頼度）
     weather: mi.weather, night: mi.night, meSkills: [...(me.skills || [])], difficulty: o.difficulty };
   return { cfg, info: { myId, oppId, home, subAt, role: m.role, label: m.comp, weather: mi.weather, night: mi.night, wx: `${mi.weatherName}${mi.night ? '・ナイター' : ''}` } };
 }

@@ -31,7 +31,7 @@ export function pkGame(ctx) {
   };
 
   const gkObj = addPracticePlayer(scene, ctx.kit.gk, ctx.me.num || 1, st.gk.x, st.gk.z, {
-    look: ctx.me.look, height: 1.88, build: 1.02,
+    look: ctx.me.look, name: ctx.me.back, height: 1.88, build: 1.02,
   }, 'game', rng);
   gkObj.userData.anim.mode = 'gk';
 

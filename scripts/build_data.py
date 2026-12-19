@@ -418,6 +418,41 @@ for x in recs:
         ovr=ovr, pot=pot, attrs=a,
         _ev='、'.join(ev_txt), _trust=round(x['trust'], 2), _perf=round(x['perf'], 2), _exp=round(x['exp'], 2)))
 
+# ---- 背中の名前：Jリーグ公式の英語ページの表記（data/raw/en/<slug>.csv）。クラブ・生年月日・背番号で照合する ----
+# 表記は「SURNAME Given」か、外国籍の選手は登録名がぜんぶ大文字（「LEO CEARA」）
+# 同じクラブに同じ背中の選手がいるときは、ゲームの中で名の頭文字をつける（「Y.SUZUKI」。src/backname.js の clubBacks）
+EN_DIR = os.path.join(RAW, 'en')
+# 背中の表記：公式の英語表記の大文字の部分（日本の選手は姓）。外国籍の選手（登録名がぜんぶ大文字）は、
+# ブラジル出身は登録名のまま（愛称で登録している。LEO CEARA）、ほかの国は姓＝いちばん後ろの語（ヨーロッパと同じ。MITCHELL DUKE → DUKE）。
+# 16文字以上は姓だけ（HENRIQUE TREVISAN → TREVISAN）。日本生まれの選手（SANI BROWN）は大文字の部分のまま
+def back_of(en, birthplace=''):
+    words = en.split()
+    up = [w for w in words if re.fullmatch(r"[A-Z][A-Z'.-]*", w)]
+    assert up, en
+    b = ' '.join(up)
+    foreign = len(up) == len(words) and not re.search(r'[都道府県]$', birthplace or '')
+    if len(up) > 1 and (len(b) >= 16 or (foreign and birthplace != 'ブラジル')):
+        b = up[-1]
+    return b
+def ini_of(en, back=''):   # src/backname.js の iniOf と同じ
+    ws = en.split(); low = [w for w in ws if not re.fullmatch(r"[A-Z][A-Z'.-]*", w)]
+    return low[0][0].upper() if low else (ws[0][0] if back and len(ws) > 1 and ' '.join(ws) != back else '')
+# 実際のユニフォームの背中が上の決まりとちがう選手（ゆうてぃーが確かめたもの）
+# FC東京 #18 の橋本 拳人は「KENTO」（#42 の橋本 健人と英語の表記が同じ HASHIMOTO Kento。2026-12-19）
+BACK_FIX = {'ftokyo-18': 'KENTO'}
+EN_ROWS = {}
+for f in sorted(glob.glob(os.path.join(EN_DIR, '*.csv'))):
+    EN_ROWS[os.path.basename(f)[:-4]] = list(csv.DictReader(open(f, encoding='utf-8')))
+for p in players:
+    c = [r for r in EN_ROWS[p['club']] if r['生年月日'] == p['born']]
+    if len(c) > 1:
+        c = [r for r in c if r['背番号'] == str(p['num'])]
+    assert len(c) == 1, ('英語表記が見つからない', p['id'], p['name'], p['born'])
+    assert c[0]['背番号'] == str(p['num']), ('背番号がちがう', p['id'], c[0])
+    p['en'] = c[0]['英語表記']
+    p['back'] = BACK_FIX.get(p['id']) or back_of(p['en'], p.get('birthplace', ''))
+    p['_ini'] = ini_of(p['en'], p['back'])
+
 # ---- カップ戦で当たるJ1以外のクラブ（すべて仮名） ----
 J2 = ['蒼浜ユナイテッド','白嶺FC','北斗原SC','朝凪ヴェルテ','霧ヶ丘アストロス','鳴海原FC','千早サルヴァ','灯台岬FC',
       '風早レイズ','錦浦ブルーズ','雪見野FC','大凪シーガルズ','紅葉台アトラス','星ヶ浦SC','琥珀川FC','若葉野ユナイテッド',
@@ -477,6 +512,7 @@ for line in [
  '・「根拠」の列に、出場時間・強み・弱み・代表歴などを書いてある。',
  '・細かいポジション（CB/SB/DMF など）と利き足は公式データにないので仮。利き足は全員「右」にしてある。',
  '・ゲーム内のエディットで、名前・能力・ポジション・利き足を直せるようにする。',
+ '・英語表記は、Jリーグ公式サイトの英語版の各クラブの選手一覧（2026年10〜12月に保存された版）から。クラブ・生年月日・背番号ですべて照合した。「背中」はユニフォームの背中に入る表記（大文字の部分。外国籍の選手はブラジル出身なら登録名のまま、ほかの国は姓。16文字以上は姓だけ。同じクラブに同じ名前がいるときは名の頭文字をつける）。',
 ]:
     ws.append([line])
 ws.column_dimensions['A'].width = 120
@@ -490,13 +526,19 @@ for i, c in enumerate(clubs_out, start=2):
     ws.cell(i, 7).fill = PatternFill('solid', fgColor=c['colors'][0][1:])
     ws.cell(i, 8).fill = PatternFill('solid', fgColor=c['colors'][1][1:])
 
+for c in clubs_out:
+    ps = [p for p in players if p['club'] == c['id']]
+    for p in ps:   # src/backname.js の clubBacks と同じ（頭文字も同じなら、背番号の小さいほうはそのまま）
+        dup = [q for q in ps if q['back'] == p['back']]
+        same = sorted((q for q in dup if q['_ini'] == p['_ini']), key=lambda q: q['num'])
+        p['_back2'] = f"{p['_ini']}.{p['back']}" if len(dup) > 1 and p['_ini'] and not (len(same) > 1 and same[0] is p) else p['back']
 ws = wb.create_sheet('選手')
 short = {c['id']: c['short'] for c in clubs_out}
 cols = FIELD_ATTRS + GK_ATTRS
-sheet(ws, ['クラブ','背番号','名前','登録Pos','推定Pos','年齢','身長','今季出場','今季ゴール','今季分','特別大会分','信頼','内容','期待','総合（推定）','潜在（推定）','根拠'] + [ATTR_JA[k] for k in cols],
-      [[short[p['club']], p['num'], p['name'], p['pos'], p['pos_detail'], p['age'], p['height'], p['apps'], p['goals'],
+sheet(ws, ['クラブ','背番号','名前','英語表記（公式）','背中','登録Pos','推定Pos','年齢','身長','今季出場','今季ゴール','今季分','特別大会分','信頼','内容','期待','総合（推定）','潜在（推定）','根拠'] + [ATTR_JA[k] for k in cols],
+      [[short[p['club']], p['num'], p['name'], p['en'], p['_back2'], p['pos'], p['pos_detail'], p['age'], p['height'], p['apps'], p['goals'],
         p['min_cur'], p['min_old'], p['_trust'], p['_perf'], p['_exp'], p['ovr'], p['pot'], p['_ev']] + [p['attrs'].get(k, '') for k in cols] for p in players],
-      [8, 6, 20, 7, 7, 5, 5, 7, 7, 7, 8, 6, 6, 6, 9, 9, 60] + [8] * len(cols))
+      [8, 6, 20, 24, 14, 7, 7, 5, 5, 7, 7, 7, 8, 6, 6, 6, 9, 9, 60] + [8] * len(cols))
 
 ws = wb.create_sheet('仮名クラブ')
 sheet(ws, ['区分','クラブ名（仮名）','戦力（推定）','色'], [[c['cat'], c['name'], c['strength'], c['colors'][0]] for c in cup], [18, 24, 12, 10])

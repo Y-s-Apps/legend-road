@@ -52,7 +52,15 @@ try:
             click('.edit .tabs button:nth-child(3)'); snap('edit_players')
             pg.select_option('.edit .sel', 'kobe'); pg.wait_for_timeout(400); snap('edit_players_kobe')
             click('.edit-row:nth-child(2)'); pg.wait_for_timeout(500); snap('edit_player_form')
-            pg.click('.edit-form .seg button:nth-child(2)'); pg.fill('.edit-form input', '神戸 太郎'); pg.click('.edit-form .btn.primary'); pg.wait_for_timeout(500); snap('edit_players_after')
+            # 名前を直すと背中の表記も名前に合わせて変わる（カナの姓は読み、読めない漢字は空）。背中の表記を入れるとそれが出る
+            pg.click('.edit-form .seg button:nth-child(2)'); pg.fill('.edit-form input[aria-label="名前"]', 'コウベ 太郎'); pg.wait_for_timeout(100)
+            auto = pg.input_value('.edit-form input[aria-label="背中の表記"]'); print('  名前を「コウベ 太郎」に → 背中の表記', auto); ok = ok and auto == 'KOBE'
+            pg.fill('.edit-form input[aria-label="名前"]', '神戸 太郎'); pg.fill('.edit-form input[aria-label="背中の表記"]', 'kobe t'); pg.click('.edit-form .btn.primary'); pg.wait_for_timeout(500); snap('edit_players_after')
+            sub = pg.evaluate("document.querySelector('.edit-row:nth-child(2) small.bk').textContent"); print('  一覧の2行目の背中', sub); ok = ok and sub == 'KOBE T'
+            # まとめて：背中の名前を出さない → 出すに戻す
+            click('.edit .tabs button:nth-child(1)'); pg.click('.edit-view .set-row:nth-child(3) .seg button:nth-child(2)'); pg.wait_for_timeout(300); snap('edit_bulk_noback')
+            nb = pg.evaluate("JSON.parse(localStorage.getItem('legend-road.edit.v1')).noBack"); print('  背中の名前を出さない', nb); ok = ok and nb is True
+            pg.click('.edit-view .set-row:nth-child(3) .seg button:nth-child(1)'); pg.wait_for_timeout(300)
             sheet_close()
             pg.click('.sheet .btn:has-text("遊び方を見る")'); pg.wait_for_timeout(600); snap('howto'); snap_sheet_bottom('howto_bottom'); sheet_close()
             pg.click('.sheet .btn:has-text("セーブをファイルに書き出す")'); pg.wait_for_timeout(600); snap('export'); sheet_close()

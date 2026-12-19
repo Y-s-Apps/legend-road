@@ -238,6 +238,8 @@
 .edit-row .nm { display: flex; flex-direction: column; min-width: 0; }
 .edit-row .nm b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
 .edit-row .nm small { font-size: 11px; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; }
+.edit-row .nm small.bk { font-family: var(--num); font-size: 11px; letter-spacing: 0.06em; color: var(--sub); }
+.edit-row .nm small.bk.lime { color: var(--lime); }
 .edit-row .ps, .edit-row .ft { font-size: 12px; color: var(--muted); text-align: center; }
 .edit-row .ft.lime { color: var(--lime); }
 .edit-row .ar { color: var(--muted); font-size: 18px; }
