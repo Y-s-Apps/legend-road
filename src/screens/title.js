@@ -55,7 +55,13 @@ export function showTitle({ onCameraTest, onPlay, onNew, onContinue, latest }) {
   });
   cont.addEventListener('click', () => onContinue());
   $('#cam', el).addEventListener('click', () => onCameraTest());
-  $('#play', el).addEventListener('click', () => onPlay?.());
+  // 試合をする：ポジションを選ぶ（FW＝点を取る／GK＝ゴールを守る）
+  $('#play', el).addEventListener('click', () => {
+    const body = h(`<div><p style="margin:0;font-size:14px;line-height:1.7;word-break:keep-all">練習試合で、<wbr>操作する選手を選ぶ</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn primary" data-pos="CF">FW<span>点を取る</span></button><button class="btn" data-pos="GK">GK<span>ゴールを守る</span></button></div></div>`);
+    let pick = null;
+    body.querySelectorAll('[data-pos]').forEach((b) => b.addEventListener('click', () => { pick = b.dataset.pos; close(); }));
+    const close = sheet('試合をする', body, () => { if (pick) onPlay?.(pick); });
+  });
   $('#set', el).addEventListener('click', () => openSettings());
   $('#hall', el).addEventListener('click', () => import('./hall.js').then((m) => m.openHall()));
 

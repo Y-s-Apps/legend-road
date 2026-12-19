@@ -34,7 +34,7 @@ try:
         ctx = b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=1)
         ctx.add_init_script("try{localStorage.setItem('legend-road.settings.v1', JSON.stringify({quality:'high',installHintClosed:true,ver:2,matchMin:4}))}catch(e){}; window.__playSeed = 7; window.__playTeams = ['kashima', 'urawa'];")
         pg = ctx.new_page(); pg.goto('http://127.0.0.1:8783/'); pg.wait_for_selector('.title h1', timeout=60000); pg.wait_for_timeout(800)
-        pg.click('#play'); pg.wait_for_selector('.play', timeout=60000); pg.evaluate("window.__LR.stage.paused = true")
+        pg.click('#play'); pg.click('[data-pos=CF]'); pg.wait_for_selector('.play', timeout=60000); pg.evaluate("window.__LR.stage.paused = true")
         # ボットはスティックの代わりに humanInput を毎コマ呼ぶので、controls のスティック（null）で上書きされないよう frame の後に呼ぶ
         pg.evaluate("window.__botStep = (k) => { for (let i = 0; i < k; i++) { window.__LR.stage.update(1 / 30, 0); " + (MOVE if MOVES else BOT) + " } }")
         # 画面のスティック（controls.frame）が毎コマ null を入れるので、エンジンが読む口をボットの値に差しかえる

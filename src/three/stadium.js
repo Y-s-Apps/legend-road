@@ -83,6 +83,7 @@ export function buildStadium(scene, opt = {}) {
   }
 
   // ゴール
+  const nets = {};   // ゴールのネットの材質（z の向き：'-'・'+'）。自分が GK のとき、手前のネットを薄くする（setNet）
   const goal = (z, dir) => {
     const grp = new THREE.Group(), wm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
     // 内寸 7.32×2.44m（ポストの内側どうし、地面からバーの下まで）。ポストとバーは太さ 12cm で、ゴールラインの上に立つ
@@ -93,6 +94,7 @@ export function buildStadium(scene, opt = {}) {
     const net = (w, h, rx, ry, px, py, pz) => {
       const t = canvasTex(c, true); t.repeat.set(w * 2.2, h * 2.2);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      (nets[z < 0 ? '-' : '+'] ||= []).push(m.material);
       m.rotation.set(rx, ry, 0); m.position.set(px, py, pz); grp.add(m);
     };
     net(7.44, 2.5, 0, 0, 0, 1.25, -2 * dir); net(7.44, 2, Math.PI / 2, 0, 0, 2.5, -1 * dir);
@@ -182,7 +184,8 @@ export function buildStadium(scene, opt = {}) {
   const aimLight = opt.night === false ? (x, z) => { sun.position.set(x - 22, 85, z + 18); sun.target.position.set(x, 0, z); } : (x, z) => { sun.position.set(x - 28, 70, z + 34); sun.target.position.set(x, 0, z); };
   aimLight(0, 0);
   const fx = opt.weather === 'rain' || opt.weather === 'snow' ? makePrecip(scene, opt.weather, q, opt.night !== false) : null;
-  return { aimLight, fx: fx ? (dt, cam) => fx(dt, cam) : null };
+  const setNet = (side, a) => { for (const m of nets[side] || []) if (m.opacity !== a) m.opacity = a; };
+  return { aimLight, setNet, fx: fx ? (dt, cam) => fx(dt, cam) : null };
 }
 
 // 雨・雪：カメラのまわり（横 ±R m・高さ 0〜H m）に粒を置き、落として、はみ出たら反対側へ戻す。粒は Points（1回の描画）。雨は縦長の筋の絵、雪は丸い粒
