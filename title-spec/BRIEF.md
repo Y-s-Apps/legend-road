@@ -10,6 +10,7 @@ LEGEND ROAD は、スマホ縦画面で自分の分身1人を操作して J1 で
   - `scripts/make_icons.py`、`public/manifest.webmanifest`、`index.html`、`src/viewport.js`、`src/ui.js` の `sheet`。
   - テスト：`tests/uishots.py`（機種とホーム画面アプリの再現）、`tests/smoke.py`。
 - 本体（試合・キャリア・動き）はソーイ（Claude）が作っている。**さわってよい範囲（§6）を守ってほしい**。
+- **Gemini アプリで頼むとき**（2026-12-19、ゆうてぃー「Gemini アプリから Neon に頼むことにした」）：アプリはリポジトリを書けない・テストを回せないので、Gemini はデザイン（案の絵・ロゴ・アイコン・配置・演出の案）だけ。貼る文は `PROMPT_APP.md`。§1-2〜§6 の組みこみ・テスト・REPORT・LICENSES は、ゆうてぃーがスレッドに貼った成果物から**ソーイ**がする。
 
 ---
 

@@ -48,7 +48,7 @@
 | Gemini | アウェイ席の観客の声 | audio-spec/BRIEF3.md・PROMPT3.md、ブランチ audio-away | 届いた（PR #37）。ソーイがつないだ（ブランチ away-trap-pk → PR #42）。ゆうてぃーが耳で聞き比べて案B（ミラントア、CC0）に決めた。案A の4ファイルは消した |
 | Gemini | 練習のミニゲームに、トラップ・ダイブを使うメニュー | practice-spec/BRIEF2.md・PROMPT2.md、ブランチ practice-motions | 届いた（PR #39）。ソーイがつないだ（ブランチ away-trap-pk）。練習メニューに trap・pk、練習のスティックも左下に固定 |
 | Gemini 4 Carbon | 選手の顔と髪の仕上げ（前髪おろし・センターパート、髪のまだら、顔 12・つぶれて見える原因、耳・まゆの色など） | face-spec/BRIEF.md・PROMPT.md、ブランチ face-hair | 届いた（PR #44）。ソーイが確かめ、遠くの選手の顔の影を直し、欧米・アフリカの顔立ちを足して PR #45（ブランチ claude/project-thread-0m5gcn。中身は §7「Carbon の顔と髪を確かめた」「欧米・アフリカの顔立ち」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：日本人の顔に寄せた（ゆうてぃー「日本人はもっと寄せられる」「参考資料の調査も」→ PR #46、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔に寄せる」）。ゆうてぃーの OK でマージ（2026-12-18）。つづき：顔をパーツごとに（ゆうてぃー「顔は各パーツかな」→ PR #47、ブランチ claude/project-thread-0m5gcn。中身は §7「日本人の顔：パーツごとに」）。つづき：ゆうてぃー「鼻が低すぎる」「眉毛も濃い」「口分厚くない？」、そのあと正面の口・上くちびる・人中の直しも → 同じ PR #47 に積んだ（§7「鼻・まゆ・口の直し」）。つづき：ゆうてぃーの発注文「マネキンのようにのっぺり・全員同じ顔」の 1（質感・光）と 2（目元・表情）も同じ PR #47 に（§7「顔の質感と光、目元」）。つづき：発注文「目・鼻・口がほぼコピペ。一瞬で別人とわかるレベルに」→ パーツのモーフ 14・まゆ 6・生え際 3・顔のタイプ 4 も同じ PR #47 に（§7「顔のパーツの作り分け」）。つづき：ゆうてぃー「広げすぎてネタ顔。Jリーグの選手名鑑に並んでいても違和感のない4人に」→ 幅を戻し、黒目を大きく、前髪・センターパートを頭に沿わせた（同じ PR #47。§7「ネタ顔を防ぐ見直し」）。つづき：ゆうてぃー「日本人だけ古い海外ゲームのアジア人モブ。サカつくのような、さわやかでクリーンなセミリアルに」→ 目・まゆ・陰・髪を作り直した（同じ PR #47。§7「さわやかなセミリアルへ」）。つづき：ゆうてぃー「めちゃくちゃ良くなった。最後の微調整として困り眉・すぼまった口・生え際の黒い線だけ」→ 同じ PR #47 に（§7「仕上げ：困り眉・口元・生え際」）。つづき：ゆうてぃー「造形は変えず、2つの描画バグだけ（向かって右のほおのへこみ・生え際の黒い横帯）」→ 同じ PR #47 に（§7「描画バグ：ほおのへこみ・生え際の帯」）。つづき：ゆうてぃー「目と口の2か所だけを構造から（肌・輪郭・髪は変えない）」→ 同じ PR #47 に（§7「目と口：まつげの線・虹彩・口を閉じる」）。ゆうてぃーの OK でマージ（2026-12-18。くちびるの色はこのまま）。「AI に描かせた顔の絵を見本に寄せる」は見送り（2026-12-18、ゆうてぃー「顔と背中はもうおっけー」） |
-| Gemini 4 Carbon（おすすめ） | タイトル画面とアプリのアイコン（2026-12-19、ゆうてぃー「タイトル画面とアイコンを Gemini に作ってもらおうと思う」）：ロゴ（SVG）、タイトル画面の配置と最初の演出（3D の背景はそのまま、選手がボタンに隠れない）、ホーム画面のアイコン（60pt・29pt でわかる形、元は SVG で毎回同じバイト）。はじめに案を3つ見せて、ゆうてぃーが選ぶ | title-spec/BRIEF.md・PROMPT.md（いまの見た目は title-spec/ref/）、ブランチ title-icon（claude/project-thread-gbslou から切る） | 発注書を書いた（2026-12-19）。ゆうてぃーが Antigravity に頼む。画像生成 AI の絵は、色や形を整えれば完成品に入れてよい（道具の利用規約を確かめて REPORT・LICENSES.md に。出したままの絵と打った文は title-spec/ai/。ロゴの文字は書体から。2026-12-19、ゆうてぃー「そうしよう」） |
+| Gemini 4 Neon（Gemini アプリ。画像は Nano Banana 3） | タイトル画面とアプリのアイコン（2026-12-19、ゆうてぃー「タイトル画面とアイコンを Gemini に作ってもらおうと思う」）：ロゴ（SVG）、タイトル画面の配置と最初の演出（3D の背景はそのまま、選手がボタンに隠れない）、ホーム画面のアイコン（60pt・29pt でわかる形、元は SVG で毎回同じバイト）。はじめに案を3つ見せて、ゆうてぃーが選ぶ | title-spec/BRIEF.md・PROMPT_APP.md（Gemini アプリに貼る文。Antigravity 用は PROMPT.md）、いまの見た目は title-spec/ref/。組みこみはソーイ（ブランチ claude/project-thread-gbslou） | 届いた（2026-12-19。3つの案からゆうてぃーが案1「翼」に決め、見本の画像 A〜F が届いた。SVG のコードはなし）。ソーイがロゴ・アイコンを SVG で描き直し、タイトル画面に組みこんだ（ブランチ claude/project-thread-gbslou → PR #57。中身は §7「タイトル画面とアイコン（2026-12-19）」）。マージはゆうてぃーの OK のあと。実機（ホーム画面のアイコン・はじめの演出）の確認待ち。画像生成 AI の絵そのものはゲームに入れていない（形と色の見本）。規約は title-spec/LICENSES.md |
 
 ---
 
@@ -133,7 +133,8 @@ src/screens/msound.js     試合の音（試合をする・見るで共通）：
 src/pwa.js                Service Worker の登録、更新の案内、ホーム画面への追加の案内
 src/sw-template.js        Service Worker のひな形（版とファイル一覧はビルド時に埋める）
 src/ui.js                 DOM の部品（トースト、シート、切り替えボタン）
-src/screens/title.js      タイトル画面と設定
+src/screens/title.js      タイトル画面と設定。ロゴは src/assets/title-logo.svg（?raw で読む）。タグラインとボタンのあいだを測って、3D の選手をそこへ入れる（scene.view('title', 枠)）。はじめて開いたときだけ 1.2 秒の演出（2回目は 0.25 秒）
+src/assets/title-logo.svg ロゴ（翼・LEGEND ROAD・J1 CAREER MODE。文字は Oswald の輪郭）。scripts/title/build_title.py が作る。手で編集しない
 src/screens/camtest.js    試合カメラの試作の画面（スコア、ミニマップ、fps）。いまは開発用（window.__LR.goCameraTest()）
 src/screens/watch.js      試合を見る（試作）：スコア・時計・ミニマップ・出来事の帯（ゴール・ポスト・警告・オフサイド・PK・交代）・速さ ×1/×2/×4・カメラ 広く/近く・試合終了のカード
 src/three/matchview.js    試合エンジンの試合を3Dで描く：22人とボールをコマの間で補間、キック・構え、カメラ（自分が GK のときはゴールの後ろから）、ボールの真下の影、GK の横っ飛びと起き上がり（public/motions の gk_dive・gk_getup を clip.js で再生。見た目だけで、止めるかはエンジンのまま。動きが読めないときは横へ倒れる。手のひらをボールの来る所へ寄せる probeReach、寝た体を地面に合わせる settle）、
@@ -166,7 +167,7 @@ practice-spec/            練習のミニゲームの発注書：BRIEF.md（仕�
 motion-spec/              選手の動き（モーションキャプチャ）の発注書：BRIEF.md・PROMPT.md。Gemini が public/motions/*.json と LICENSES.md・REPORT.md を作る
 audio-spec/               観客の声と試合の音（本物の録音）の発注書：BRIEF.md・PROMPT.md。Gemini が public/audio/*.mp3 を差し替え、LICENSES.md・REPORT.md を書く
 face-spec/                選手の顔と髪の仕上げの発注書（Gemini 4 Carbon）：BRIEF.md・PROMPT.md。Carbon が REPORT.md と前後の画像 shots/ を書く
-title-spec/               タイトル画面とアプリのアイコンの発注書（Gemini）：BRIEF.md・PROMPT.md、いまの見た目 ref/。Gemini が REPORT.md・LICENSES.md と前後の画像 shots/ を書く
+title-spec/               タイトル画面とアプリのアイコンの発注書（Gemini）：BRIEF.md・PROMPT_APP.md（Gemini アプリ用）・PROMPT.md（Antigravity 用）、いまの見た目 ref/。REPORT.md・LICENSES.md・前後の画像 shots/・AI の絵と打った文 ai/・ロゴとアイコンの元の SVG src/（build_title.py が書く）
 src/three/stage.js        3Dの描画、画質の自動調整（重いと 高→中→低 に下げる）
 src/three/stadium.js      ピッチ、ゴール、スタンドと観客、屋根と照明、広告ボード、光。空と光の組 SKY（昼・夜 × 晴れ・くもり・雨・雪。skyKey）、雨でぬれた芝、雨と雪の粒（makePrecip。カメラのまわりだけ）
 src/three/body.js         選手の体。骨17本のスキンメッシュを数値から作る（外部の3Dデータなし）。形は全選手で共有
@@ -191,7 +192,8 @@ data/raw/en/*.csv         Jリーグ公式の英語版の選手一覧（背番�
 data/選手データ_確認用.xlsx  能力値の確認用
 scripts/build_data.py     元データ → 能力値の計算 → src/data/*.json と確認用の xlsx
 scripts/sim_league.py     他会場の計算式でリーグを3,000シーズン回し、バランスを確かめる
-scripts/make_icons.py     アプリのアイコンを描く（cairo）
+scripts/title/            タイトルのロゴとアプリのアイコンを作る：build_title.py（ロゴとアイコンの SVG → title-spec/src/、文字を輪郭にしたロゴ → src/assets/title-logo.svg、PNG → public/icons/。cairosvg。毎回同じバイト）、
+                          outline_text.py（SVG の <text font-family="Oswald"> を HarfBuzz で並べて輪郭のパスに。fontTools・uharfbuzz）。前の scripts/make_icons.py はやめた
 scripts/audio_gen.py      観客音の合成（LEGEND GOALS から。2026-12-17 に本物の録音へ替えたので、いまは使っていない）
 scripts/audio_fetch/      本物の録音を取って整える（Gemini。fetch.py＝Freesound からライセンスを確かめて取る（--verify で確かめるだけ）、process.py＝切り出し・音量・ループ、process_away.py＝アウェイ席の4ファイル）。元の録音は raw/（.gitignore）
 public/audio/             観客の声と試合の音 14（観客の声 7＝bed・bed_hot・swell・ooh・groan・roar・cheer_b はミラントアの同じ録音、cheer_j＝ゆうてぃーが J1 の観客席で撮った録音、kick・kick_soft・post・whistle_short・whistle_long・slow）。出どころは audio-spec/LICENSES.md
@@ -214,6 +216,8 @@ tests/dev/run_mo.py       走りのコマ撮りを、手で作る走りと CMU �
 tests/glb.py              GLB の選手を検査し、ゲームに読み込んで今の選手と並べて撮る（python3 tests/glb.py 届いた.glb）→ tests/out/glb_compare.jpg
 tests/face.py             GLB と顔の画像で、頭と首をゲームの光で撮る（python3 tests/face.py player.glb face_01.png …）→ tests/out/face_review.jpg
 tests/look.py             描き方（光り方・映り込み・法線マップ）を並べて撮る（python3 tests/look.py player.glb face_01.png head_detail.png scalp_short.png normal_map.png [--closeup]）
+tests/title_ui.py         タイトル画面を3機種で（python3 tests/title_ui.py [se 15 max]）：はじめの演出をコマで止めて撮る（CDP で CSS の時計を止める）、ロゴ・ボタン・版が重ならない、3D の選手がタグラインとボタンのあいだ、演出 1.2 秒まで・2回目 0.25 秒・動きを減らす設定で 0、ブラウザの追加の案内つき → tests/out/tl_*
+tests/icon_check.py       アプリのアイコン：大きさ・不透明・maskable の安全な円・作り直して同じバイト、60pt・29pt に縮めた絵 → tests/out/icon_small.png
 tests/uishots.py          UI の細部を見る：3機種（se 375×667・15 393×852・max 430×932）で、ホーム画面アプリの状態も再現して全画面を撮る → tests/out/ui_*.png、ui_sheet.jpg。3Dが画面の下まで届いているかも数字で
 tests/kick.py             キックを走りながら蹴って、数字（軸足のすべり・つま先と地面・当たる位置）とコマ撮りで確かめる（python3 tests/kick.py shot|pass [L] [quick] [mo] [sp=速さ]。mo＝CMU のジョグを読んでから）
 tests/dev/headcmp.html    開発用：GLB を形だけ（肌色1色）で、頭のアップを同じ光で撮る
@@ -1152,3 +1156,14 @@ python3 tests/career_ui.py 15 se max     # キャリアの画面を変えたら
     human_sim（bot CF 20・easy SB 12・bot GK 20：止まり・エラー 0）、duel_sim smart CF・WG、career_live 9、tutorial_sim all、smoke、watch・setpiece（15）、duel（3機種）。
   - 残り：ブロックは 2 割にはとどかない（§0 の 14。攻めの AI が混んだ所からも打つ作りがいる）。オフサイドの目安は、シュートの数にくらべて J1 と同じくらいなら 2.2〜2.5（いまは少し下）。
     実機で、ブロックのすべりこみの見え方と、決断スローの出る回数（近い DF・ななめ前の DF でも出る）。
+
+- タイトル画面とアイコン（2026-12-19、ブランチ claude/project-thread-gbslou → PR #57、Opus 5.5。ゆうてぃー「タイトル画面とアイコンを Gemini に作ってもらおうと思う」→「Gemini アプリから Neon に頼むことにした」「Nano Banana 3 と指定したい」）：
+  - 流れ：Gemini アプリに title-spec/PROMPT_APP.md を貼る → 3つの案（title-spec/ai/concept*.jpg）→ ゆうてぃーが案1「翼」に決める → 直しの文を貼る → 見本の画像 A〜F（ai/deliverables_sheet.jpg）。SVG のコードと打った文の記録は返ってこなかったので、ソーイが描き直した（ai/PROMPTS.md）。
+  - 規約（title-spec/LICENSES.md）：Google 利用規約（2026-07-30）は、作った絵の持ち主を Google が主張しない。AI の学習に使う・人が作ったように見せるのはだめ → 設定のクレジットに「画像生成 AI（Google Gemini・Nano Banana 3）で作った案をもとに作成」。画像生成 AI の絵そのものはゲームに入れていない。
+  - ロゴ（scripts/title/build_title.py → src/assets/title-logo.svg、18.6KB）：左右対称の翼（羽根 4 枚。曲がった帯を数式で。金のふちに白、いちばん下にライムの細い線）、LEGEND / ROAD は Oswald 700 を輪郭に（outline_text.py。文字のままと重ねてずれなし）、小見出し「J1 CAREER MODE ★」は金。
+  - アイコン（public/icons/）：濃紺の地、奥へ細くなる道（金のふち・白い中央の線）、道の先の金の星、手前に大きなボール。29pt（58px）でも道とボールがわかる。maskable は 78% に縮めて道を下までのばす。
+  - 画面（title.js・style.css）：音のボタン → ロゴ（横は画面の 86%・最大 340px、縦は画面の 19% まで）→ タグラインの帯（両はしが消える濃紺）→ あいている所 → ボタン（新しく始める・続きから・2×2。殿堂は金でトロフィー、設定は歯車。SE は 56・50・44px、ほかは 64・54・48px）→ 版。ホーム画面への追加の案内はボタンの上（並びの中）。
+  - 3D（scenes.js の 'title'）：title.js がタグラインとボタンのあいだの枠を渡し、選手の全身（2.0m）が枠の 84% に入る距離・視野 50° で真後ろの少し右から。ボールは右足の少し前。はじめて開いたときだけ 1.2 秒で寄る（scene.intro）。選手が画面の左に寄ってボタンに隠れていたのを直した。
+  - はじめの演出（CSS の transform と opacity だけ、fill は backwards）：文字 → 翼が開く → 小見出し → タグライン → 金の光が文字の上を走る → ボタンが下から順に。1.2 秒まで、出ているあいだも押せる。2回目は 0.25 秒、「視差効果を減らす」では演出なし。
+  - 確かめたこと：tests/title_ui.py（3機種 ALL OK。選手の高さ SE 136・15 181・Max 242px）、tests/icon_check.py、smoke、uishots（3機種）、face_ui（3機種）、設定のクレジット。前と後は title-spec/shots/。くわしくは title-spec/REPORT.md。
+  - 残り：実機で、ホーム画面のアイコンの見え方（60pt・29pt、明るい壁紙・暗い壁紙）、はじめの演出のなめらかさ、選手の見え方。ブラウザで追加の案内が出ているあいだは、SE で選手が小さい（41px）。

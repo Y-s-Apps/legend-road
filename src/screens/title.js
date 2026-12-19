@@ -3,36 +3,57 @@ import { h, ui, toast, sheet, segmented, $ } from '../ui.js';
 import { settings } from '../settings.js';
 import { audio } from '../audio.js';
 import { pwa, installHint, closeInstallHint, isStandalone } from '../pwa.js';
+// ロゴ（翼と LEGEND ROAD。Gemini（Nano Banana 3）の案をもとに、文字は Oswald の輪郭。scripts/title/build_title.py が作る）
+import LOGO from '../assets/title-logo.svg?raw';
 
 const ICON_SOUND = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
 const ICON_MUTE = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+const ICON_CUP = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm0 4H6v1a2 2 0 0 0 1 1.7zm10 0v2.7A2 2 0 0 0 18 8V7z"/></svg>';
+const ICON_GEAR = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M10.3 3h3.4l.5 2.4 1.7 1 2.3-.8 1.7 2.9-1.8 1.6v2l1.8 1.6-1.7 2.9-2.3-.8-1.7 1-.5 2.4h-3.4l-.5-2.4-1.7-1-2.3.8-1.7-2.9 1.8-1.6v-2L4.1 8.5l1.7-2.9 2.3.8 1.7-1z"/><circle cx="12" cy="12" r="2.8"/></svg>';
 
-export function showTitle({ onCameraTest, onPlay, onTutorial, onNew, onContinue, latest }) {
+// はじめて開いたときだけ、ロゴとボタンが順に出る演出（1.2 秒まで。そのあいだもボタンは押せる）。2回目からは短く
+let introDone = false;
+
+export function showTitle({ onCameraTest, onPlay, onTutorial, onNew, onContinue, latest, scene }) {
   const root = ui(); root.innerHTML = '';
-  const el = h(`<section class="screen title" aria-label="タイトル">
+  const first = !introDone; introDone = true;
+  const el = h(`<section class="screen title ${first ? 'intro' : 'again'}" aria-label="タイトル">
     <div class="title-shade" aria-hidden="true"></div>
     <header class="title-top">
       <button class="icon-btn" id="mute" aria-label="音のオン・オフ"></button>
     </header>
     <div class="title-logo">
-      <p class="kicker">J1 CAREER MODE</p>
-      <h1>LEGEND<br>ROAD</h1>
-      <p class="tagline">J1で、伝説になれ。</p>
+      <h1 aria-label="LEGEND ROAD">${LOGO}</h1>
+      <p class="tagline"><span>J1で、伝説になれ。</span></p>
     </div>
+    <div class="title-open" aria-hidden="true"></div>
+    <div class="install" hidden></div>
     <div class="title-menu">
       <button class="btn primary" id="new">新しく始める<span>選手を作ってJ1へ</span></button>
       <button class="btn" id="cont" disabled>続きから<span>セーブデータはまだありません</span></button>
       <div class="row">
         <button class="btn small" id="play">試合をする</button>
         <button class="btn small" id="cam">試合を見る</button>
-        <button class="btn small" id="hall">殿堂</button>
-        <button class="btn small" id="set">設定</button>
+        <button class="btn small ib gold" id="hall">${ICON_CUP}殿堂</button>
+        <button class="btn small ib" id="set">${ICON_GEAR}設定</button>
       </div>
     </div>
-    <div class="install" hidden></div>
     <p class="ver"></p>
   </section>`);
   root.append(el);
+
+  // 3D の選手を、タグラインとボタンのあいだ（あいている所）にちょうど入れる。カメラはその枠を受けとって寄せる
+  const open = $('.title-open', el), menu = $('.title-menu', el), box = $('.install', el);
+  const fit = () => {
+    if (!el.isConnected || !scene) return;
+    const H = el.getBoundingClientRect().height || 1, a = open.getBoundingClientRect(), b = (box.hidden ? menu : box).getBoundingClientRect();
+    scene.view('title', { top: a.top / H, bottom: Math.max(a.top + 1, b.top) / H });
+  };
+  fit();
+  if (first) scene?.intro?.();
+  const ro = new ResizeObserver(fit); ro.observe(el); ro.observe(open);
+  const stop = new MutationObserver(() => { if (!el.isConnected) { ro.disconnect(); stop.disconnect(); } });
+  stop.observe(root, { childList: true });
 
   const mute = $('#mute', el);
   const drawMute = () => { mute.innerHTML = settings.get('muted') ? ICON_MUTE : ICON_SOUND; };
@@ -73,13 +94,14 @@ export function showTitle({ onCameraTest, onPlay, onTutorial, onNew, onContinue,
   const drawVer = () => { ver.textContent = `v0.2 試作 ・ ${__BUILD_DATE__} ・ ${isStandalone() ? 'ホーム画面から起動中' : 'ブラウザで表示中'} ・ ${pwa.version}`; };
   drawVer(); addEventListener('lr:version', drawVer);
 
-  const hint = installHint(), box = $('.install', el);
+  const hint = installHint();
   if (hint) {
     box.hidden = false;
     box.append(h(`<p>${hint.text}</p>`));
     if (hint.action) { const b = h(`<button class="btn small primary">${hint.action}</button>`); b.addEventListener('click', hint.run); box.append(b); }
     const x = h('<button class="icon-btn" aria-label="案内を閉じる"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>');
-    x.addEventListener('click', () => { box.hidden = true; closeInstallHint(); }); box.append(x);
+    x.addEventListener('click', () => { box.hidden = true; closeInstallHint(); fit(); }); box.append(x);
+    fit();
   }
 }
 
@@ -127,7 +149,8 @@ export function openSettings() {
   row('クレジット', h(`<p class="set-note" style="line-height:1.7">観客の声（アウェイ席も）と試合の音：<wbr>Freesound の録音（CC0）<wbr>— itmightgetloud（Sound Of Sankt Pauli）、Luisa_Sanchez、bittermelonheart、Anthousai、<span style="white-space:nowrap">Rosa-Orenes256</span>、<span style="white-space:nowrap">Chaos-Kid</span><br>
     ゴールのあとの手拍子まじりの歓声：<wbr>作者が J1 の観客席で撮った録音<br>
     選手の動き：<wbr>The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.<br>
-    選手の体：<wbr>MakeHuman／MPFB2 の素体（CC0）</p>`));
+    選手の体：<wbr>MakeHuman／MPFB2 の素体（CC0）<br>
+    タイトルのロゴとアプリのアイコン：<wbr>画像生成 AI（Google Gemini・Nano Banana 3）で作った案をもとに作成。<wbr>文字は Oswald（SIL Open Font License 1.1）</p>`));
   // 画面の大きさの情報（下が切れる・黒い帯が出るときに、スクリーンショットで送ってもらうため）
   const cs = getComputedStyle(document.documentElement), pr = (v) => Math.round(parseFloat(v) || 0);
   const probe = h('<div style="position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none"></div>'); document.body.append(probe);
