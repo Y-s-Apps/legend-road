@@ -41,6 +41,7 @@ if (mode === 'many' || mode === 'strength' || mode === 'rating') {
   }
   const m = (x) => (x / n).toFixed(2);
   console.log(`${n}試合（${((Date.now() - t0) / n).toFixed(0)}ms/試合）：得点 ${m(tot.g)}  シュート/チーム ${(tot.sh / n / 2).toFixed(1)}（枠内 ${(tot.on / n / 2).toFixed(1)}）  xG ${m(tot.xg)}  パス/チーム ${(tot.pa / n / 2).toFixed(0)}・成功 ${pct(tot.pok, tot.pa)}%  反則 ${m(tot.fouls)}  警告 ${m(tot.y)}  退場 ${m(tot.r)}  OF ${m(tot.of)}  CK ${m(tot.ck)}  ホーム ${pct(tot.w, n)}・${pct(tot.d, n)}・${pct(tot.l, n)}%`);
+  console.log(`ブロック ${pct(tot.p_blocked, tot.sh)}%（シュートのうち）`);
   console.log('1試合あたり', Object.entries(tot).filter(([k]) => k.startsWith('p_')).map(([k, v]) => `${k.slice(2)} ${(v / n).toFixed(1)}`).join('  '));
   if (mode === 'strength') console.log(`強い側（戦力差 ${(D.clubs.map((c) => c.strength).sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b) / 3 - D.clubs.map((c) => c.strength).sort((a, b) => a - b).slice(0, 3).reduce((a, b) => a + b) / 3).toFixed(1)}）：勝ち ${pct(sw.s, n)}%・分け ${pct(sw.d, n)}%・負け ${pct(sw.w, n)}%`);
   // 評価点：ポジション・総合力ごと

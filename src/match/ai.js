@@ -125,7 +125,8 @@ function defendAI(M, T, c) {
     p.tx = w.x; p.tz = w.z; p.run = d > 2 ? (D && D.press < 1 && d > 6 ? 1.5 : 2) : 1; p.task = 'press'; used.add(p); T.pressP = p;
   }
   if (order[1]) {
-    const p = order[1].p, g = toG(cp, 6.5 * (D?.cover ?? 1)), w = W(T, g.x * 0.85, g.z);
+    // シュートの届く所（自分のゴールから 30m 以内）では、ボールとゴールのあいだの通り道に立つ（シュートコースを切る。2026-12-19）
+    const lane = Math.hypot(cp.x, gz - cp.z) < 30, p = order[1].p, g = toG(cp, (lane ? 5 : 6.5) * (D?.cover ?? 1)), w = W(T, g.x * (lane ? 1 : 0.85), g.z);
     if (Math.hypot(p.x - w.x, p.z - w.z) < 25) { p.tx = w.x; p.tz = w.z; p.run = 1.6; p.task = 'cover'; used.add(p); T.coverP = p; }
   }
   // マーク：自分の持ち場（形の目安）の近くの、いちばん危ない相手
@@ -145,6 +146,20 @@ function defendAI(M, T, c) {
     // 自分のゴール前はぴったり、中盤はゆるく（持ち場に半分残る）
     const nearBox = best.q.z > HZ - 30, tight = (nearBox ? 1.3 : 3.5) * (D?.mark ?? 1), g = toG(best.q, tight), k = (nearBox ? 0.8 : 0.5) * Math.min(1.2, 1 / (D?.mark ?? 1)), mx = k * g.x + (1 - k) * home.x, mz = k * g.z + (1 - k) * home.z, w = W(T, mx, mz);
     p.tx = w.x; p.tz = w.z; p.task = 'mark'; p.run = 1.4;
+  }
+  // シュートの届く所（自分のゴールから 30m 以内）：寄せていない選手のうち、ボールとゴールのあいだの通り道にいちばん近い1人が、
+  // 通り道へ寄る（2.5m まで。マークや持ち場を大きくは離れない）。シュートコースを切る・ブロックする（2026-12-19。前はシュートの時に通り道の 3m 以内に守備がいないことが多かった）
+  if (Math.hypot(cp.x, gz - cp.z) < 30) {
+    const dg = Math.hypot(cp.x, gz - cp.z);
+    let best = null, bd = TUNE.laneStep + 2.5, bq = null;
+    for (const p of field) {
+      if (p === T.pressP || p === T.coverP) continue;
+      const q = tf(T, { x: p.tx, z: p.tz }), vx = -cp.x / dg, vz = (gz - cp.z) / dg, s = (q.x - cp.x) * vx + (q.z - cp.z) * vz;
+      if (s < 2.5 || s > dg - 4) continue;                          // ボールのすぐ前と、ゴールの前（GK の前）はのぞく
+      const lx = cp.x + vx * s, lz = cp.z + vz * s, d = Math.hypot(q.x - lx, q.z - lz);
+      if (d < bd) { bd = d; best = p; bq = { q, lx, lz }; }
+    }
+    if (best && bd > 0.3) { const k = Math.min(1, TUNE.laneStep / bd), w = W(T, bq.q.x + (bq.lx - bq.q.x) * k, bq.q.z + (bq.lz - bq.q.z) * k); best.tx = w.x; best.tz = w.z; best.run = Math.max(best.run || 1, 1.5); }
   }
 }
 
@@ -236,6 +251,11 @@ function gkAI(M, T) {
 // 戻り値：{ type:'pass'|'shot'|'carry'|'takeon'|'clear'|'hold', ... }
 const WINDUP = { pass: 0.26, loft: 0.34, shot: 0.36, cross: 0.34, clear: 0.3 };
 export { WINDUP };
+// オフサイドの位置か（AI の見立て）：いまの位置で見る（走っている味方は、蹴るまでのあいだに前へ出てオフサイドになることがある）。miss の割合で 1.6m 見誤る
+// クロスの受け手も見る（2026-12-19。前はクロスの受け手を見ておらず、オフサイドの 6 割がクロスだった）。クロスはボールを見ながら上げるので、見誤りが多い（0.5）
+function offPos(M, T, m, off, miss = 0.25) {
+  return T.k * m.z < off - 0.3 - (M.r() < miss ? 1.6 : 0);
+}
 export function decide(M, p) {
   const T = M.teams[p.team], O = M.teams[1 - p.team], me = tf(T, p), st = T.st;
   const pr = pressure(M, p), opps = O.on.map((o) => ({ o, q: tf(T, o) }));
@@ -246,7 +266,7 @@ export function decide(M, p) {
   if (dGoal < 36 && me.z < -HZ + 36 && p.role.g !== 'GK') {
     let block = 0; for (const { q } of opps) { if (q.z < me.z && segDist(q.x, q.z, me.x, me.z, 0, -HZ) < 1.1 && Math.hypot(q.x - me.x, q.z - me.z) < 12) block++; }
     const skill = 0.75 + 0.5 * (sk(p, 'sht') - 0.6);
-    let xg = xgEst(me.x, me.z) * skill * Math.pow(0.62, block) * (1 - 0.25 * Math.min(1, pr));
+    let xg = xgEst(me.x, me.z) * skill * Math.pow(TUNE.laneK, block) * (1 - 0.25 * Math.min(1, pr));   // 通り道に相手がいても打つことはある（ブロックされる。2026-12-19 に 0.62 から）
     if (dGoal > 22) xg *= 0.7 + 0.6 * (sk(p, 'pow') - 0.5);
     // 遠いほど損（ゴールから 18m をこえた分）：ペナルティエリアの近くまで運んでから打つ
     opts.push({ type: 'shot', v: shotV(xg, dGoal), xg });
@@ -256,7 +276,7 @@ export function decide(M, p) {
   const off = Math.min(offLine(M, T), 0, me.z);
   for (const m of mates) {
     const mq = tf(T, m);
-    if (mq.z < off - 0.3 - (M.r() < 0.25 ? 1.6 : 0)) continue;      // オフサイドの位置にいる味方には出さない（ときどき見誤る）
+    if (offPos(M, T, m, off)) continue;                           // オフサイドの位置にいる味方には出さない（ときどき見誤る）
     const d = Math.hypot(mq.x - me.x, mq.z - me.z);
     if (d < 3 || d > 62) continue;
     if (m.role.g === 'GK' && (pr < 0.8 || d > 30)) continue;
@@ -283,7 +303,7 @@ export function decide(M, p) {
     const sx = Math.sign(me.x);
     for (const [P, kind] of [[{ x: sx * 2.5, z: -HZ + 5.5 }, 'cross'], [{ x: 0, z: -HZ + 11 }, 'cross'], [{ x: -sx * 3, z: -HZ + 6.5 }, 'cross'], [{ x: sx * 4, z: -HZ + 13 }, 'cutback']]) {
       let best = null, bt = 1e9;
-      for (const m of mates) { if (m.role.g === 'GK') continue; const t = reachT(m, T.k * P.x, T.k * P.z); if (t < bt) { bt = t; best = m; } }
+      for (const m of mates) { if (m.role.g === 'GK' || offPos(M, T, m, off, 0.5)) continue; const t = reachT(m, T.k * P.x, T.k * P.z); if (t < bt) { bt = t; best = m; } }
       if (best) opts.push(evalCross(M, p, me, best, P, kind, opps, T, bt));
     }
   }

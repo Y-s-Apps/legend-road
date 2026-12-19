@@ -668,23 +668,47 @@ function shoot(M, p, k, pr) {
     const c = overWall(b, wall, { vx: b.vx, vy: b.vy, vz: b.vz }, b.spin, b.top);
     if (c.margin < 0 && M.r() < 0.92) { M.shot.blockAt = M.t + c.t; M.shot.blocker = c.w; }
   }
-  // ブロック：近くの相手の足に当たる
+  // ブロック：シュートの通り道に、相手の守備の選手が体や足を入れる（GK はのぞく。PK はなし）。
+  //   道すじ（0.05 秒ごとの点）の線分と選手との近さで見る（前は点だけで見ていて、速いシュートは 1.2m おきの点の間をすり抜けていた）。
+  //   体の正面（0.45m）を通れば当たりやすい。それより遠くても、振りかぶりを見てからボールが来るまでに時間があれば、足を伸ばす・体を投げ出す（反応のあと 3.5 m/s、最大 TUNE.blockReach）。
+  //   腰より上（1.1m〜）は胸・頭で 0.35m まで、頭の上（1.9m〜）は届かない。打った選手の足もと（0.7m）では当たらない
   const path = b.path;
-  // ブロック：シュートの通り道の 0.75m 以内にいる相手（打った選手から 0.9m より先。寄せている選手の足にも当たる）
-  if (!M.shot.blockAt) for (const o of O.on) {
-    if (o.role.g === 'GK' || o.state === 'down') continue;
-    for (const s of path) {
-      if (s.t > 0.6) break;
-      if (s.y > 1.2) continue;
-      const d = Math.hypot(s.x - o.x, s.z - o.z), rr = 0.75;
-      if (d < rr && Math.hypot(s.x - p.x, s.z - p.z) > 0.9) { if (M.r() < 0.55 + 0.004 * (ab(o, 'def') - 60)) { M.shot.blockAt = s.t + M.t; M.shot.blocker = o; } break; }
+  if (!M.shot.blockAt && !k.pen) {
+    const cand = [], read = header ? 0 : k.oneTouch ? 0.15 : 0.3;   // 振りかぶりを見て動ける時間（ヘディングはなし、ダイレクトは短い）
+    for (const o of O.on) {
+      if (o.role.g === 'GK' || o.state === 'down' || o.state === 'stun' || wall?.includes(o)) continue;   // 壁は overWall で見た
+      if (Math.hypot(o.x - p.x, o.z - p.z) > 30) continue;
+      let dm = 9, ts = 0, sy = 0, px = 0, pz = 0;
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1], c = path[i];
+        if (a.t > 0.9) break;
+        const L = Math.hypot(c.x - a.x, c.z - a.z) || 1e-6, f = Math.max(0, Math.min(1, ((o.x - a.x) * (c.x - a.x) + (o.z - a.z) * (c.z - a.z)) / (L * L)));
+        const qx = a.x + (c.x - a.x) * f, qz = a.z + (c.z - a.z) * f, d = Math.hypot(o.x - qx, o.z - qz);
+        if (d < dm && Math.hypot(qx - p.x, qz - p.z) > 0.7) { dm = d; ts = a.t + (c.t - a.t) * f; sy = a.y + (c.y - a.y) * f; px = qx; pz = qz; }
+      }
+      if (dm > 0.45 + TUNE.blockReach || sy > 1.9) continue;
+      const lunge = 0.25 + Math.max(0, read + ts - 0.15) * 3.5, reach = 0.45 + Math.min(sy > 1.1 ? 0.35 : TUNE.blockReach, lunge);
+      if (dm > reach) continue;
+      const q = (dm < 0.45 ? 0.85 : 0.78 - 0.5 * (dm - 0.45) / Math.max(0.05, reach - 0.45)) * (1 + 0.008 * (ab(o, 'def') - 60));
+      cand.push({ o, ts, q, dm, sy, px, pz });
     }
-    if (M.shot.blockAt) break;
+    cand.sort((x, y) => x.ts - y.ts);
+    for (const c of cand) if (M.r() < c.q) { M.shot.blockAt = M.t + c.ts; M.shot.blocker = c.o; blockSlide(M, c); break; }
   }
   // 枠に飛んでいるか（GK なしで）
   const cross = path.find((s) => Math.abs(s.z) >= HZ - 0.05);
   M.shot.onT = !M.shot.blockAt && !!cross && Math.abs(cross.x) < GOAL_HW && cross.y < GOAL_H;
   ev(M, 'shot', { id: p.id, xg: +xg.toFixed(3), onT: M.shot.onT, fk: fk || undefined, pen: k.pen || undefined, header: header || undefined, wall: wall?.length ? wall.map((w) => w.id) : undefined, human: H ? true : undefined });
+}
+// 遠くへ足を伸ばして当てる（1m より遠い・足もとの高さ・時間がある）ときは、通り道へすべりこむ（見た目は試合の slide の動き。タックルにはしない。
+// すべったあとは倒れる）。人が操作している選手とチュートリアルの場面ではすべらせない（体を伸ばすだけ）
+function blockSlide(M, c) {
+  const o = c.o;
+  if (o === M.me || M.drill || c.dm < 1.0 || c.sy > 1.1 || c.ts < 0.12 || o.state !== 'run') return;
+  const dx = c.px - o.x, dz = c.pz - o.z, d = Math.hypot(dx, dz) || 1, D = Math.max(0, d - 0.55), n = Math.max(3, Math.round(c.ts / DT));
+  const v = Math.min(9, (D * 0.1) / DT / (1 - Math.pow(0.9, n)));   // slide は 1コマごとに 0.9 倍になる（slideTick の前の move）
+  o.state = 'slide'; o.st = Math.max(0.4, c.ts + 0.15); o.vx = (dx / d) * v; o.vz = (dz / d) * v; o.fx = dx / d; o.fz = dz / d; o.slideHit = true;
+  ev(M, 'slide', { id: o.id, block: true });
 }
 // ---- 直接 FK の弾道 ----
 export const FK_REACT = 0.15;   // 壁でボールが見えるのが遅れるぶん（tests/setpiece_sim.mjs lab：うまくねらった上隅で 2〜4割、AI のキッカーは 1割前後）
@@ -1091,7 +1115,7 @@ function touch(M, p, kind) {
   M.offside = null;
   if (M.offSaved) { if (M.offSaved.has(p.id)) skillEv(M, p, 'runner'); M.offSaved = null; }
   if (M.pass && !M.pass.done) passDone(M, p);
-  if (M.shot && !M.shot.done && p.team !== M.shot.team && kind !== 'hands') finishShot(M, M.shot.onT ? 'blocked' : 'out');
+  if (M.shot && !M.shot.done && p.team !== M.shot.team && kind !== 'hands') finishShot(M, 'blocked');   // 枠の外へ飛んでいたシュートでも、守備の選手がさわればブロック（記録の数え方。評価点は枠外と同じ）
   const speed = Math.hypot(b.vx, b.vy, b.vz), rel = Math.hypot(b.vx - p.vx, b.vz - p.vz), pr = pressure(M, p);
   const own = tf(T, p);
   if (kind !== 'hands' && p.team !== b.lastTeam && own.z > HZ - 20 && Math.abs(own.x) < 26 && (b.kind === 'shot' || (M.pass && M.pass.kind === 'cross') || b.vy !== 0) && M.r() < 0.45) {
