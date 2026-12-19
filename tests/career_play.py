@@ -25,7 +25,7 @@ try:
             click = lambda sel: (pg.click(sel), pg.wait_for_timeout(250))
             primary = lambda: click('.cv-foot .btn.primary, .mk-foot .btn.primary')
             click('#new'); pg.wait_for_selector('.slot'); click('.slot'); pg.wait_for_selector('.mk', timeout=60000); pg.wait_for_timeout(1200)
-            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎')
+            pg.fill('input[aria-label="姓"]', '山田'); pg.fill('input[aria-label="名"]', '太郎'); pg.fill('input[aria-label="背中の表記"]', 'yamada')
             for i in range(5): primary(); pg.wait_for_timeout(600)
             pg.wait_for_selector('.offer', timeout=30000); pg.click('.offer:nth-of-type(1) .btn.primary'); pg.wait_for_selector('.me-card')
             # 先発に選ばれるように：能力と信頼度を上げる

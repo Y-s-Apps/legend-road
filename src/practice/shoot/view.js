@@ -36,7 +36,7 @@ export function shootGame(ctx) {
   const { scene, stadium, camera, ball, rng } = createPracticeScene(ctx.quality, ctx.seed, 70);
 
   const meObj = addPracticePlayer(scene, ctx.kit.field, ctx.me.num || 9, st.me.x, st.me.z, {
-    look: ctx.me.look, height: 1.78, build: 1.0,
+    look: ctx.me.look, name: ctx.me.back, height: 1.78, build: 1.0,
   }, 'game', rng);
   const gkObj = addPracticePlayer(scene, ctx.kit.gk, 1, st.gk.x, st.gk.z, { height: 1.87 }, 'far', rng);
   gkObj.userData.anim.mode = 'gk';

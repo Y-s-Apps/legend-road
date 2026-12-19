@@ -1,6 +1,7 @@
-// エディット：一括（実名／架空）、クラブ名、選手名と利き足。端末に保存して、すべてのセーブに効く
+// エディット：一括（実名／架空・背中の名前を出すか）、クラブ名、選手名と利き足と背中の表記。端末に保存して、すべてのセーブに効く
 import { h, sheet, toast, ask, segmented } from '../ui.js';
-import { loadEdit, saveEdit, resetEdit, isEdited, FICT_CLUBS, fictName, editClubs } from '../edit.js';
+import { loadEdit, saveEdit, resetEdit, isEdited, FICT_CLUBS, fictName, editClubs, editPlayers } from '../edit.js';
+import { cleanBack } from '../backname.js';
 import clubsRaw from '../data/clubs.json';
 import './career.css';
 
@@ -19,6 +20,8 @@ export async function openEdit() {
   }
   body.append(h('<p class="muted edit-lead">名前を変えても、セーブはそのまま遊べます。<wbr>すべてのセーブに効きます。</p>'), tabs, view);
   const draw = () => { view.replaceChildren(); ({ bulk, club: clubList, player: playerList })[lastTab](); };
+  // 背中の名前は同じクラブの重なりで決まるので、クラブごとに当てる
+  const clubPlayers = (club, x = loadEdit()) => editPlayers(players.filter((q) => q.club === club), x);
 
   function bulk() {
     const e = loadEdit();
@@ -30,9 +33,13 @@ export async function openEdit() {
     const c0 = clubsRaw[0], p0 = players.find((p) => /^[゠-ヿ\s・]+$/.test(p.name)) || players[1];
     row('選手名', `例：${esc(players[0].name)} → ${esc(fictName(players[0].id, players[0].name))}、${esc(p0.name)} → ${esc(fictName(p0.id, p0.name))}`, 'fictPlayers');
     row('クラブ名', `例：${esc(c0.name)} → ${esc(FICT_CLUBS[c0.id][0])}。<wbr>クラブカラーはそのまま`, 'fictClubs');
+    const r = h('<div class="set-row"><p class="set-label">背中の名前</p></div>');
+    r.append(segmented('背中の名前', [[false, '出す'], [true, '出さない']], !!e.noBack, (v) => { saveEdit({ ...loadEdit(), noBack: v }); toast(v ? '背中の名前を出さないようにしました' : '背中の名前を出すようにしました'); draw(); }));
+    r.append(h('<p class="set-note">Jリーグ公式の英語表記の姓（HAYAKAWA など）。<wbr>同じクラブに同じ姓がいると、<wbr>「Y.SUZUKI」のように<wbr>名の頭文字をつけます。<wbr>背番号はいつも出ます</p>'));
+    view.append(r);
     view.append(h('<p class="set-note" style="margin-top:12px">ひとりずつ直した名前は、まとめての切り替えより優先します。<wbr>ゲームの中で入った新人は、はじめから架空の名前です。</p>'));
     const reset = h(`<button class="btn small" style="width:100%;margin-top:14px" ${isEdited() ? '' : 'disabled'}>すべて元に戻す</button>`);
-    reset.addEventListener('click', async () => { if (await ask('元に戻す', 'まとめての切り替えと、ひとりずつ直した名前・利き足を、<wbr>すべて元のデータに戻します。', '元に戻す', true)) { resetEdit(); toast('元に戻しました'); draw(); } });
+    reset.addEventListener('click', async () => { if (await ask('元に戻す', 'まとめての切り替えと、ひとりずつ直した名前・利き足・背中の表記を、<wbr>すべて元のデータに戻します。', '元に戻す', true)) { resetEdit(); toast('元に戻しました'); draw(); } });
     view.append(reset);
   }
 
@@ -68,9 +75,11 @@ export async function openEdit() {
     const sel = h(`<select class="inp sel" aria-label="クラブ">${clubs.map((c) => `<option value="${c.id}" ${c.id === lastClub ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`);
     sel.addEventListener('change', () => { lastClub = sel.value; draw(); });
     const list = h('<div class="edit-players"></div>');
+    const backs = new Map(clubPlayers(lastClub, e).map((q) => [q.id, q.back]));
     for (const p of players.filter((x) => x.club === lastClub).sort((a, b) => a.num - b.num)) {
       const o = e.players[p.id] || {}, name = o.name || (e.fictPlayers ? fictName(p.id, p.name) : p.name), foot = o.foot || p.foot;
-      const b = h(`<button class="edit-row"><span class="no">${p.num}</span><span class="nm"><b class="nb">${esc(name)}</b>${name !== p.name ? `<small class="muted nb">${esc(p.name)}</small>` : ''}</span><span class="ps">${esc(p.pos_detail || p.pos)}</span><span class="ft${o.foot ? ' lime' : ''}">${foot === '両' ? '両足' : `${foot}足`}</span><span class="ar">›</span></button>`);
+      const bk = backs.get(p.id);
+      const b = h(`<button class="edit-row"><span class="no">${p.num}</span><span class="nm"><b class="nb">${esc(name)}</b>${name !== p.name ? `<small class="muted nb">${esc(p.name)}</small>` : ''}<small class="bk nb${o.back ? ' lime' : ''}">${bk ? esc(bk) : '背中なし'}</small></span><span class="ps">${esc(p.pos_detail || p.pos)}</span><span class="ft${o.foot ? ' lime' : ''}">${foot === '両' ? '両足' : `${foot}足`}</span><span class="ar">›</span></button>`);
       b.addEventListener('click', () => editPlayer(p));
       list.append(b);
     }
@@ -80,17 +89,29 @@ export async function openEdit() {
     const e = loadEdit(), o = e.players[p.id] || {};
     let foot = o.foot || p.foot;
     const cur = o.name || (e.fictPlayers ? fictName(p.id, p.name) : p.name);
+    // 背中の表記：自分で入れなければ名前から（実名は公式の英語表記、直した名前・架空の名前は読み。読めない漢字は空）
+    const autoBack = (n) => { const x = loadEdit(), ps = { ...x.players }, base = x.fictPlayers ? fictName(p.id, p.name) : p.name; ps[p.id] = n && n !== base ? { name: n } : {}; return clubPlayers(p.club, { ...x, players: ps }).find((q) => q.id === p.id)?.back || ''; };
     const f = h(`<div class="edit-form"><p class="set-label">名前（姓と名のあいだは空白）</p><input class="inp" maxlength="16" autocomplete="off" value="${esc(cur)}" aria-label="名前">
+      <p class="set-label" style="margin-top:14px">背中の表記（英字で15文字まで）</p><input class="inp" maxlength="15" placeholder="例：YAMADA" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" lang="en" value="${esc(o.back || autoBack(cur))}" aria-label="背中の表記">
       <p class="set-label" style="margin-top:14px">利き足</p><div class="foot"></div>
-      <p class="set-note">元のデータ：${esc(p.name)}・背番号 ${p.num}・${esc(p.pos_detail)}。<wbr>利き足は公式のデータにないので、全員「右」にしてあります。</p>
+      <p class="set-note">元のデータ：${esc(p.name)}（${esc(p.en || '')}）・背番号 ${p.num}・${esc(p.pos_detail)}。<wbr>利き足は公式のデータにないので、全員「右」にしてあります。</p>
       <div class="edit-btns"><button class="btn small" ${e.players[p.id] ? '' : 'disabled'}>元に戻す</button><button class="btn small primary">保存する</button></div></div>`);
     f.querySelector('.foot').append(segmented('利き足', FOOT, foot, (v) => { foot = v; }));
-    const name = f.querySelector('input'), [undo, ok] = f.querySelectorAll('.edit-btns button');
+    const [name, back] = f.querySelectorAll('input'), [undo, ok] = f.querySelectorAll('.edit-btns button');
+    let touched = false;   // 背中の表記を自分で直したか（直していなければ、名前に合わせて変わる）
+    name.addEventListener('input', () => { if (!touched && !o.back) back.value = autoBack(name.value.trim().replace(/\s+/g, ' ')); });
+    // 日本語の入力（変換中）に value を書きかえると、iPhone では確定のたびに文字が増える → 変換中はさわらない
+    const fixBack = () => { const v = cleanBack(back.value); if (v !== back.value) back.value = v; };
+    back.addEventListener('input', (ev) => { touched = true; if (!ev.isComposing) fixBack(); });
+    back.addEventListener('compositionend', () => setTimeout(fixBack, 0));
+    back.addEventListener('blur', fixBack);
     const close = sheet('選手を直す', f);
     ok.addEventListener('click', () => {
       const n = name.value.trim().replace(/\s+/g, ' '), x = loadEdit(), ps = { ...x.players }, auto = x.fictPlayers ? fictName(p.id, p.name) : p.name;
       if (!n) { toast('名前を入れてください'); return; }
       const v = {}; if (n !== auto) v.name = n; if (foot !== p.foot) v.foot = foot;
+      const bt = cleanBack(back.value).trim();
+      if (touched ? bt && bt !== autoBack(n) : o.back) v.back = touched ? bt : o.back;
       if (Object.keys(v).length) ps[p.id] = v; else delete ps[p.id];
       saveEdit({ ...x, players: ps }); toast('保存しました'); close(); draw();
     });
