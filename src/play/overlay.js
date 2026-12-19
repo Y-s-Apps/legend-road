@@ -49,6 +49,12 @@ export function makeOverlay(scene) {
   const aim = add(new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 32), mat(GOLD, 0.95)), 9); aim.visible = false;
   // GK：相手のクロスが落ちる所（タップで飛び出す目印。ゆっくり脈打つ白い輪）
   const landM = add(new THREE.Mesh(new THREE.RingGeometry(0.9, 1.08, 40).rotateX(-Math.PI / 2), mat(WHITE, 0.75)), 7); landM.position.y = 0.045; landM.visible = false;
+  // チュートリアルのめあて（光る輪と、上の下向きの三角）：行く場所・パスする味方
+  const goal = new THREE.Group();
+  const goalRing = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.32, 48).rotateX(-Math.PI / 2), mat(LIME, 0.9)); goalRing.position.y = 0.05; goal.add(goalRing);
+  const goalFill = new THREE.Mesh(new THREE.CircleGeometry(1.05, 40).rotateX(-Math.PI / 2), mat(LIME, 0.16)); goalFill.position.y = 0.045; goal.add(goalFill);
+  const goalCone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.6, 4).rotateX(Math.PI), mat(LIME, 0.95)); goalCone.position.y = 2.9; goal.add(goalCone);
+  add(goal, 7); goal.visible = false;
   // 寄せる相手の印
   const foe = add(new THREE.Mesh(new THREE.RingGeometry(0.6, 0.72, 40).rotateX(-Math.PI / 2), mat(WHITE, 0.7)), 6); foe.position.y = 0.04; foe.visible = false;
   // 決断スローの2本の矢印（足元から芝の上に。縦へ＝ライム、中へ＝金。モックと同じ色）。長さ 5.2m、先が三角。下に黒い縁（芝の上で見えやすく）
@@ -86,6 +92,8 @@ export function makeOverlay(scene) {
     aim(p) { aim.visible = !!p; if (p) aim.position.set(p.x, p.y, -HZ + 0.02); },
     foe(p) { foe.visible = !!p; if (p) foe.position.set(p.x, 0.04, p.z); },
     land(p) { landM.visible = !!p; if (p) landM.position.set(p.x, 0.045, p.z); },
+    // チュートリアルのめあて {x,z} か null
+    mark(p) { goal.visible = !!p; if (p) goal.position.set(p.x, 0, p.z); },
     // 決断スローの矢印：x, z（自分の足元）、lanes＝{ line:{x,z}, in:{x,z} }（向き）か null。chosen＝選んだ側（残して、もう片方を消す）
     duel(x, z, L, chosen = null) {
       for (const k of ['line', 'in']) {
@@ -100,6 +108,7 @@ export function makeOverlay(scene) {
       pulse += dt; const o = 0.62 + 0.3 * (0.5 + 0.5 * Math.sin(pulse * 7));
       lanes.line.fg.material.opacity = o; lanes.in.fg.material.opacity = o;
       if (landM.visible) { const k = 1 + 0.12 * Math.sin(pulse * 5); landM.scale.set(k, 1, k); }
+      if (goal.visible) { const k = 1 + 0.1 * Math.sin(pulse * 4); goalRing.scale.set(k, 1, k); goalCone.position.y = 2.9 + 0.22 * Math.sin(pulse * 4); goalCone.rotation.y = pulse * 1.5; }
       if (fade > 0) { fade -= dt; lineMat.opacity = Math.max(0, 0.85 * (fade / 0.45)); if (fade <= 0) { line.hide(); target.visible = spot.visible = aim.visible = false; } }
     },
     dispose() { for (const m of all) { scene.remove(m); m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } },

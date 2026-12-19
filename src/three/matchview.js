@@ -371,7 +371,7 @@ export function matchScene(quality, cfg, hooks = {}) {
   // 自分のセットプレーのカメラ：ボールの後ろから、ねらう所（CK＝ゴール前、FK・PK＝ゴール、スローイン＝ピッチの内の前）を見る。
   // キッカーに選ばれて止まっているあいだと、なぞってから蹴るまで（PK の助走も）。蹴ったら 0.4 秒（CK はクロスが落ちるまで 1.6 秒）でふだんのカメラへ戻りはじめる。
   // スティックを倒したら、すぐに戻す（スティックの向きはふだんのカメラが基準）
-  let sp = null, spOn = false, fadeT = 1, gkCam = false, gkLand = null;   // gkCam：自分が GK のカメラ（gkLand：相手のクロスの落ちる所）   // fadeT：切り替えてからの秒（0.25 秒で暗転が明ける）
+  let sp = null, spOn = false, fadeT = 1, gkCam = false, gkLand = null, forceCut = false;   // gkCam：自分が GK のカメラ（gkLand：相手のクロスの落ちる所）   // fadeT：切り替えてからの秒（0.25 秒で暗転が明ける）
   function setPieceCam() {
     const R = M.restart, me = M.me, b = M.ball;
     if (M.phase === 'dead' && R && R.taker === me && HUMAN_SET.has(R.type)) sp = { type: R.type, x: b.x, z: b.z, until: Infinity };
@@ -475,7 +475,7 @@ export function matchScene(quality, cfg, hooks = {}) {
       }
       st.setNet?.('+', gkCam ? 0.35 : 1);   // 自分が GK：手前（自分のゴール）のネットを薄く
       // セットプレーのカメラに入る・出るときは、なめらかに動かさず切り替える（カット。ゆうてぃー「ぐにゃぐにゃなってる」）。画面は一瞬暗くする（hooks.cut）
-      const cut = !!spc !== spOn; spOn = !!spc;
+      const cut = !!spc !== spOn || forceCut; spOn = !!spc; forceCut = false;
       if (cut || camPos.lengthSq() === 0 || !Number.isFinite(camPos.x)) { camPos.copy(want); camLook.copy(look); cam.fov = spc ? spc.fov : gkCam ? 78 : 70; if (cut) fadeT = 0; }
       if (fadeT < 0.25) { fadeT = Math.min(0.25, fadeT + dt); const u = 1 - fadeT / 0.25; hooks.fade?.(0.85 * u * u); if (fadeT >= 0.25) fadeT = 1; }
       const ck = gkLand ? 6 : 3.5;   // GK：クロスが上がったら、落ちる所へ速く向ける
@@ -524,5 +524,7 @@ export function matchScene(quality, cfg, hooks = {}) {
     }
   };
   update(0);
-  return { scene, camera: cam, update, M, objOf: (p) => objs.get(p), ball, skipEvents() { ev = M.events.length; }, setView(v) { view = v; }, setSpeed(s) { speed = s; }, setSlow(k) { slow = k; }, get slow() { return slow; }, get camState() { return { yaw: camYaw, goal: camGoal, team: camTeam }; } };
+  return { scene, camera: cam, update, M, objOf: (p) => objs.get(p), ball, skipEvents() { ev = M.events.length; }, setView(v) { view = v; },
+    // カメラを切り替える（チュートリアルで場面を作りなおしたとき）：一瞬暗くして、いまの場所へ。選手の動きの再生も止める
+    cut() { forceCut = true; sp = null; for (const o of objs.values()) { const U = o.userData; stopClips(o); U.anim?.stopClip?.(0); U.mo = null; U.moWait = null; U.gkd = null; U.dive = null; U.rise = 0; U.reach = null; U.jump = null; U.gy = 0; U.off = 0; U.set = null; o.position.y = 0; o.rotation.x = o.rotation.z = 0; } }, setSpeed(s) { speed = s; }, setSlow(k) { slow = k; }, get slow() { return slow; }, get camState() { return { yaw: camYaw, goal: camGoal, team: camTeam }; } };
 }

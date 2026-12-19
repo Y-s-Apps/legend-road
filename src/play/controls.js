@@ -362,6 +362,13 @@ export function createControls(el, view, overlay, on = {}) {
     },
     get stick() { return stick; },
     get mode() { return easy ? 'easy' : 'standard'; },
+    // チュートリアルで場面を作りなおしたとき：なぞりかけの線・決断スロー・GK のスロー・PK のスローを消す
+    reset() {
+      director.reset(); chosen = null; duelTips = null; overlay.duel(0, 0, null); on.duel?.(null); on.duelNext?.(null);
+      if (draw) { overlay.clear(); endDraw(); }
+      if (pk) { pk = null; slowFx(false, 'pk'); }
+      gkSeen = null; gkSlowT = 0; gkPkT = null; if (gkSlowOn) { gkSlowOn = false; slowFx(false, 'gk'); on.slow?.(false, 'pk'); }
+    },
     get director() { return director; },
     destroy() { g.destroy(); },
   };
