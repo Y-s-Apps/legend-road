@@ -1,12 +1,13 @@
 // 1対1 の決断スロー（仕様書「スローと音の演出」）：画面なし（node でも動く）。controls.js と tests/duel_sim.mjs で使う
-// - 条件：自分がボールを持ち、相手ゴールから約 30m 以内で、相手 DF 1人と向き合ったとき（前 1.8〜7.5m、ほかの相手は近くにいない）
+// - 条件：自分がボールを持ち、相手ゴールから約 30m 以内で、相手 DF 1人と向き合ったとき（前 1.8〜9m、ななめ前も。ほかの相手は近くにいない）
 // - 選択肢：縦へ（外を抜いてクロスを狙う）・中へ（切り込んでシュートを狙う）。足元から伸びる矢印で芝の上に描く
 // - 成否：ドリブル・スピード・加速 対 守備意識・ボール奪取（beatP）＋ 操作のタイミング（DF との距離）＋ DF が空けている側
 import { HZ } from '../match/const.js';
 
 export const DUEL = {
   range: 30,        // 相手ゴールからの距離（m）
-  ahead: [2.5, 7.5],// DF が前にいる距離（m）。近すぎると選ぶ前に取られる
+  ahead: [1.8, 9.0],// DF が前にいる距離（m）。選んでいるあいだ DF はタックルしない（M.duelHold）ので、近くても 1.8m まで。2026-12-19 に [2.5, 7.5] から
+  side: [3.0, 0.3], // DF が横にずれていてよい幅：side[0]＋side[1]×前の距離（m）。ななめ前の DF とも向き合う。2026-12-19 に 2.4＋0.25×前 から
   alone: 4.0, cover: 2.5,   // ほかの相手（GK と、もう抜いた後ろの相手を除く）が自分から 4m、DF から 2.5m より近くにいたら 1対1 ではない
   slow: 0.25, max: 2.0,        // 決断スロー：0.25 倍、最長 2.0 秒（実時間）。落ち着きで 0.8〜1.2 倍
   follow: 0.35, followMax: 1.0, followPerAttack: 2,   // 決断の後の一手：0.35 倍、最長 1.0 秒、1回の攻撃で 2回まで
@@ -34,7 +35,7 @@ export function duelSpot(M) {
   for (const o of O.on) {
     if (o.role.g === 'GK' || o.state === 'down' || o.state === 'stun') continue;
     const ahead = (o.z - p.z) * fz, lat = o.x - p.x, d = Math.hypot(lat, o.z - p.z);
-    if (ahead < DUEL.ahead[0] || ahead > DUEL.ahead[1] || Math.abs(lat) > 2.4 + ahead * 0.25) continue;
+    if (ahead < DUEL.ahead[0] || ahead > DUEL.ahead[1] || Math.abs(lat) > DUEL.side[0] + ahead * DUEL.side[1]) continue;
     if (d < best) { best = d; def = o; }
   }
   if (!def) return null;
