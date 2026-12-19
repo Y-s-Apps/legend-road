@@ -131,6 +131,8 @@ export function createDirector(M, emit = () => {}) {
       return { side, bonus, cmd: { type: 'duel', side, dir: lane, def: s.def, bonus: bonus.total } };
     },
     cancel(why = 'cancel') { if (phase !== 'idle') end(why); },
+    // はじめから（チュートリアルの場面を作りなおしたとき）：攻撃・クールダウンを忘れる
+    reset() { end('reset'); attack = null; pending = null; lastEnd = -1e9; evi = M.events.length; },
     frame(dt, o = {}) {
       now += dt;
       for (; evi < M.events.length; evi++) onEvent(M.events[evi]);

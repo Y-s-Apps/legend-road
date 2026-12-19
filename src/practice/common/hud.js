@@ -3,6 +3,7 @@ import '../practice.css';
 import { createGestures } from '../../play/gesture.js';
 import { gradeOf } from './rng.js';
 import { ask } from '../../ui.js';
+import { gicon } from '../../screens/gicon.js';
 
 const BACK_SVG = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>';
 
@@ -12,25 +13,8 @@ function h(html) {
   return t.content.firstElementChild;
 }
 
-// 指の動きの絵（動く SVG）。説明のカードとプレー中の案内で使う。kind：tap・double・swipe・curve・fast・flick・stick
-const FINGER = '<circle r="5" fill="#c8ff2e" stroke="#0e1524" stroke-width="1.5"/>';
-const PATHS = {
-  swipe: ['M10 38 Q22 30 38 10', 1.4], curve: ['M12 40 C2 20 28 12 38 8', 1.5], fast: ['M10 38 Q22 30 38 10', 0.45], flick: ['M18 32 L32 18', 0.32],
-};
-export function gestureIcon(kind) {
-  const svg = (inner) => `<svg class="pr-gi" width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">${inner}</svg>`;
-  if (kind === 'tap' || kind === 'double') {
-    const ring = (b) => `<circle cx="24" cy="24" r="6" fill="none" stroke="#c8ff2e" stroke-width="2"><animate attributeName="r" values="6;18" dur="1.2s" begin="${b}s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.2s" begin="${b}s" repeatCount="indefinite"/></circle>`;
-    return svg(`${ring(0)}${kind === 'double' ? ring(0.22) : ''}<g transform="translate(24 24)">${FINGER}</g>`);
-  }
-  if (kind === 'stick') {
-    return svg(`<circle cx="24" cy="24" r="16" fill="rgba(7,11,20,0.4)" stroke="rgba(242,245,250,0.5)" stroke-width="2"/><g>${FINGER.replace('r="5"', 'r="7"')}<animateMotion dur="2.4s" repeatCount="indefinite" path="M24 24 L24 13 L35 24 L24 35 L13 24 L24 24"/></g>`);
-  }
-  const [d, dur] = PATHS[kind] || PATHS.swipe, hold = kind === 'flick' ? 1.1 : kind === 'fast' ? 0.9 : 0.5, tot = dur + hold;
-  const kt = `0;${(dur / tot).toFixed(3)};1`;
-  return svg(`<path d="${d}" fill="none" stroke="rgba(200,255,46,0.45)" stroke-width="3" stroke-linecap="round"${kind === 'fast' ? ' stroke-dasharray="3 4"' : ''}/>
-    <g>${FINGER}<animateMotion dur="${tot.toFixed(2)}s" repeatCount="indefinite" path="${d}" keyPoints="0;1;1" keyTimes="${kt}" calcMode="linear"/><animate attributeName="opacity" values="1;1;0" keyTimes="${kt}" dur="${tot.toFixed(2)}s" repeatCount="indefinite"/></g>`);
-}
+// 指の動きの絵（動く SVG）。説明のカードとプレー中の案内で使う。kind：tap・double・hold・swipe・curve・fast・flick・stick（試合のチュートリアル・操作方法のページと共通。src/screens/gicon.js）
+export const gestureIcon = (kind) => gicon(kind, 'pr-gi');
 
 export function playAudio(audio, name, vol = 0.75) {
   try { const r = audio?.play?.(name, vol); if (r?.catch) r.catch(() => {}); } catch (e) { /* 無音環境 */ }

@@ -8,21 +8,18 @@ import { skillOf } from '../career/skills.js';
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // teams：[{ short, kit, colors }]、me：{ name, num, pos }、name(id)。戻り値：hooks（matchScene へ）と、操作の画面の部品
-// ends：試合終了のボタン [{ label, primary, on }]（なければ「タイトルへ」「もう1試合」）。tag：右上の案内の1行目（なければ「試作」）。easy：かんたん操作（スティックなし・案内を変える）
-// wx：天気とナイター（「雨・ナイター」。案内の1行目のあと）。gk：自分が GK（案内・知らせ・記録を GK 用に。操作はスタンダードと同じ）
-export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = false, wx = '', gk = false }) {
+// ends：試合終了のボタン [{ label, primary, on }]（なければ「タイトルへ」「もう1試合」）。tag：上の案内の1行（なければ「試作」）。easy：かんたん操作（スティックなし）
+// wx：天気とナイター（「雨・ナイター」。案内の1行のあと）。gk：自分が GK（知らせ・記録を GK 用に。操作はスタンダードと同じ）
+// onMenu：右上のメニューのボタン（なければ onBack）。tut：チュートリアル（スコア・時計・ミニマップ・案内を出さない。src/screens/tutorial.js）
+// 操作の説明は、キックオフのたびには出さない（ゆうてぃー「試合開始時に毎度操作方法を出すのは微妙」2026-12-19）。はじめての試合の前にチュートリアル、あとは操作方法のページ（manual.js）
+export function showPlay({ teams, me, name, onBack, onMenu, onAgain, ends, tag, easy = false, wx = '', gk = false, tut = false }) {
   const root = ui(); root.innerHTML = '';
   const [A, B] = teams, c0 = A.kit?.field.shirt ?? A.colors[0], c1 = B.kit?.field.shirt ?? B.colors[0];
-  const HOWTO = gk
-    ? '<p><b>立ち位置は自動</b><small>（スティックでずらす）</small></p><p>シュートは<b>跳ぶ方へ弾く</b><small>（上ほど高く）</small></p><p>クロスは<b>白い輪をタップ</b>で飛び出す</p><p>取ったら<b>味方へなぞる</b>（速いとキック）</p>'
-    : easy
-    ? '<p><b>行きたい所をタップ</b>で移動<small>（長押しでダッシュ）</small></p><p><b>なぞる</b>とパス・シュート・ドリブル</p><p><b>味方をタップ</b>ですぐパス</p><p><b>自分をタップ</b>でパスを要求</p>'
-    : '<p><b>左下</b>のスティックで移動</p><p><b>なぞる</b>とパス・シュート</p><p><b>味方をタップ</b>ですぐパス</p><p><b>あいている所をタップ</b>でパスを要求</p>';
-  const el = h(`<section class="screen camtest watch play${easy ? ' easy' : ''}" aria-label="試合をする（試作）">
+  const el = h(`<section class="screen camtest watch play${easy ? ' easy' : ''}${tut ? ' tut' : ''}" aria-label="${tut ? 'チュートリアル' : '試合をする'}">
     <div class="cutfade" aria-hidden="true"></div>
     <div class="pad" aria-label="操作する場所"></div>
     <div class="score"><span class="bar" style="background:${c0}"></span><span class="nm">${esc(A.short)}</span><span class="sc">0 - 0</span><span class="nm">${esc(B.short)}</span><span class="bar" style="background:${c1}"></span><span class="clock">0'</span></div>
-    <button class="icon-btn back" aria-label="タイトルに戻る"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="icon-btn back menu" aria-label="メニュー（操作方法・やめる）"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
     <canvas class="minimap" width="124" height="192" aria-label="ミニマップ"></canvas>
     <p class="banner" role="status" aria-live="polite"></p>
     <p class="pill" aria-live="polite"></p>
@@ -33,12 +30,12 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
     <div class="duel" aria-live="polite"><p class="dz"><span>× 0.25</span><i></i></p><p class="dl line"><b>縦へ突破</b><span>抜いてクロス</span></p><p class="dl in"><b>中へカットイン</b><span>切り込んでシュート</span></p><p class="dq"><b>どっちで勝負する？</b><span>行きたい方をタップか弾く。<wbr>なぞればパス・シュート</span></p></div>
     <div class="dnext" aria-live="polite"><b></b><span></span></div>
     <div class="setp" aria-live="polite"><p class="dq"><b></b><span></span></p></div>
-    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}${wx ? `<span class="nb">・${esc(wx)}</span>` : ''}</p>${HOWTO}</div>
+    <div class="howto"><p class="tg">${tag ?? '<span class="tag">試作</span>自分の選手を操作する練習試合'}${wx ? `<span class="nb">・${esc(wx)}</span>` : ''}</p></div>
     <div class="end" hidden><p class="t">試合終了</p><p class="fs"></p><p class="st"></p><div class="row"></div></div>
   </section>`);
   root.append(el);
   let crowd = null;   // 観客の声（最初の hud で試合の M をもらって作る）
-  $('.back', el).addEventListener('click', onBack);
+  $('.back', el).addEventListener('click', () => (onMenu || onBack)());
   for (const b of ends || [{ label: 'タイトルへ', on: onBack }, { label: 'もう1試合', primary: true, on: onAgain }]) {
     const x = h(`<button class="btn${b.primary ? ' primary' : ''}">${b.label}</button>`); x.addEventListener('click', b.on); $('.end .row', el).append(x);
   }
@@ -50,7 +47,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
   const toMap = ([x, z]) => [W / 2 + (x / 68) * (W - 8), H / 2 + (z / 105) * (H - 8)];
   const dot = (p, c, r) => { const [x, y] = toMap(p); g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
   const sc = $('.sc', el), clock = $('.clock', el), banner = $('.banner', el), pill = $('.pill', el), stk = $('.stick', el), knob = $('.stick i', el), howto = $('.howto', el), stam = $('.stam i', el), ballmark = $('.ballmark', el);
-  let bannerT = null, pillT = null, used = 0;
+  let bannerT = null, pillT = null, used = 0, howT0 = null;
   const duelEl = $('.duel', el), dz = $('.dz span', duelEl), dzBar = $('.dz i', duelEl), dLine = $('.dl.line', duelEl), dIn = $('.dl.in', duelEl);
   const dqEl = $('.dq', duelEl), dnext = $('.dnext', el), dnB = $('b', dnext), dnS = $('span', dnext); let dnT = 0;
   // 決断スローで選んだあと：勝負（自動で仕掛ける）→ 抜いたら、なにをするか（シュート・クロス）
@@ -73,7 +70,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
   const teamName = (i) => esc(teams[i].short);
   const minute = (M) => { const base = M.half === 1 ? 45 : 90, m = Math.floor(M.clock); return m >= base ? `${base}+${Math.min(m - base + 1, M.at[M.half - 1] || 1)}` : `${m + 1}`; };
   const PILL = { call: 'パスを呼んだ', press: '寄せる', slide: 'スライディング', cut: '切り返し', stepover: 'またぎ', burst: '持ち出し', stop: '止まる', dash: 'ダッシュ' };
-  const learned = () => { if (++used >= 3) howto.classList.add('off'); };
+  const learned = () => { if (++used >= 1) howto.classList.add('off'); };   // 案内（天気・出場の1行）は、さわったら消す。さわらなくても 6 秒で（hud）
   // 自分のセットプレーの案内（下の真ん中）。文字は短く、文節で改行
   const setpEl = $('.setp', el), setpT = $('.setp b', el), setpS = $('.setp span', el);
   const SETP = {
@@ -103,6 +100,7 @@ export function showPlay({ teams, me, name, onBack, onAgain, ends, tag, easy = f
         sc.textContent = `${M.teams[0].score} - ${M.teams[1].score}`;
         clock.textContent = M.phase === 'half' ? 'HT' : M.phase === 'end' ? 'FT' : `${minute(M)}'`;
         if (M.me) stam.style.width = `${Math.round(100 * Math.max(0, Math.min(1, M.me.sta)))}%`;
+        howT0 ??= M.t; if (M.t - howT0 > 6 && !howto.classList.contains('off')) howto.classList.add('off');   // ベンチから入ったときも、入ってから 6 秒
         const off = M.me && !M.me.on && M.phase !== 'end'; ff.hidden = !off; if (!off && ffOn) { ffOn = false; ff.textContent = '早送り'; ff.classList.remove('primary'); onFF?.(1); }
       },
       minimap(s) {
