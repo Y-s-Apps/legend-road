@@ -49,8 +49,8 @@ export function runTutorial(L, track, { next, onDone }) {
   const intro = () => {
     const easy = track === 'easy', gk = track === 'gk';
     show(`<p class="tutm-k">チュートリアル<span>${NAME[track]}</span></p>
-      <p class="tutm-t">試合の操作を、<wbr>1つずつ やってみよう</p>
-      <p class="tutm-d">${gk ? 'GK の 4つ' : `${easy ? 'タップで移動・ドリブル' : 'スティックで移動'}・パス・シュート・1対1・守る・FK`}。<wbr>できたら 次へ進みます（約${gk ? 1 : 2}分）。<wbr>時計は止まっています</p>
+      <p class="tutm-t">試合の操作を、<wbr>1つずつやってみよう</p>
+      <p class="tutm-d"><b>${gk ? '<span class="nw">立ち位置・シュート・</span><wbr><span class="nw">クロス・つなぐ</span>' : `<span class="nw">動く・${easy ? 'ドリブル・' : ''}パス・シュート・</span><wbr><span class="nw">1対1・守る・FK</span>`}</b><br>できたら次へ進みます（約${gk ? 1 : 2}分）。<wbr>時計は止まっています</p>
       <div class="tutm-gi">${gicon(gk ? 'flick' : easy ? 'tap' : 'stick')}${gicon(gk ? 'tap' : 'swipe')}${gicon(gk ? 'swipe' : 'tap')}</div>`,
     [{ label: 'はじめる', primary: true, on: () => tut.start() }]);
   };
@@ -59,9 +59,9 @@ export function runTutorial(L, track, { next, onDone }) {
     ov.mark(null); card.classList.add('off'); clearTimeout(fbT); fb.classList.remove('on');
     show(`<p class="tutm-k">チュートリアル<span>${NAME[track]}</span></p>
       <p class="tutm-t">おつかれさま！</p>
-      <p class="tutm-d">ほかにも できること</p>
+      <p class="tutm-d">ほかにもできること</p>
       <ul class="tutm-l">${MORE[track].map((t) => `<li>${t}</li>`).join('')}</ul>
-      <p class="tutm-d small">操作方法は いつでも、<wbr>試合の右上の <b>メニュー</b>と、<wbr>設定の「操作方法を見る」で見られます</p>`,
+      <p class="tutm-d small">操作方法は、試合の右上の<b>メニュー</b>と、<wbr>設定の「操作方法を見る」で<wbr>いつでも見られます</p>`,
     [{ label: 'もう一度', on: () => { ended = false; tut.start(); } }, { label: next || 'おわる', primary: true, on: () => onDone?.('next') }]);
   }
   $('.tutc-skip', card).addEventListener('click', () => tut.skip());

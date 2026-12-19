@@ -58,7 +58,7 @@ export function showTitle({ onCameraTest, onPlay, onTutorial, onNew, onContinue,
   // 試合をする：ポジションを選ぶ（FW＝点を取る／GK＝ゴールを守る）。下に「操作を練習する」（チュートリアル）と「操作方法」
   $('#play', el).addEventListener('click', () => {
     const body = h(`<div><p style="margin:0;font-size:14px;line-height:1.7;word-break:keep-all">練習試合で、<wbr>操作する選手を選ぶ</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"><button class="btn primary" data-pos="CF">FW<span>点を取る</span></button><button class="btn" data-pos="GK">GK<span>ゴールを守る</span></button></div>
-      <p class="set-label" style="margin:20px 0 8px">操作を練習する（チュートリアル）</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn small" data-tut="CF">FW の操作</button><button class="btn small" data-tut="GK">GK の操作</button></div>
+      <p class="set-label" style="margin:20px 0 8px">操作を練習する（チュートリアル）</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn small" data-tut="CF">FWの操作</button><button class="btn small" data-tut="GK">GKの操作</button></div>
       <button class="btn small" data-man style="width:100%;margin-top:10px">操作方法を見る</button></div>`);
     let pick = null, tut = null;
     body.querySelectorAll('[data-pos]').forEach((b) => b.addEventListener('click', () => { pick = b.dataset.pos; close(); }));

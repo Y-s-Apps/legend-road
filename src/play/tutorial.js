@@ -17,15 +17,15 @@ const shotResult = (M, c) => (c.goal ? 'ゴール！' : c.save ? 'セーブさ�
 // c：その場面の覚え書き（t＝始めてからの秒、mark＝光る輪の場所、そのほか）
 const MOVE = {
   id: 'move', title: '動く', icon: 'stick', icon_easy: 'tap',
-  text: '左下の<b>スティック</b>で、<wbr><b>光る輪</b>まで<wbr>ボールを運ぼう', sub: '大きく倒すとダッシュ',
-  text_easy: '<b>光る輪をタップ</b>。<wbr>ボールを持ったまま<wbr>そこへ走る', sub_easy: '長押しでダッシュ',
+  text: '左下の<b>スティック</b>で、<wbr><b>光る輪</b>までボールを運ぼう', sub: '大きく倒すとダッシュ',
+  text_easy: '<b>光る輪をタップ</b>。<br>ボールを持ったままそこへ走る', sub_easy: '長押しでダッシュ',
   setup(M, c) { drill(M, { place: [[M.me, 0, -4]], ball: M.me }); c.cut = true; c.mark = { x: -5, z: -19 }; },
   check(M, c) { return dist(M.me, c.mark) < 2.0 ? 'ok' : null; },
   ok: 'OK！', after: 0.9,
 };
 const DRIBBLE = {   // かんたんだけ：なぞった線のとおりにドリブル
   id: 'dribble', title: 'ドリブル', icon: 'curve',
-  text: 'あいている所へ<b>なぞる</b>と、<wbr>その線のとおりに<wbr>ドリブル', sub: '光る輪へ、ふくらませてなぞってみよう',
+  text: 'あいている所へ<b>なぞる</b>と、<wbr>その線のとおりにドリブル', sub: '光る輪へ、ふくらませてなぞってみよう',
   setup(M, c) { const q = keepMe(M, -5, -19); drill(M, { place: [[M.me, q.x, q.z]], ball: M.me }); c.mark = { x: q.x + (q.x > 0 ? -5 : 5), z: q.z - 12 }; },
   check(M, c) {
     const mv = M.hin.moveTo;
@@ -37,7 +37,7 @@ const DRIBBLE = {   // かんたんだけ：なぞった線のとおりにドリ
 };
 const PASS = {
   id: 'pass', title: 'パス', icon: 'tap',
-  text: '<b>味方をタップ</b>で<wbr>すぐパス', sub: 'なぞってもパス（味方の先のスペースへも）',
+  text: '<b>味方をタップ</b>ですぐパス', sub: 'なぞってもパス<wbr>（味方の先のスペースへも）',
   setup(M, c) {
     const q = keepMe(M, -5, -19), A = M.teams[0], m = pick(A, ['CF', 'AM', 'WG'], [M.me]), mx = q.x + (q.x > 4 ? -4.5 : 4.5);   // 縦長の画面は横の視野がせまいので、前のほうに
     drill(M, { place: [[M.me, q.x, q.z], [m, mx, q.z - 12]], ball: M.me });
@@ -67,7 +67,7 @@ const CALL = {
 };
 const SHOOT = {
   id: 'shoot', title: 'シュート', icon: 'swipe',
-  text: '<b>ゴールへなぞって</b><wbr>シュート', sub: '線の終わりが ねらう所。速くなぞるとループ',
+  text: '<b>ゴールへなぞって</b>シュート', sub: '線の終わりをねらう。<wbr>速くなぞるとループ',
   setup(M, c) { const O = M.teams[1]; drill(M, { place: [[M.me, 6, -35]], ball: M.me, wake: [gkOf(O)] }); c.cut = true; },
   event(M, c, e) {
     if (e.type === 'kick' && e.id === M.me.id) { if (e.kind === 'shot') c.shotT ??= c.t; else c.wrong = c.t; }
@@ -78,12 +78,12 @@ const SHOOT = {
     if (c.wrong != null && c.t - c.wrong > 1.2) return 'retry';
     return null;
   },
-  ok: shotResult, retry: 'ゴールの枠の中へ なぞろう', after: 1.6,
+  ok: shotResult, retry: 'ゴールの枠の中へ<wbr>なぞろう', after: 1.6,
 };
 const DUEL = {
   id: 'duel', title: '1対1', icon: 'stick', icon_easy: 'tap',
-  text: '相手のほうへ<wbr>ボールを運ぼう。<wbr>近づくと<b>ゆっくり</b>になる', sub: '矢印が出たら、行きたい方を<wbr>タップか弾いて勝負',
-  text_easy: '相手のほうへ<b>タップ</b>で<wbr>進もう。<wbr>近づくと<b>ゆっくり</b>になる', sub_easy: '矢印が出たら、行きたい方を<wbr>タップして勝負',
+  text: '相手のほうへボールを運ぼう。<br>近づくと<b>ゆっくり</b>になる', sub: '矢印が出たら、<wbr>行きたい方をタップか弾いて勝負',
+  text_easy: '相手のほうへ<b>タップ</b>で進もう。<br>近づくと<b>ゆっくり</b>になる', sub_easy: '矢印が出たら、<wbr>行きたい方をタップして勝負',
   setup(M, c, x) {
     const O = M.teams[1], d = pick(O, ['CB', 'SB', 'CM']);
     drill(M, { place: [[M.me, -11, -24.5], [d, -10, -34.5]], ball: M.me, wake: [d, gkOf(O)] });   // ゴールまで 30m のすぐ外。DF の 7.5m 手前まで運ぶと決断スロー
@@ -107,11 +107,11 @@ const DUEL = {
     return null;
   },
   hide(M, c, x) { return x.director?.phase === 'decide' || c.pickT != null; },   // 決断スローの画面（矢印・文字）と、決断のあとの案内にまかせる
-  ok: (M, c) => (c.beat ? '抜けた！' : c.lost ? '止められた… 勝負は運もある' : 'OK！'), retry: '矢印が出たら、行きたい方を<wbr>タップか弾こう', after: 1.8,
+  ok: (M, c) => (c.beat ? '抜けた！' : c.lost ? '止められた…<wbr>勝負は運もある' : 'OK！'), retry: '矢印が出たら、<wbr>行きたい方をタップか弾こう', after: 1.8,
 };
 const DEFEND = {
   id: 'defend', title: '守る', icon: 'tap',
-  text: '<b>相手をタップ</b>で<wbr>寄せる。<wbr>近づくと 自動で奪いにいく', sub: '相手のほうへ弾くと スライディング',
+  text: '<b>相手をタップ</b>で寄せる。<br>近づくと自動で奪いにいく', sub: '相手のほうへ弾くとスライディング',
   setup(M, c) {
     const O = M.teams[1], f = pick(O, ['CM', 'AM', 'CF']);
     drill(M, { place: [[M.me, 0, 4], [f, 2, -7]], ball: f, hold: f, parkZ: 38 });
@@ -132,7 +132,7 @@ const DEFEND = {
 };
 const FK = {
   id: 'fk', title: 'フリーキック', icon: 'swipe',
-  text: 'CK・FK・PK・スローインは<wbr><b>自分で蹴る</b>', sub: 'ボールの所に着くと 時計が止まる',
+  text: 'CK・FK・PK・スローインは<wbr><b>自分で蹴る</b>', sub: 'ボールの所に着くと時計が止まる',
   setup(M, c) {
     drill(M, { place: [[M.me, -3, -28]], ball: null });
     testSetPiece(M, 'fk', -4, -HZ + 21, { taker: M.me });
@@ -150,14 +150,14 @@ const FK = {
 // ---- GK ----
 const GK_MOVE = {
   id: 'gkMove', title: '立ち位置', icon: 'stick',
-  text: '立ち位置は<b>自動</b>。<wbr>スティックで<wbr>少しずらせる', sub: '左右に動かしてみよう（離すと 少しずつ戻る）',
+  text: '立ち位置は<b>自動</b>。<br>スティックで少しずらせる', sub: '左右に動かしてみよう<wbr>（離すと少しずつ戻る）',
   setup(M, c) { const O = M.teams[1], f = pick(O, ['CM', 'AM', 'CF']); drill(M, { place: [[M.me, 0, HZ - 1.2], [f, 4, 14]], ball: f, hold: f, parkZ: -20 }); c.cut = true; c.st = 0; },
   check(M, c, x) { if (M.hin.stick) c.st += x.dt; return c.st > 0.7 ? 'ok' : null; },
   ok: 'OK！', after: 0.9,
 };
 const GK_SHOT = {
   id: 'gkShot', title: 'シュートを止める', icon: 'flick',
-  text: 'シュートが来ると<wbr><b>ゆっくり</b>になる。<wbr><b>跳ぶ方へ弾く</b>', sub: '長く弾くほど遠く、上へ弾くほど高く',
+  text: 'シュートで<b>ゆっくり</b>になる。<br><b>跳ぶ方へ弾く</b>', sub: '長く弾くほど遠く、<wbr>上へ弾くほど高く',
   setup(M, c) {
     const O = M.teams[1], s = pick(O, ['CF', 'AM', 'WG']);
     drill(M, { place: [[M.me, 0, HZ - 1.2], [s, -6, 36]], ball: s, hold: s, parkZ: -20 });
@@ -174,11 +174,11 @@ const GK_SHOT = {
     if (!over) return null;
     return c.dive || c.save ? 'ok' : 'retry';
   },
-  ok: (M, c) => (c.save ? 'ナイスセーブ！' : c.goal ? '決められた… 跳ぶのは OK' : 'OK！'), retry: '次は 跳ぶ方へ弾こう', after: 1.8,
+  ok: (M, c) => (c.save ? 'ナイスセーブ！' : c.goal ? '決められた…<wbr>跳ぶのはOK' : 'OK！'), retry: '次は跳ぶ方へ弾こう', after: 1.8,
 };
 const GK_CROSS = {
   id: 'gkCross', title: 'クロス', icon: 'tap',
-  text: 'クロスが上がると<wbr>落ちる所に<b>白い輪</b>。<wbr><b>輪をタップ</b>で飛び出す', sub: 'キャッチかパンチかは 自動',
+  text: 'クロスが上がると、<wbr>落ちる所に<b>白い輪</b>。<br><b>輪をタップ</b>で飛び出す', sub: 'キャッチかパンチかは自動',
   setup(M, c) {
     const O = M.teams[1], w = pick(O, ['WG', 'SB', 'CM']), f = pick(O, ['CF', 'AM'], [w]);
     drill(M, { place: [[M.me, 0, HZ - 1.2], [w, -27, 41], [f, 3, 40]], ball: w, hold: w, wake: [f], parkZ: -20 });
@@ -195,11 +195,11 @@ const GK_CROSS = {
     if (!c.rush && (c.goal || c.t - c.fired > 3.4)) return 'retry';
     return null;
   },
-  ok: (M, c) => (c.got ? 'キャッチ！' : 'OK！'), retry: '白い輪が出たら タップしよう', after: 1.6,
+  ok: (M, c) => (c.got ? 'キャッチ！' : 'OK！'), retry: '白い輪が出たら<wbr>タップしよう', after: 1.6,
 };
 const GK_THROW = {
   id: 'gkThrow', title: 'つなぐ', icon: 'swipe',
-  text: 'ボールを持ったら<wbr><b>味方へなぞって</b>投げる', sub: '速くなぞると 遠くへキック',
+  text: 'ボールを持ったら<wbr><b>味方へなぞって</b>投げる', sub: '速くなぞると遠くへキック',
   setup(M, c) {
     const A = M.teams[0], m1 = pick(A, ['CB']), m2 = pick(A, ['SB', 'CB'], [m1]);
     drill(M, { place: [[M.me, 0, HZ - 6], [m1, -5.5, HZ - 15], [m2, 7, HZ - 23]], ball: M.me, held: true, parkZ: -20 });   // 味方は画面に見える所（縦長の画面は横がせまい）
@@ -217,9 +217,9 @@ export const TRACKS = {
 };
 // 終わりのまとめ（ほかにできること）
 export const MORE = {
-  standard: ['弾くと 切り返し・またぎ・持ち出し', 'ボールが来る前に なぞると ダイレクト（クロスは 頭で）', 'CK・PK・スローインも なぞって蹴る'],
-  easy: ['持っていないとき なぞると その道を走る', '弾くと 切り返し・またぎ・持ち出し', 'CK・PK・スローインも なぞって蹴る'],
-  gk: ['1対1は 相手へ弾くかタップで 飛び出す', '相手の PK は 蹴る前に弾くと 山をはる', 'ゴールキックも 味方をタップか なぞって蹴る'],
+  standard: ['弾くと、切り返し・またぎ・持ち出し', 'ボールが来る前になぞると、<wbr>ダイレクト（クロスは頭で）', 'CK・PK・スローインもなぞって蹴る'],
+  easy: ['持っていないとき、<wbr>なぞるとその道を走る', '弾くと、切り返し・またぎ・持ち出し', 'CK・PK・スローインもなぞって蹴る'],
+  gk: ['1対1は、<wbr>相手へ弾くかタップで飛び出す', '相手のPKは、<wbr>蹴る前に弾くと山をはる', 'ゴールキックも、<wbr>味方をタップかなぞって蹴る'],
 };
 
 // 進み方：場面をつくる → めあて → できたら「OK！」→ 次へ。on(type, data)：'step'（{ i, n, step, text, sub, icon, mark }）・'hide'（bool）・'ok'（文字）・'retry'（文字）・'end'

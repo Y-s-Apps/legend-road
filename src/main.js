@@ -221,7 +221,7 @@ async function goTutorial(track, { next } = {}) {
 async function firstTutorial(track) {
   if ((settings.get('tutorial') || {})[track] || (navigator.webdriver && !window.__tutorialTest)) return;
   const tut = settings.get('tutorial') || {}; settings.set('tutorial', { ...tut, [track]: true });
-  const yes = await ask('はじめての試合', `まずは 操作の<b>チュートリアル</b>を<wbr>やってみますか？（約${track === 'gk' ? 1 : 2}分）<br><small style="color:var(--sub)">あとからでも、<wbr>タイトルの「試合をする」で できます。<wbr>操作方法は 試合の右上のメニューで いつでも見られます</small>`, 'やってみる', false, 'とばす');
+  const yes = await ask('はじめての試合', `まずは操作の<b>チュートリアル</b>（約${track === 'gk' ? 1 : 2}分）を<wbr>やってみますか？<br><small style="color:var(--sub)">あとからでも、<wbr>タイトルの「試合をする」でできます。<br>操作方法は、<wbr>試合の右上のメニューで<wbr>いつでも見られます</small>`, 'やってみる', false, 'とばす');
   if (yes) await goTutorial(track, { next: '試合をはじめる' });
 }
 // タイトルの「試合をする」→「操作を練習する」：終わったら そのまま練習試合へ（やめたらタイトル）
